@@ -22,6 +22,10 @@ Monorepo con pnpm workspaces:
     y su hook con temporizadores (`usePlayer.ts`).
   - `src/app/`: piezas de la página (cabecera).
   - `e2e/`: pruebas de extremo a extremo con Playwright (`*.e2e.ts`).
+- `packages/desktop`: app de escritorio con Electron (ADR 0004). El proceso principal
+  (`src/main/`) arranca el backend dentro, en `127.0.0.1` y con puerto aleatorio, y abre la
+  ventana. El preload (`src/preload/`) solo expone `window.pulse`. La política de navegación está
+  en `security.ts`. Los E2E (`e2e/`) lanzan la app compilada.
 - `infra/localstack`: arquitectura de ejemplo (SNS → SQS con DLQ → Lambda) que se crea al
   arrancar LocalStack. Es lo que Pulse observa durante el desarrollo.
 
@@ -41,7 +45,9 @@ LocalStack corre en Docker (`docker-compose.yml`, versión fijada); Pulse corre 
 | `pnpm dev`                                       | Arranca backend (4700) y front (5173) en paralelo                      |
 | `pnpm check`                                     | Formato, lint, tipos, pruebas, build y E2E: lo mismo que la CI         |
 | `pnpm test`                                      | Pruebas de todos los paquetes (Vitest)                                 |
-| `pnpm test:e2e`                                  | Pruebas de extremo a extremo del front (Playwright, Chromium)          |
+| `pnpm dev:desktop`                               | App de escritorio contra el Vite del front (recarga en caliente)       |
+| `pnpm desktop:dist`                              | Genera el instalador de Windows en `packages/desktop/release/`         |
+| `pnpm test:e2e`                                  | E2E del front (Chromium) y del escritorio (Electron), con Playwright   |
 | `pnpm typecheck`                                 | Comprobación de tipos de todos los paquetes                            |
 | `pnpm format`                                    | Formatea todo con Prettier                                             |
 
@@ -56,7 +62,10 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
    entorno (`.env`, que no se sube; plantilla en `.env.example`).
 4. **No invasivo.** Leer no cambia nada del proyecto observado. Lo que cree recursos en
    LocalStack (colas espía) es opcional y se limpia al salir.
-5. **Idioma:** código e identificadores en inglés; comentarios, documentación, mensajes de
+5. **Escritorio cerrado por defecto.** La ventana no tiene Node (`contextIsolation`, `sandbox`).
+   Cada capacidad nueva entra como un canal IPC explícito, con los datos validados con Zod. No se
+   navega fuera del origen de la app (ADR 0004).
+6. **Idioma:** código e identificadores en inglés; comentarios, documentación, mensajes de
    commit y PRs en español.
 
 ## Convenciones
@@ -108,4 +117,7 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
 - `@xyflow/react` 13: el tema se fuerza con `forceColorMode` (ya no existe `colorMode`) y
   `onNodesChange` recibe un conjunto de cambios con `applyTo(nodes)`.
 - La primera vez, `pnpm --filter @pulse/web exec playwright install chromium` para las E2E.
+- Electron 45: el binario se descarga en el script de instalación (`allowBuilds` en
+  `pnpm-workspace.yaml`). Si falta `electron.exe`, ejecutar `node install.js` en el paquete
+  `electron` de `node_modules/.pnpm`. Las E2E del escritorio necesitan antes `pnpm build`.
 - El hook `.claude/hooks/format.mjs` formatea con Prettier cada fichero que Claude escribe.

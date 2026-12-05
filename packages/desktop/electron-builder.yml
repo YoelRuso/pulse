@@ -1,0 +1,27 @@
+# Instalador de Windows (NSIS, sin firmar por ahora). Ver ADR 0004.
+appId: dev.pulse.app
+productName: Pulse
+directories:
+  output: release
+# tsup lo empaqueta todo en dist: el instalador no necesita node_modules.
+files:
+  - dist/**
+  - package.json
+# El front compilado se sirve desde el backend embebido.
+extraResources:
+  - from: ../web/dist
+    to: web
+win:
+  target: nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+# Fusibles de Electron: se apaga lo que la app no usa.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableCookieEncryption: true
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false

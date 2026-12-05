@@ -9,6 +9,9 @@ coverage/
 .env.*
 !.env.example
 
+# Instalador de escritorio
+packages/desktop/release/
+
 # Playwright
 test-results/
 playwright-report/

@@ -1,0 +1,23 @@
+{
+  "name": "@pulse/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pulse como aplicación de escritorio",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "dev": "tsup --watch --onSuccess \"electron . --dev\"",
+    "build": "tsup",
+    "dist": "pnpm --filter @pulse/web build && tsup && electron-builder --config electron-builder.yml",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --dir src",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@pulse/server": "workspace:*",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "tsup": "^9.0.0"
+  }
+}
