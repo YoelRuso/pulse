@@ -1,17 +1,49 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-test('el fallo controlado acaba con el mensaje en la DLQ', async ({ page }) => {
+async function runFailureScenario(page: Page) {
   await page.goto('/');
-
-  const dlq = page.getByRole('group', { name: 'Cola SQS historial-dlq' });
-  await expect(dlq).toContainText('0 en cola');
-
   await page.getByRole('button', { name: 'Fallo controlado' }).click();
   await page.getByRole('button', { name: '2×' }).click();
   await page.getByRole('button', { name: 'Ejecutar flujo' }).click();
+}
+
+test('el fallo controlado acaba con el mensaje en la DLQ', async ({ page }) => {
+  await page.goto('/');
+  const dlq = page.getByRole('group', { name: 'Cola SQS historial-dlq' });
+  await expect(dlq).toContainText('0 en cola');
+
+  await runFailureScenario(page);
 
   await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible();
   await expect(dlq).toContainText('1 en cola', { timeout: 15_000 });
   await expect(page.getByRole('group', { name: 'Servicio Historial' })).toContainText('3');
   await expect(page.getByRole('button', { name: 'Ejecutar flujo' })).toBeVisible();
+});
+
+test('el inspector muestra el mensaje que llegó a la DLQ', async ({ page }) => {
+  await runFailureScenario(page);
+  const dlq = page.getByRole('group', { name: 'Cola SQS historial-dlq' });
+  await expect(dlq).toContainText('1 en cola', { timeout: 15_000 });
+
+  await dlq.click();
+  const inspector = page.getByRole('complementary', { name: 'Detalle del recurso' });
+  await expect(inspector.getByRole('heading', { name: 'historial-dlq' })).toBeVisible();
+  await expect(inspector.getByRole('tabpanel')).toContainText('maxReceiveCount');
+  await expect(inspector.getByRole('tabpanel')).toContainText('"type": "RideFinished"');
+
+  await inspector.getByRole('tab', { name: 'Recurso' }).click();
+  await expect(inspector.getByRole('tabpanel')).toContainText('Mensajes visibles');
+});
+
+test('pulsar una fila de la ejecución vuelve a ese paso', async ({ page }) => {
+  await runFailureScenario(page);
+  const log = page.getByRole('region', { name: /Ejecución/ });
+  await expect(log.getByText('Paso 7 de 7')).toBeVisible({ timeout: 15_000 });
+
+  await log.getByRole('button', { name: /App usuarios → Viajes/ }).click();
+
+  await expect(log.getByText('Paso 1 de 7')).toBeVisible();
+  await expect(
+    page.getByRole('complementary', { name: 'Detalle del recurso' }).getByRole('heading'),
+  ).toHaveText('Viajes');
 });
