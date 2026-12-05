@@ -14,16 +14,27 @@ Monorepo con pnpm workspaces:
 - `packages/server`: backend Node + Fastify. Único componente que habla con LocalStack.
   Escucha solo en `127.0.0.1:4700`.
 - `packages/web`: front React + Vite + Tailwind. Llama al backend por `/api` (proxy de Vite).
+- `infra/localstack`: arquitectura de ejemplo (SNS → SQS con DLQ → Lambda) que se crea al
+  arrancar LocalStack. Es lo que Pulse observa durante el desarrollo.
+
+## Entorno de desarrollo
+
+LocalStack corre en Docker (`docker-compose.yml`, versión fijada); Pulse corre en local con
+`pnpm dev` para tener recarga en caliente (ver ADR 0002). LocalStack necesita
+`LOCALSTACK_AUTH_TOKEN` en `.env`: nunca se lee, se escribe ni se muestra ese valor.
 
 ## Comandos
 
-| Comando          | Qué hace                                                  |
-| ---------------- | --------------------------------------------------------- |
-| `pnpm dev`       | Arranca backend (4700) y front (5173) en paralelo         |
-| `pnpm check`     | Formato, lint, tipos, pruebas y build: lo mismo que la CI |
-| `pnpm test`      | Pruebas de todos los paquetes (Vitest)                    |
-| `pnpm typecheck` | Comprobación de tipos de todos los paquetes               |
-| `pnpm format`    | Formatea todo con Prettier                                |
+| Comando                                          | Qué hace                                                               |
+| ------------------------------------------------ | ---------------------------------------------------------------------- |
+| `pnpm infra:up`                                  | Levanta LocalStack y crea la arquitectura de ejemplo                   |
+| `pnpm infra:down` / `infra:reset` / `infra:logs` | Parar, recrear desde cero, ver logs                                    |
+| `pnpm demo:order`                                | Publica un pedido de prueba (`pnpm demo:order fail` → acaba en la DLQ) |
+| `pnpm dev`                                       | Arranca backend (4700) y front (5173) en paralelo                      |
+| `pnpm check`                                     | Formato, lint, tipos, pruebas y build: lo mismo que la CI              |
+| `pnpm test`                                      | Pruebas de todos los paquetes (Vitest)                                 |
+| `pnpm typecheck`                                 | Comprobación de tipos de todos los paquetes                            |
+| `pnpm format`                                    | Formatea todo con Prettier                                             |
 
 Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
 

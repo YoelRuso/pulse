@@ -1,0 +1,31 @@
+# Entorno de desarrollo: LocalStack con una arquitectura de ejemplo para observar con Pulse.
+# Pulse se ejecuta fuera de Docker (`pnpm dev`); ver docs/decisions/0002.
+name: pulse-dev
+
+services:
+  localstack:
+    image: localstack/localstack:2026.10.3
+    container_name: pulse-localstack
+    ports:
+      - '127.0.0.1:4566:4566'
+    environment:
+      SERVICES: sns,sqs,lambda,s3,logs,iam,sts
+      # Vacío si no hay token; si tu versión de LocalStack lo exige, ponlo en .env (no se sube).
+      LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:-}
+    volumes:
+      # Necesario para que LocalStack ejecute las Lambdas en contenedores.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Scripts que crean los recursos de ejemplo cuando LocalStack está listo.
+      - ./infra/localstack/init:/etc/localstack/init/ready.d:ro
+      - ./infra/localstack/lambdas:/opt/pulse/lambdas:ro
+      - ./infra/localstack/scripts:/opt/pulse/scripts:ro
+    healthcheck:
+      # La imagen no trae curl. Sano = los scripts de inicio han terminado y sin fallos.
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import json,urllib.request as u; r=json.load(u.urlopen('http://localhost:4566/_localstack/init/ready')); exit(0 if r['completed'] and all(s['state']=='SUCCESSFUL' for s in r['scripts']) else 1)"
+      interval: 5s
+      timeout: 3s
+      retries: 30

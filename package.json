@@ -16,7 +16,12 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build",
+    "infra:up": "docker compose up -d --wait",
+    "infra:down": "docker compose down",
+    "infra:reset": "docker compose down && docker compose up -d --wait",
+    "infra:logs": "docker compose logs -f localstack",
+    "demo:order": "docker exec pulse-localstack bash /opt/pulse/scripts/publish-order.sh"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
