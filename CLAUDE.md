@@ -46,12 +46,26 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
 - Validar con Zod todo lo que entra por la red o desde ficheros.
 - Las pruebas van junto al código (`*.test.ts`) y se escriben en la misma tarea, no después.
 - Commits en formato Conventional Commits, en español: `feat(web): lienzo con React Flow`.
-- Una rama y un PR por tarea pequeña. Nunca se trabaja directamente en `main`.
+- Una rama y un PR por tarea pequeña.
+
+## Ramas (Gitflow)
+
+| Rama        | Sale de   | Se fusiona en      | Para qué                                         |
+| ----------- | --------- | ------------------ | ------------------------------------------------ |
+| `main`      | —         | —                  | Solo versiones publicadas, con etiqueta `vX.Y.Z` |
+| `develop`   | `main`    | —                  | Integración: aquí llegan todas las features      |
+| `feature/*` | `develop` | `develop`          | Cualquier tarea: código, docs, configuración     |
+| `release/*` | `develop` | `main` y `develop` | Preparar una versión (`release/0.1.0`)           |
+| `hotfix/*`  | `main`    | `main` y `develop` | Arreglo urgente sobre una versión publicada      |
+
+- Nunca se hace commit directo en `main` ni en `develop`: todo entra por PR.
+- Las ramas se nombran en inglés y en kebab-case: `feature/react-flow-canvas`.
+- Los PR de `feature/*` van contra `develop`.
 
 ## Flujo de trabajo
 
 1. Tarea con diseño → plan primero, y no se toca código hasta que el usuario lo aprueba.
-2. Rama propia → implementación con pruebas → `pnpm check`.
+2. Rama `feature/*` desde `develop` → implementación con pruebas → `pnpm check`.
 3. Cambios visuales → comprobarlos en el navegador con `pnpm dev`.
 4. Revisión con `/code-review` (y `/security-review` si toca el backend o LocalStack).
 5. PR → CI → el usuario revisa y hace merge.
