@@ -15,12 +15,15 @@ export function Tabs<T extends string>({
   active,
   onChange,
   children,
+  panelClassName = 'overflow-y-auto px-4 py-3.5',
 }: {
   label: string;
   items: readonly TabItem<T>[];
   active: T;
   onChange: (id: T) => void;
   children: ReactNode;
+  /** Clases del contenido; por defecto, con scroll y margen interior. */
+  panelClassName?: string;
 }) {
   const baseId = useId();
   const refs = useRef(new Map<T, HTMLButtonElement>());
@@ -77,7 +80,7 @@ export function Tabs<T extends string>({
         id={`${baseId}-panel`}
         aria-labelledby={`${baseId}-tab-${active}`}
         tabIndex={0}
-        className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+        className={`min-h-0 flex-1 ${panelClassName} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`}
       >
         {children}
       </div>

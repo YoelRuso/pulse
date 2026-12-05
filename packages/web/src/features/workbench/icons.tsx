@@ -1,0 +1,54 @@
+// Iconos de la barra de actividad y de los paneles. Decorativos: el nombre lo pone el botón.
+const base = {
+  width: 20,
+  height: 20,
+  viewBox: '0 0 20 20',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.6,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  'aria-hidden': true,
+};
+
+export const ScenariosIcon = () => (
+  <svg {...base}>
+    <circle cx="10" cy="10" r="7.5" />
+    <path d="M8.5 7v6l4.5-3z" fill="currentColor" />
+  </svg>
+);
+
+export const ResourcesIcon = () => (
+  <svg {...base}>
+    <rect x="3" y="3" width="5.5" height="5.5" rx="1.2" />
+    <rect x="11.5" y="3" width="5.5" height="5.5" rx="1.2" />
+    <rect x="3" y="11.5" width="5.5" height="5.5" rx="1.2" />
+    <rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1.2" />
+  </svg>
+);
+
+export const SettingsIcon = () => (
+  <svg {...base}>
+    <circle cx="10" cy="10" r="2.6" />
+    <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4" />
+  </svg>
+);
+
+export const FilesIcon = () => (
+  <svg {...base}>
+    <path d="M3 5.5a1.5 1.5 0 0 1 1.5-1.5h3.2l1.6 1.8h6.2A1.5 1.5 0 0 1 17 7.3v7.2a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5z" />
+  </svg>
+);
+
+export const LogsIcon = () => (
+  <svg {...base}>
+    <path d="M4 5h12M4 8.5h8M4 12h12M4 15.5h6" />
+  </svg>
+);
+
+/** Flecha para plegar: apunta hacia el borde por el que se va el panel. */
+export const CollapseIcon = ({ side }: { side: 'left' | 'right' }) => (
+  <svg {...base} width={16} height={16}>
+    <path d={side === 'left' ? 'M12 5l-5 5 5 5' : 'M8 5l5 5-5 5'} />
+  </svg>
+);

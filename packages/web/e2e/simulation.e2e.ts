@@ -26,13 +26,17 @@ test('el inspector muestra el mensaje que llegó a la DLQ', async ({ page }) => 
   await expect(dlq).toContainText('1 en cola', { timeout: 15_000 });
 
   await dlq.click();
-  const inspector = page.getByRole('complementary', { name: 'Detalle del recurso' });
+  const inspector = page.getByRole('complementary', { name: 'Panel del proyecto' });
   await expect(inspector.getByRole('heading', { name: 'historial-dlq' })).toBeVisible();
-  await expect(inspector.getByRole('tabpanel')).toContainText('maxReceiveCount');
-  await expect(inspector.getByRole('tabpanel')).toContainText('"type": "RideFinished"');
+  // El contenido de la pestaña interior (Entrada), dentro de la pestaña Detalle del panel.
+  const entrada = inspector.getByRole('tabpanel', { name: 'Entrada' });
+  await expect(entrada).toContainText('maxReceiveCount');
+  await expect(entrada).toContainText('"type": "RideFinished"');
 
   await inspector.getByRole('tab', { name: 'Recurso' }).click();
-  await expect(inspector.getByRole('tabpanel')).toContainText('Mensajes visibles');
+  await expect(inspector.getByRole('tabpanel', { name: 'Recurso' })).toContainText(
+    'Mensajes visibles',
+  );
 });
 
 test('pulsar una fila de la ejecución vuelve a ese paso', async ({ page }) => {
@@ -44,6 +48,8 @@ test('pulsar una fila de la ejecución vuelve a ese paso', async ({ page }) => {
 
   await expect(log.getByText('Paso 1 de 7')).toBeVisible();
   await expect(
-    page.getByRole('complementary', { name: 'Detalle del recurso' }).getByRole('heading'),
-  ).toHaveText('Viajes');
+    page
+      .getByRole('complementary', { name: 'Panel del proyecto' })
+      .getByRole('heading', { name: 'Viajes' }),
+  ).toBeVisible();
 });
