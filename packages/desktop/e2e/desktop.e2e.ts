@@ -1,8 +1,22 @@
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const desktopDir = path.resolve(import.meta.dirname, '..');
 let app: ElectronApplication;
+let base: string;
+
+/** Proyecto de prueba, creado en una carpeta temporal (un .env de ejemplo no se puede subir). */
+async function makeProject(): Promise<string> {
+  base = await mkdtemp(path.join(tmpdir(), 'pulse-e2e-'));
+  const root = path.join(base, 'urbanmove-demo');
+  await mkdir(path.join(root, 'src'), { recursive: true });
+  await writeFile(path.join(root, 'src', 'app.ts'), 'export const saludo: string = "hola";\n');
+  await writeFile(path.join(root, '.env'), 'TOKEN=secreto-e2e\n');
+  await writeFile(path.join(root, 'logo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x00]));
+  return root;
+}
 
 // Un solo arranque para todas las pruebas: la app es de instancia única y un segundo arranque
 // mientras la anterior aún se cierra saldría sin abrir ventana.
@@ -11,11 +25,17 @@ test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
   // En Linux de CI no hay sandbox de usuario para Chromium.
   const args = process.env.CI && process.platform === 'linux' ? ['--no-sandbox', '.'] : ['.'];
-  app = await electron.launch({ args, cwd: desktopDir });
+  const project = await makeProject();
+  app = await electron.launch({
+    args,
+    cwd: desktopDir,
+    env: { ...process.env, PULSE_E2E_PROJECT: project },
+  });
 });
 
 test.afterAll(async () => {
   await app.close();
+  await rm(base, { recursive: true, force: true });
 });
 
 test('la app de escritorio arranca y ejecuta el fallo controlado', async () => {
@@ -42,16 +62,85 @@ test('la app de escritorio arranca y ejecuta el fallo controlado', async () => {
   await expect(dlq).toContainText('1 en cola', { timeout: 15_000 });
 });
 
-test('en el escritorio, Archivos pide abrir un proyecto', async () => {
+test('Archivos muestra el proyecto y se recorre con el teclado', async () => {
   const page = await app.firstWindow();
   const project = page.getByRole('complementary', { name: 'Panel del proyecto' });
-
   await project.getByRole('tab', { name: 'Archivos' }).click();
 
-  await expect(project.getByRole('tabpanel')).toContainText('Abre la carpeta de un proyecto');
-  await expect(project.getByRole('button', { name: /Abrir proyecto/ })).toBeDisabled();
+  await expect(project.getByText('urbanmove-demo')).toBeVisible();
+  const tree = project.getByRole('tree', { name: 'Archivos de urbanmove-demo' });
+  // Carpetas primero; .git y similares no aparecen.
+  await expect(tree.getByRole('treeitem')).toHaveText(['▸▤src', '▢.env', '▢logo.png']);
+
+  await tree.getByRole('treeitem', { name: 'src' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(tree.getByRole('treeitem', { name: 'src' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+
+  // El archivo se abre en una pestaña central, con la sintaxis coloreada.
+  const tabs = page.getByRole('tablist', { name: 'Lienzo y archivos abiertos' });
+  await expect(tabs.getByRole('tab', { name: 'app.ts' })).toHaveAttribute('aria-selected', 'true');
+  const code = page.getByLabel('Contenido del archivo');
+  await expect(code).toContainText('export const saludo');
+  await expect(code.locator('span[style*="color"]').first()).toBeVisible();
 });
 
+test('los valores de .env se ocultan y los binarios no se abren', async () => {
+  const page = await app.firstWindow();
+  const tree = page.getByRole('tree', { name: 'Archivos de urbanmove-demo' });
+
+  await tree.getByRole('treeitem', { name: '.env' }).click();
+  const env = page.getByRole('tabpanel', { name: '.env' });
+  await expect(env).toContainText('TOKEN=••••');
+  await expect(env).toContainText('Los valores de este archivo están ocultos');
+  await expect(env).not.toContainText('secreto-e2e');
+
+  await tree.getByRole('treeitem', { name: 'logo.png' }).click();
+  await expect(page.getByRole('tabpanel', { name: 'logo.png' })).toContainText(
+    'Es un archivo binario',
+  );
+});
+
+test('los errores del IPC no revelan rutas del disco ni aceptan alias de Windows', async () => {
+  const page = await app.firstWindow();
+  const attempt = (file: string) =>
+    page.evaluate(
+      (f) =>
+        (
+          window as unknown as { pulse: { project: { read: (f: string) => Promise<unknown> } } }
+        ).pulse.project
+          .read(f)
+          .then(
+            () => 'leído',
+            (e: Error) => e.message,
+          ),
+      file,
+    );
+
+  for (const file of ['no-existe.txt', '.env::$DATA', '../fuera.txt']) {
+    const message = await attempt(file);
+    expect(message).toContain('No se pudo completar la operación');
+    expect(message).not.toContain(base);
+    expect(message).not.toContain('secreto-e2e');
+  }
+});
+
+test('cerrar las pestañas de archivo vuelve al lienzo', async () => {
+  const page = await app.firstWindow();
+  const tabs = page.getByRole('tablist', { name: 'Lienzo y archivos abiertos' });
+
+  for (const name of ['logo.png', '.env', 'app.ts']) {
+    await tabs.getByRole('tab', { name }).focus();
+    await page.keyboard.press('Delete');
+  }
+
+  await expect(tabs).toBeHidden();
+  await expect(page.getByRole('group', { name: 'Cola SQS historial-dlq' })).toBeVisible();
+});
 test('la ventana no navega fuera de la app', async () => {
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');

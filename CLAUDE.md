@@ -24,6 +24,11 @@ Monorepo con pnpm workspaces:
     izquierdo y el panel del proyecto (Detalle, Archivos, Logs). Los paneles se pliegan y se
     redimensionan con `react-resizable-panels` v4. Los atajos son Ctrl+B y Ctrl+Alt+B.
   - `src/features/resources/`: lista de recursos con buscador.
+  - `src/features/files/`: pestaña Archivos. Contiene el árbol ARIA (`treeKeys.ts` es la lógica
+    pura del teclado), el visor de solo lectura y el resaltado con Shiki (`highlight.ts`, cargado
+    bajo demanda).
+  - `src/store/project.ts`: el proyecto abierto y las pestañas centrales, que se gestionan en
+    `CenterTabs.tsx`.
   - `src/store/workbench.ts`: estado de la interfaz, guardado en localStorage. Es independiente de
     la traza.
   - `src/platform.ts`: `isDesktop()` mira si existe `window.pulse`, que expone el preload.
@@ -33,6 +38,9 @@ Monorepo con pnpm workspaces:
   (`src/main/`) arranca el backend dentro, en `127.0.0.1` y con puerto aleatorio, y abre la
   ventana. El preload (`src/preload/`) solo expone `window.pulse`. La política de navegación está
   en `security.ts`. Los E2E (`e2e/`) lanzan la app compilada.
+  - `src/main/project/`: lectura del proyecto observado por IPC (ADR 0005). Contiene `access.ts`
+    (todo queda dentro de la carpeta elegida), `secrets.ts` (oculta los valores de `.env`) e
+    `ipc.ts` (los canales).
 - `infra/localstack`: arquitectura de ejemplo (SNS → SQS con DLQ → Lambda) que se crea al
   arrancar LocalStack. Es lo que Pulse observa durante el desarrollo.
 
@@ -70,8 +78,10 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
 4. **No invasivo.** Leer no cambia nada del proyecto observado. Lo que cree recursos en
    LocalStack (colas espía) es opcional y se limpia al salir.
 5. **Escritorio cerrado por defecto.** La ventana no tiene Node (`contextIsolation`, `sandbox`).
-   Cada capacidad nueva entra como un canal IPC explícito, con los datos validados con Zod. No se
-   navega fuera del origen de la app (ADR 0004).
+   Cada capacidad nueva entra como un canal IPC explícito (`ipcMain.handle`). El canal comprueba
+   que el remitente es del origen de la app y valida los datos con Zod. No se navega fuera del
+   origen de la app (ADR 0004). El disco del proyecto observado solo se lee y solo dentro de la
+   carpeta elegida, y los valores de `.env` nunca llegan a la ventana (ADR 0005).
 6. **Idioma:** código e identificadores en inglés; comentarios, documentación, mensajes de
    commit y PRs en español.
 
