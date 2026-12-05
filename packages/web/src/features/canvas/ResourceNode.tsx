@@ -1,7 +1,7 @@
 import type { NodeKind } from '@pulse/shared';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { memo } from 'react';
-import { useNodeActivity, useNodeStats } from '../../store/flow.js';
+import { useFlowStore, useNodeActivity, useNodeStats } from '../../store/flow.js';
 import { KIND_STYLES, NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 
 export type ResourceNodeData = {
@@ -13,7 +13,9 @@ export type ResourceNodeData = {
 };
 export type ResourceNodeType = Node<ResourceNodeData, 'resource'>;
 
-function ResourceNodeComponent({ id, data, selected }: NodeProps<ResourceNodeType>) {
+function ResourceNodeComponent({ id, data }: NodeProps<ResourceNodeType>) {
+  // La selección vive en el almacén para que el lienzo, la tabla y el inspector coincidan.
+  const selected = useFlowStore((s) => s.selectedNodeId === id);
   const stats = useNodeStats(id);
   const activity = useNodeActivity(id);
   const kind = KIND_STYLES[data.kind];
