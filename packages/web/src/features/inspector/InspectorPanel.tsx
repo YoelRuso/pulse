@@ -1,6 +1,6 @@
 // Panel de detalle del recurso seleccionado. Solo lee del almacén (la traza y la selección) y
 // del grafo: no sabe si los saltos vienen de la simulación o del modo en vivo, así que se podrá
-// llevar tal cual al panel derecho de la app de escritorio.
+// llevar tal cual a la pestaña Detalle del panel del proyecto.
 import type { Graph, GraphNode, Hop } from '@pulse/shared';
 import { useEffect, useState } from 'react';
 import { useFlowStore, useNodeStats } from '../../store/flow.js';
@@ -25,10 +25,7 @@ export function InspectorPanel({ graph }: { graph: Graph }) {
   const [tab, setTab] = useState<TabId>('in');
 
   return (
-    <aside
-      aria-label="Detalle del recurso"
-      className="flex min-h-0 flex-col border-line bg-panel max-lg:border-t lg:border-l"
-    >
+    <div className="flex min-h-0 flex-1 flex-col">
       {node ? (
         <NodeDetail node={node} graph={graph} tab={tab} onTabChange={setTab} />
       ) : (
@@ -36,7 +33,7 @@ export function InspectorPanel({ graph }: { graph: Graph }) {
           Selecciona un recurso en el lienzo o una fila de la ejecución para ver sus mensajes.
         </p>
       )}
-    </aside>
+    </div>
   );
 }
 

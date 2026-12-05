@@ -14,6 +14,7 @@ import '@xyflow/react/dist/style.css';
 import { useEffect, useMemo } from 'react';
 import { useFlowStore } from '../../store/flow.js';
 import { FlowEdge, type FlowEdgeType } from './FlowEdge.js';
+import { FocusNode } from './FocusNode.js';
 import { gridLayout, layoutGraph } from './layout.js';
 import { KIND_STYLES } from './nodeKinds.js';
 import { ResourceNode, type ResourceNodeType } from './ResourceNode.js';
@@ -116,6 +117,7 @@ export function FlowCanvas({ graph }: { graph: Graph }) {
         nodeColor={(n) => KIND_STYLES[n.data.kind].fg}
         nodeBorderRadius={6}
       />
+      <FocusNode />
     </ReactFlow>
   );
 }

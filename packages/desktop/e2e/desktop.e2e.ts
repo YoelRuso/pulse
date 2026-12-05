@@ -42,6 +42,16 @@ test('la app de escritorio arranca y ejecuta el fallo controlado', async () => {
   await expect(dlq).toContainText('1 en cola', { timeout: 15_000 });
 });
 
+test('en el escritorio, Archivos pide abrir un proyecto', async () => {
+  const page = await app.firstWindow();
+  const project = page.getByRole('complementary', { name: 'Panel del proyecto' });
+
+  await project.getByRole('tab', { name: 'Archivos' }).click();
+
+  await expect(project.getByRole('tabpanel')).toContainText('Abre la carpeta de un proyecto');
+  await expect(project.getByRole('button', { name: /Abrir proyecto/ })).toBeDisabled();
+});
+
 test('la ventana no navega fuera de la app', async () => {
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
