@@ -1,0 +1,267 @@
+# Pulse
+
+Tablero visual, al estilo de un editor de flujos como n8n, para **ver en tiempo real cómo
+circulan los mensajes por cualquier arquitectura que corra en LocalStack**. Se conecta al
+LocalStack local, descubre los recursos y cómo están conectados, dibuja el grafo y anima cada
+mensaje que pasa: API → servicio → tópico → cola → Lambda → bucket.
+
+La idea es tenerlo como herramienta de trabajo para cualquier proyecto en la nube: levantas
+tu entorno con LocalStack, abres el tablero, lanzas una petición y ves por dónde va, dónde se
+queda y dónde falla.
+
+- Maqueta interactiva del diseño (hecha con el primer proyecto de prueba, UrbanMove):
+  https://claude.ai/artifact/4TukEpUxtJaBSb5D9Jzi1T
+
+El nombre no incluye "LocalStack" porque es una marca; en la descripción sí se puede decir
+"para LocalStack".
+
+---
+
+## 1. Principios
+
+1. **Genérico primero.** Funciona sin configurar nada: todo lo que se pueda deducir de
+   LocalStack se deduce. La configuración por proyecto solo añade lo que LocalStack no sabe
+   (contenedores propios, nombres bonitos, agrupaciones, escenarios).
+2. **Solo local.** Habla con LocalStack (`http://localhost:4566` por defecto) y con
+   contenedores locales. Nunca contra AWS real.
+3. **No invasivo por defecto.** Leer no cambia nada del proyecto observado. Cualquier cosa que
+   cree recursos (colas espía, suscripciones) se activa a propósito y se limpia al salir.
+4. **Sin credenciales en el código.** LocalStack acepta credenciales ficticias, pero se leen
+   de variables de entorno y nunca se escriben en código, configuración versionada ni logs.
+5. **El navegador no habla con LocalStack.** Un backend pequeño hace de intermediario y empuja
+   los cambios al front.
+
+---
+
+## 2. Qué hace
+
+### Lienzo
+
+- Un nodo por recurso o componente, con etiqueta de tipo (`API`, `SNS`, `SQS`, `λ`, `S3`,
+  `EB`, `DDB`, `SFN`, `APIGW`, contenedor…), nombre y subtítulo técnico.
+- Conexiones curvas con puntos de entrada y salida; nodos arrastrables, zoom, minimapa.
+- Distribución automática del grafo (por capas, de izquierda a derecha) y posiciones guardadas
+  por proyecto cuando el usuario las mueve.
+- Agrupación opcional (por dominio, por stack, por etiqueta).
+
+### Ejecución en vivo
+
+- Un punto animado recorre cada conexión por la que pasa un mensaje, con una etiqueta del tipo
+  de evento o de la llamada.
+- Estados de nodo: en espera, trabajando, completado ("✓ n" mensajes) y error ("✕ n").
+- Colas con mensajes visibles y en vuelo; DLQ resaltadas cuando reciben algo.
+- Agrupación de los mensajes de un mismo flujo por identificador de correlación (campo
+  configurable).
+
+### Panel de detalle
+
+- **Entrada / Salida:** últimos mensajes recibidos y enviados, en JSON.
+- **Recurso:** ARN o URL, configuración relevante (redrive policy, filtros de suscripción,
+  disparadores) y métricas.
+- **Logs:** líneas de CloudWatch Logs o del contenedor filtradas por el identificador de
+  correlación.
+
+### Acciones
+
+Botones para lanzar mensajes sin salir del tablero:
+
+- Petición HTTP a un servicio o a API Gateway.
+- `sns publish`, `sqs send-message`, `lambda invoke`, `s3 put-object`,
+  `events put-events`.
+- **Escenarios guardados:** una secuencia de acciones con nombre ("reservar un vehículo",
+  "subir un fichero"), reutilizable y con plantillas de payload.
+
+### Modos
+
+- **En vivo:** lo que pasa de verdad en LocalStack.
+- **Repetición:** reproducir una ejecución grabada, paso a paso y a distintas velocidades.
+- **Simulación:** escenarios definidos en ficheros, sin LocalStack; útil para demos y para
+  desarrollar el propio tablero.
+
+---
+
+## 3. Descubrimiento automático de la topología
+
+Lo que se puede deducir de las APIs de LocalStack sin configuración:
+
+| Conexión | De dónde sale |
+|---|---|
+| Tópico SNS → cola SQS, Lambda, HTTP | `sns:ListSubscriptions` |
+| Cola SQS → DLQ | `RedrivePolicy` en `sqs:GetQueueAttributes` |
+| Cola SQS, Kinesis, DynamoDB Streams → Lambda | `lambda:ListEventSourceMappings` |
+| Bucket S3 → Lambda, SQS, SNS | `s3:GetBucketNotificationConfiguration` |
+| Regla de EventBridge → destinos | `events:ListRules` + `events:ListTargetsByRule` |
+| Schedule de EventBridge Scheduler → destino | `scheduler:ListSchedules` + `GetSchedule` |
+| API Gateway → Lambda, HTTP | integraciones de cada ruta o método |
+| Step Functions → estados y servicios | definición de la máquina de estados |
+| Lambda → destinos | `lambda:GetFunctionEventInvokeConfig` |
+
+Lo que **no** se puede deducir y hay que añadir con configuración o con trazas:
+
+- Contenedores propios (microservicios) y a qué recursos publican o de cuáles leen. Se pueden
+  descubrir los contenedores por la API de Docker o las etiquetas de Docker Compose, pero no su
+  relación con SNS o SQS.
+- Llamadas HTTP entre servicios.
+- Lo que una Lambda hace dentro de su código (a qué tópico publica, en qué bucket escribe).
+
+Estas conexiones también se pueden **aprender en vivo**: cuando se observa que un mensaje con
+el mismo identificador de correlación pasa de A a B, se añade la conexión al grafo (marcada
+como "observada").
+
+---
+
+## 4. Cómo se observan los mensajes
+
+Es la parte difícil del proyecto. Opciones, combinables:
+
+| Fuente | Qué da | Pros | Contras |
+|---|---|---|---|
+| **Sondeo de las APIs de LocalStack** (atributos de colas, objetos en S3, métricas) | Contadores y cambios de estado | Nada que instalar en el proyecto | No sigue un mensaje concreto |
+| **Colas espía** suscritas a cada tópico (opcional, se crean y se borran) | Cada mensaje publicado, completo | No toca el código del proyecto | Crea recursos; solo ve publicaciones a SNS |
+| **Registro de peticiones de LocalStack** (logs del contenedor con el nivel de traza adecuado, o un mecanismo de extensión) | Todas las llamadas a la API de AWS | Lo ve todo sin tocar el proyecto | Por comprobar qué expone la versión de LocalStack que se use y con qué rendimiento |
+| **CloudWatch Logs** de las Lambdas y logs de contenedores | Consumos, errores, reintentos | Reconstruye el recorrido | Depende de que el proyecto registre el identificador de correlación |
+| **OpenTelemetry** (el proyecto envía trazas a un recolector que lee el tablero) | Trazas completas con tiempos | Estándar y muy preciso | Hay que instrumentar el proyecto y propagar el contexto por los mensajes |
+
+> PENDIENTE: decidir qué fuentes entran en la primera versión. Lo más barato y genérico es el
+> sondeo más las colas espía; el registro de peticiones de LocalStack es lo más potente si
+> resulta viable.
+
+---
+
+## 5. Configuración por proyecto (opcional)
+
+Un fichero en la raíz del proyecto observado, por ejemplo `pulse.config.json`:
+
+```jsonc
+{
+  "name": "UrbanMove",
+  "endpoint": "http://localhost:4566",
+  "region": "us-east-1",
+  "correlationIdPath": "$.correlationId",   // dónde está el id en el cuerpo del mensaje
+  "include": ["urbanmove-*"],               // filtro de recursos por nombre
+  "groups": { "Reservas": ["svc-reservas", "reservas-events"] },
+  "extraNodes": [
+    { "id": "svc-reservas", "kind": "container", "label": "Reservas",
+      "container": "urbanmove-reservas", "health": "http://localhost:8081/actuator/health" }
+  ],
+  "extraEdges": [
+    { "source": "svc-reservas", "target": "arn:aws:sns:us-east-1:000000000000:reservas-events" }
+  ],
+  "scenarios": "./pulse/scenarios"          // acciones guardadas
+}
+```
+
+Sin el fichero, el tablero funciona igual con lo descubierto.
+
+---
+
+## 6. Modelo de datos
+
+```ts
+type NodeKind =
+  | 'container' | 'app' | 'apigateway' | 'topic' | 'queue' | 'lambda'
+  | 'bucket' | 'eventbus' | 'schedule' | 'table' | 'stream' | 'statemachine';
+
+interface GraphNode {
+  id: string;                 // ARN o id propio
+  kind: NodeKind;
+  label: string;
+  subtitle?: string;
+  resource?: string;          // ARN, URL de cola, URL de salud…
+  group?: string;
+  position?: { x: number; y: number };
+}
+
+interface GraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  origin: 'discovered' | 'configured' | 'observed';
+}
+
+interface Hop {
+  from: string;
+  to: string;
+  transport: string;          // 'SNS Publish', 'SQS Receive', 'HTTP POST /orders'…
+  event?: string;             // tipo de mensaje
+  status: 'ok' | 'error' | 'dlq';
+  at: string;                 // ISO 8601
+  correlationId?: string;
+  message?: unknown;
+}
+
+interface Execution { id: string; correlationId?: string; hops: Hop[]; }
+```
+
+---
+
+## 7. Arquitectura y stack propuestos
+
+```
+navegador (React + React Flow)  ⇄  SSE/WebSocket  ⇄  backend  ⇄  LocalStack :4566
+                                                         ⇅
+                                               Docker API, logs, OTel
+```
+
+| Parte | Propuesta | Motivo |
+|---|---|---|
+| Front | React + Vite + TypeScript | Ecosistema conocido |
+| Lienzo | React Flow (`@xyflow/react`) + ELK o Dagre para la distribución | Nodos y conexiones personalizados, zoom, minimapa |
+| Estado | Zustand | Encaja con React Flow |
+| Backend | Node + AWS SDK v3 (Fastify) | Mismo lenguaje que el front, SDK completo |
+| Tiempo real | SSE o WebSocket | Empujar los `Hop` según llegan |
+| Distribución | Imagen Docker que se añade al `docker-compose` del proyecto, o `npx` | Arrancar con un comando junto a LocalStack |
+
+> PENDIENTE: confirmar el stack del backend y la forma de distribución.
+
+---
+
+## 8. Plan por niveles
+
+1. **Simulación:** lienzo, escenarios desde ficheros, animación, panel de detalle y registro.
+   Reproduce la maqueta.
+2. **Descubrimiento:** grafo automático a partir de LocalStack (tabla de la sección 3),
+   contadores en vivo y salud de los contenedores.
+3. **Acciones:** lanzar mensajes desde el tablero y guardar escenarios.
+4. **Recorrido en vivo:** colas espía y, si es viable, registro de peticiones de LocalStack;
+   animación de cada mensaje real agrupado por identificador de correlación.
+5. **Extras:** grabar y repetir ejecuciones, OpenTelemetry, exportar un flujo como imagen o
+   vídeo para documentación.
+
+---
+
+## 9. Qué existe ya (para no reinventarlo)
+
+Por comprobar antes de empezar, porque pueden cubrir parte de esto:
+
+- La **interfaz web de LocalStack** (navegador de recursos) y las herramientas de inspección
+  de flujos que ofrezca según el plan.
+- **AWS Infrastructure Composer:** diagrama de diseño, no de ejecución.
+- **Jaeger o Grafana Tempo:** trazas, pero sin vista de arquitectura.
+
+El hueco que cubre este proyecto es juntar **la vista de arquitectura con los mensajes en
+movimiento**, en local y sin configuración.
+
+---
+
+## 10. Primer proyecto de prueba: UrbanMove
+
+UrbanMove (proyecto de Computación en la Nube, ULPGC) sirve para validar el tablero:
+microservicios Spring Boot en contenedores, tópicos SNS y colas SQS con DLQ, EventBridge
+Scheduler, Lambdas en Python y un Data Lake en S3, todo sobre LocalStack. Sus eventos llevan
+un identificador de correlación en un sobre común.
+
+Los cinco escenarios de la maqueta (reservar un vehículo, reserva que expira, batería baja,
+fallo con DLQ y actualización de data marts) sirven como datos del modo simulación.
+
+Nada de este proyecto se añade al repositorio de UrbanMove. La topología de UrbanMove aún no
+está cerrada, así que sus nombres de tópicos y colas en la maqueta son provisionales.
+
+---
+
+## 11. Límites
+
+- Solo LocalStack y contenedores locales. Nada contra AWS real.
+- Sin credenciales ni tokens en código, configuración versionada ni logs. El `.env` no se sube.
+- Lo que crea recursos en LocalStack (colas espía) es opcional y se limpia al salir.
+- Código e identificadores en inglés; comentarios y documentación en español.

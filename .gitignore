@@ -1,0 +1,21 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.vite/
+
+# Entorno y credenciales: nunca se suben
+.env
+.env.*
+!.env.example
+
+# Playwright
+test-results/
+playwright-report/
+
+# Claude Code: ajustes personales
+.claude/settings.local.json
+
+# Sistema
+.DS_Store
+Thumbs.db
