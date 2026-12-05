@@ -2,10 +2,11 @@
 // los próximos PR.
 import type { Graph } from '@pulse/shared';
 import { useWorkbenchStore, type ProjectTab } from '../../store/workbench.js';
+import { FilesTab } from '../files/FilesTab.js';
 import { InspectorPanel } from '../inspector/InspectorPanel.js';
 import { Tabs, type TabItem } from '../inspector/Tabs.js';
 import { EmptyFeature } from './EmptyFeature.js';
-import { FilesIcon, LogsIcon } from './icons.js';
+import { LogsIcon } from './icons.js';
 import { PanelHeader } from './PanelHeader.js';
 
 const TABS: readonly TabItem<ProjectTab>[] = [
@@ -37,13 +38,7 @@ export function ProjectPanel({ graph, collapsible }: { graph: Graph; collapsible
         panelClassName="flex flex-col overflow-y-auto"
       >
         {tab === 'detail' && <InspectorPanel graph={graph} />}
-        {tab === 'files' && (
-          <EmptyFeature
-            icon={<FilesIcon />}
-            title="Archivos del proyecto"
-            desktopText="Abre la carpeta de un proyecto para ver sus archivos, solo en lectura."
-          />
-        )}
+        {tab === 'files' && <FilesTab />}
         {tab === 'logs' && (
           <EmptyFeature
             icon={<LogsIcon />}
