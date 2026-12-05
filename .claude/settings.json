@@ -1,0 +1,58 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pnpm install*)",
+      "Bash(pnpm lint*)",
+      "Bash(pnpm typecheck*)",
+      "Bash(pnpm test*)",
+      "Bash(pnpm build*)",
+      "Bash(pnpm format*)",
+      "Bash(pnpm check*)",
+      "Bash(pnpm dev*)",
+      "Bash(pnpm vitest*)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git branch*)",
+      "Bash(gh pr view*)",
+      "Bash(gh pr list*)",
+      "Bash(gh pr checks*)",
+      "Bash(gh run list*)",
+      "Bash(gh run view*)",
+      "PowerShell(pnpm install*)",
+      "PowerShell(pnpm lint*)",
+      "PowerShell(pnpm typecheck*)",
+      "PowerShell(pnpm test*)",
+      "PowerShell(pnpm build*)",
+      "PowerShell(pnpm format*)",
+      "PowerShell(pnpm check*)",
+      "PowerShell(pnpm dev*)",
+      "PowerShell(pnpm vitest*)",
+      "PowerShell(git status*)",
+      "PowerShell(git diff*)",
+      "PowerShell(git log*)",
+      "PowerShell(git branch*)",
+      "PowerShell(gh pr view*)",
+      "PowerShell(gh pr list*)",
+      "PowerShell(gh pr checks*)",
+      "PowerShell(gh run list*)",
+      "PowerShell(gh run view*)"
+    ],
+    "deny": ["Read(**/.env)", "Read(**/.env.local)", "Edit(**/.env)", "Edit(**/.env.local)"]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/format.mjs\"",
+            "timeout": 30,
+            "statusMessage": "Formateando con Prettier"
+          }
+        ]
+      }
+    ]
+  }
+}

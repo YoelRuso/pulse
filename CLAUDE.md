@@ -1,0 +1,84 @@
+# Pulse
+
+Tablero visual para ver en tiempo real cómo circulan los mensajes por una arquitectura que
+corre en LocalStack. El diseño completo está en [README.md](README.md); las decisiones
+técnicas, en [docs/decisions/](docs/decisions/).
+
+## Estructura
+
+Monorepo con pnpm workspaces:
+
+- `packages/shared`: modelo de datos (`GraphNode`, `GraphEdge`, `Hop`, `Execution`) como
+  esquemas Zod. Es la fuente de verdad de los tipos: el backend y el front los importan de aquí.
+  Se consume como código fuente TypeScript, sin paso de build.
+- `packages/server`: backend Node + Fastify. Único componente que habla con LocalStack.
+  Escucha solo en `127.0.0.1:4700`.
+- `packages/web`: front React + Vite + Tailwind. Llama al backend por `/api` (proxy de Vite).
+
+## Comandos
+
+| Comando          | Qué hace                                                  |
+| ---------------- | --------------------------------------------------------- |
+| `pnpm dev`       | Arranca backend (4700) y front (5173) en paralelo         |
+| `pnpm check`     | Formato, lint, tipos, pruebas y build: lo mismo que la CI |
+| `pnpm test`      | Pruebas de todos los paquetes (Vitest)                    |
+| `pnpm typecheck` | Comprobación de tipos de todos los paquetes               |
+| `pnpm format`    | Formatea todo con Prettier                                |
+
+Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
+
+## Reglas del proyecto (no negociables)
+
+1. **Solo local.** El backend solo habla con LocalStack local; `loadConfig` rechaza cualquier
+   endpoint que no sea local. Nunca código que apunte a AWS real.
+2. **El navegador no habla con LocalStack.** Todo pasa por el backend.
+3. **Sin credenciales en el código**, en configuración versionada ni en logs. Se leen del
+   entorno (`.env`, que no se sube; plantilla en `.env.example`).
+4. **No invasivo.** Leer no cambia nada del proyecto observado. Lo que cree recursos en
+   LocalStack (colas espía) es opcional y se limpia al salir.
+5. **Idioma:** código e identificadores en inglés; comentarios, documentación, mensajes de
+   commit y PRs en español.
+
+## Convenciones
+
+- TypeScript estricto (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`).
+- Imports relativos con extensión `.js` (ESM).
+- Validar con Zod todo lo que entra por la red o desde ficheros.
+- Las pruebas van junto al código (`*.test.ts`) y se escriben en la misma tarea, no después.
+- Commits en formato Conventional Commits, en español: `feat(web): lienzo con React Flow`.
+- Una rama y un PR por tarea pequeña.
+
+## Ramas (Gitflow)
+
+| Rama        | Sale de   | Se fusiona en      | Para qué                                         |
+| ----------- | --------- | ------------------ | ------------------------------------------------ |
+| `main`      | —         | —                  | Solo versiones publicadas, con etiqueta `vX.Y.Z` |
+| `develop`   | `main`    | —                  | Integración: aquí llegan todas las features      |
+| `feature/*` | `develop` | `develop`          | Cualquier tarea: código, docs, configuración     |
+| `release/*` | `develop` | `main` y `develop` | Preparar una versión (`release/0.1.0`)           |
+| `hotfix/*`  | `main`    | `main` y `develop` | Arreglo urgente sobre una versión publicada      |
+
+- Nunca se hace commit directo en `main` ni en `develop`: todo entra por PR.
+- Las ramas se nombran en inglés y en kebab-case: `feature/react-flow-canvas`.
+- Los PR de `feature/*` van contra `develop`.
+
+## Flujo de trabajo
+
+1. Tarea con diseño → plan primero, y no se toca código hasta que el usuario lo aprueba.
+2. Rama `feature/*` desde `develop` → implementación con pruebas → `pnpm check`.
+3. Cambios visuales → comprobarlos en el navegador con `pnpm dev`.
+4. Revisión con `/code-review` (y `/security-review` si toca el backend o LocalStack).
+5. PR → CI → el usuario revisa y hace merge.
+6. Si sale una decisión importante, se documenta como ADR en `docs/decisions/`.
+
+## Skills útiles
+
+- `react-flow`: siempre que se toque el lienzo (nodos, conexiones, rendimiento).
+- `frontend-design`, `design:design-critique`, `design:accessibility-review`: interfaz.
+- `dataviz`: contadores, sparklines y métricas.
+- `archify`: diagramas de arquitectura para la documentación.
+
+## Notas técnicas
+
+- TypeScript fijado en 6.0: typescript-eslint aún no soporta TypeScript 7.
+- El hook `.claude/hooks/format.mjs` formatea con Prettier cada fichero que Claude escribe.
