@@ -21,6 +21,8 @@ const TABS: readonly TabItem<TabId>[] = [
 export function InspectorPanel({ graph }: { graph: Graph }) {
   const selectedId = useFlowStore((s) => s.selectedNodeId);
   const node = graph.nodes.find((n) => n.id === selectedId);
+  // La pestaña se conserva al cambiar de recurso, para poder comparar varios.
+  const [tab, setTab] = useState<TabId>('in');
 
   return (
     <aside
@@ -28,7 +30,7 @@ export function InspectorPanel({ graph }: { graph: Graph }) {
       className="flex min-h-0 flex-col border-line bg-panel max-lg:border-t lg:border-l"
     >
       {node ? (
-        <NodeDetail key={node.id} node={node} graph={graph} />
+        <NodeDetail node={node} graph={graph} tab={tab} onTabChange={setTab} />
       ) : (
         <p className="p-4 text-[13px] text-muted">
           Selecciona un recurso en el lienzo o una fila de la ejecución para ver sus mensajes.
@@ -38,8 +40,17 @@ export function InspectorPanel({ graph }: { graph: Graph }) {
   );
 }
 
-function NodeDetail({ node, graph }: { node: GraphNode; graph: Graph }) {
-  const [tab, setTab] = useState<TabId>('in');
+function NodeDetail({
+  node,
+  graph,
+  tab,
+  onTabChange,
+}: {
+  node: GraphNode;
+  graph: Graph;
+  tab: TabId;
+  onTabChange: (tab: TabId) => void;
+}) {
   const completed = useFlowStore((s) => s.completed);
   const stats = useNodeStats(node.id);
   const label = (id: string) => graph.nodes.find((n) => n.id === id)?.label ?? id;
@@ -54,7 +65,7 @@ function NodeDetail({ node, graph }: { node: GraphNode; graph: Graph }) {
         )}
       </header>
 
-      <Tabs label="Vista del recurso" items={TABS} active={tab} onChange={setTab}>
+      <Tabs label="Vista del recurso" items={TABS} active={tab} onChange={onTabChange}>
         {tab === 'resource' ? (
           <dl className="text-[13px]">
             {resourceFacts(node.kind, stats).map((f) => (
@@ -94,7 +105,11 @@ function HopDetail({
   }
   const status = STATUS_LABEL[hop.status];
   const body =
-    typeof hop.message === 'string' ? hop.message : JSON.stringify(hop.message ?? null, null, 2);
+    hop.message === undefined
+      ? null
+      : typeof hop.message === 'string'
+        ? hop.message
+        : JSON.stringify(hop.message, null, 2);
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -107,12 +122,16 @@ function HopDetail({
           Estado del recurso: <span className="font-mono text-accent">{hop.stateChange}</span>
         </p>
       )}
-      <div className="relative">
-        <CopyButton text={body} />
-        <pre className="overflow-x-auto rounded-lg border border-line bg-canvas p-3 font-mono text-xs leading-relaxed text-soft">
-          {body}
-        </pre>
-      </div>
+      {body === null ? (
+        <p className="text-[13px] text-muted">Sin contenido: este salto no trae el mensaje.</p>
+      ) : (
+        <div className="relative">
+          <CopyButton text={body} />
+          <pre className="overflow-x-auto rounded-lg border border-line bg-canvas p-3 font-mono text-xs leading-relaxed text-soft">
+            {body}
+          </pre>
+        </div>
+      )}
       <p className="text-[11px] text-muted">
         Nombres de campo provisionales: el sobre común está pendiente de decidir.
       </p>
@@ -122,6 +141,8 @@ function HopDetail({
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
+  // La API del portapapeles solo existe en contextos seguros (https, localhost, Electron).
+  const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
 
   useEffect(() => {
     if (!copied) return;
@@ -129,11 +150,13 @@ function CopyButton({ text }: { text: string }) {
     return () => clearTimeout(t);
   }, [copied]);
 
+  if (!clipboard) return null;
+
   return (
     <button
       type="button"
       onClick={() => {
-        navigator.clipboard.writeText(text).then(
+        clipboard.writeText(text).then(
           () => setCopied(true),
           () => setCopied(false),
         );

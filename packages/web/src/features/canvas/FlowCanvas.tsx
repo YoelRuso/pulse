@@ -94,6 +94,11 @@ export function FlowCanvas({ graph }: { graph: Graph }) {
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
       onNodeClick={(_, node) => selectNode(node.id)}
+      // Con teclado (Intro o Espacio sobre un nodo) React Flow selecciona sin hacer clic.
+      onSelectionChange={({ nodes: selected }) => {
+        const first = selected[0];
+        if (first) selectNode(first.id);
+      }}
       onPaneClick={() => selectNode(null)}
       nodesConnectable={false}
       deleteKeyCode={null}

@@ -30,10 +30,19 @@ export function ExecutionLog({
   const current = rows.length - 1;
   const label = (id: string) => graph.nodes.find((n) => n.id === id)?.label ?? id;
 
-  // La fila actual siempre a la vista, sin mover la página.
+  // La fila actual siempre a la vista. Se mueve solo el contenedor de la tabla: scrollIntoView
+  // también movería la página, y en pantallas estrechas la página hace scroll.
+  const scroller = useRef<HTMLDivElement>(null);
   const currentRow = useRef<HTMLTableRowElement>(null);
   useEffect(() => {
-    currentRow.current?.scrollIntoView({ block: 'nearest' });
+    const box = scroller.current;
+    const row = currentRow.current;
+    if (!box || !row) return;
+    const header = box.querySelector('thead')?.offsetHeight ?? 0;
+    const top = row.offsetTop - header;
+    const bottom = row.offsetTop + row.offsetHeight - box.clientHeight;
+    if (box.scrollTop > top) box.scrollTop = top;
+    else if (box.scrollTop < bottom) box.scrollTop = bottom;
   }, [current]);
 
   const pick = (index: number, to: string) => {
@@ -61,7 +70,7 @@ export function ExecutionLog({
         </div>
       </header>
 
-      <div className="max-h-56 overflow-auto">
+      <div ref={scroller} className="relative max-h-56 overflow-auto">
         {rows.length === 0 ? (
           <p className="px-4 py-3.5 text-[13px] text-muted">{emptyText}</p>
         ) : (
