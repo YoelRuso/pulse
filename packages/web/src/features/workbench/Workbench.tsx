@@ -68,7 +68,7 @@ export function Workbench(props: WorkbenchProps) {
 }
 
 const separatorClass =
-  'w-px bg-line transition-colors data-[separator=hover]:bg-accent/60 data-[separator=active]:bg-accent focus-visible:bg-accent focus-visible:outline-none';
+  'w-px bg-line transition-colors data-[separator=hover]:bg-accent/60 data-[separator=active]:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-accent';
 
 function WideWorkbench({ graph, scenarios, state, dispatch, children }: WorkbenchProps) {
   const sideOpen = useWorkbenchStore((s) => s.sideOpen);
@@ -112,7 +112,10 @@ function WideWorkbench({ graph, scenarios, state, dispatch, children }: Workbenc
           // tamaño previo y manda lo guardado en el almacén.
           onResize={(size, _id, prev) => prev && setSideOpen(size.inPixels > 0)}
         >
-          <SidePanel graph={graph} scenarios={scenarios} state={state} dispatch={dispatch} />
+          {/* Plegado mide 0 px pero sus controles seguirían en el orden del Tab: se oculta. */}
+          <div hidden={!sideOpen} className="h-full">
+            <SidePanel graph={graph} scenarios={scenarios} state={state} dispatch={dispatch} />
+          </div>
         </Panel>
         <Separator aria-label="Ancho del panel izquierdo" className={separatorClass} />
         <Panel id="main" minSize={420}>
@@ -130,7 +133,9 @@ function WideWorkbench({ graph, scenarios, state, dispatch, children }: Workbenc
           maxSize={560}
           onResize={(size, _id, prev) => prev && setProjectOpen(size.inPixels > 0)}
         >
-          <ProjectPanel graph={graph} collapsible />
+          <div hidden={!projectOpen} className="h-full">
+            <ProjectPanel graph={graph} collapsible />
+          </div>
         </Panel>
       </Group>
     </div>
@@ -149,7 +154,12 @@ function NarrowWorkbench({ graph, scenarios, state, dispatch, children }: Workbe
       <ActivityBar orientation="horizontal" />
       <div className="relative">
         {sideOpen && (
-          <div className="absolute inset-y-0 left-0 z-10 w-72 max-w-[85vw] border-r border-line shadow-xl shadow-black/50">
+          <div
+            className="absolute inset-y-0 left-0 z-10 w-72 max-w-[85vw] border-r border-line shadow-xl shadow-black/50"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setSideOpen(false);
+            }}
+          >
             <SidePanel graph={graph} scenarios={scenarios} state={state} dispatch={dispatch} />
           </div>
         )}

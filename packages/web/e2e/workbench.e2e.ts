@@ -32,6 +32,8 @@ test('Ctrl+B pliega el panel izquierdo y el lienzo se ensancha', async ({ page }
 
   await expect.poll(() => widthOf(page, 'side')).toBe(0);
   expect(await widthOf(page, 'main')).toBeGreaterThan(before);
+  // Plegado no deja controles invisibles en el orden del Tab ni para el lector de pantalla.
+  await expect(page.getByRole('region', { name: 'Escenarios' })).toBeHidden();
 
   // Plegado se recuerda al recargar.
   await page.reload();
