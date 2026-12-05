@@ -4,6 +4,7 @@ import { buildApp, loadConfig } from '@pulse/server';
 import { app, BrowserWindow, dialog, session, shell } from 'electron';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { registerProjectIpc } from './project/ipc.js';
 import { ALLOWED_PERMISSIONS, isAllowedNavigation, isExternalLink } from './security.js';
 
 /** En desarrollo la ventana carga el Vite del front para tener recarga en caliente. */
@@ -122,6 +123,12 @@ if (!app.requestSingleInstanceLock()) {
     try {
       const appOrigin = await startBackend();
       hardenSessions(appOrigin);
+      registerProjectIpc({
+        appOrigin,
+        rememberFile: path.join(app.getPath('userData'), 'project.json'),
+        // Solo para las E2E: un proyecto fijo sin pasar por el diálogo nativo.
+        initialProject: app.isPackaged ? undefined : process.env.PULSE_E2E_PROJECT,
+      });
       await createWindow(appOrigin);
     } catch (error) {
       console.error('No se pudo arrancar Pulse', error);
