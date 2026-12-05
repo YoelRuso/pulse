@@ -14,6 +14,11 @@ describe('Hop', () => {
     expect(Hop.parse(valid)).toEqual(valid);
   });
 
+  it('acepta el mensaje y el cambio de estado del recurso', () => {
+    const hop = { ...valid, message: { type: 'VehicleReserved' }, stateChange: 'A → B' };
+    expect(Hop.parse(hop)).toEqual(hop);
+  });
+
   it('rechaza un estado desconocido', () => {
     expect(Hop.safeParse({ ...valid, status: 'lost' }).success).toBe(false);
   });
