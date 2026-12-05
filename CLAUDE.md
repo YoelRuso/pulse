@@ -20,6 +20,13 @@ Monorepo con pnpm workspaces:
   - `src/features/canvas/`: lienzo, nodo de recurso, conexión animada y disposición con ELK.
   - `src/features/simulation/`: escenarios (`fixtures/*.json`), reproductor puro (`player.ts`)
     y su hook con temporizadores (`usePlayer.ts`).
+  - `src/features/workbench/`: mesa de trabajo. Contiene la barra de actividad, el panel
+    izquierdo y el panel del proyecto (Detalle, Archivos, Logs). Los paneles se pliegan y se
+    redimensionan con `react-resizable-panels` v4. Los atajos son Ctrl+B y Ctrl+Alt+B.
+  - `src/features/resources/`: lista de recursos con buscador.
+  - `src/store/workbench.ts`: estado de la interfaz, guardado en localStorage. Es independiente de
+    la traza.
+  - `src/platform.ts`: `isDesktop()` mira si existe `window.pulse`, que expone el preload.
   - `src/app/`: piezas de la página (cabecera).
   - `e2e/`: pruebas de extremo a extremo con Playwright (`*.e2e.ts`).
 - `packages/desktop`: app de escritorio con Electron (ADR 0004). El proceso principal
