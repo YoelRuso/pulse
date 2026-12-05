@@ -1,0 +1,7 @@
+packages:
+  - packages/*
+
+# Paquetes a los que se permite ejecutar scripts de instalación.
+# esbuild lo necesita para colocar su binario nativo (lo usan Vite y tsup).
+allowBuilds:
+  esbuild: true
