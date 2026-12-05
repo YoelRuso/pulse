@@ -5,3 +5,7 @@ packages:
 # esbuild lo necesita para colocar su binario nativo (lo usan Vite y tsup).
 allowBuilds:
   esbuild: true
+  # Electron descarga su binario al instalarse.
+  electron: true
+  # Solo sirve para instaladores Squirrel; aquí se usa NSIS.
+  electron-winstaller: false

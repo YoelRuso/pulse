@@ -25,4 +25,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Navegador para las pruebas de extremo a extremo (Playwright).
       - run: pnpm --filter @pulse/web exec playwright install --with-deps chromium
-      - run: pnpm check
+      # Electron necesita una pantalla: xvfb hace de pantalla virtual en Linux.
+      - run: xvfb-run -a pnpm check
