@@ -28,6 +28,7 @@ export function App() {
             summary={<StepSummary scenario={scenario} step={state.step} />}
             emptyText="Elige un flujo y pulsa «Ejecutar flujo»."
             onPickRow={(step) => dispatch({ type: 'seek', step })}
+            announce={!state.playing}
           />
         </main>
         <InspectorPanel graph={urbanMove.graph} />

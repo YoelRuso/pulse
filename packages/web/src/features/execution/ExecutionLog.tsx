@@ -13,6 +13,7 @@ export function ExecutionLog({
   summary,
   emptyText,
   onPickRow,
+  announce = true,
 }: {
   graph: Graph;
   /** Número total de pasos, si se conoce (en simulación sí; en vivo no). */
@@ -22,6 +23,11 @@ export function ExecutionLog({
   summary?: ReactNode;
   emptyText: string;
   onPickRow?: (index: number) => void;
+  /**
+   * Si se anuncia el paso a los lectores de pantalla. Mientras se reproduce seguido conviene
+   * apagarlo: un anuncio por segundo tapa todo lo demás.
+   */
+  announce?: boolean;
 }) {
   const completed = useFlowStore((s) => s.completed);
   const inFlight = useFlowStore((s) => s.inFlight);
@@ -65,7 +71,10 @@ export function ExecutionLog({
             Paso {rows.length} de {total}
           </span>
         )}
-        <div className="min-w-0 flex-1 text-[13px] text-soft" aria-live="polite">
+        <div
+          className="min-w-0 flex-1 text-[13px] text-soft"
+          aria-live={announce ? 'polite' : 'off'}
+        >
           {summary}
         </div>
       </header>

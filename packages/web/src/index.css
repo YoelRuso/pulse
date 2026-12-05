@@ -65,12 +65,13 @@ button:focus-visible {
   width: 8px;
   height: 8px;
   border: 2px solid var(--color-canvas);
-  background: #4a5462;
+  background: #5e6977;
 }
 
 /* Estados de las conexiones. */
+/* Gris con 3,4:1 sobre el fondo (WCAG 1.4.11): la topología se tiene que ver en reposo. */
 .react-flow__edge-path.edge-idle {
-  stroke: #3a4350;
+  stroke: #5e6977;
   stroke-width: 2;
 }
 

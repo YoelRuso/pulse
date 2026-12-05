@@ -73,11 +73,15 @@ function Badge({
 }) {
   if (activity === 'running') {
     return (
-      <span
-        className="spinner h-4 w-4 shrink-0 rounded-full border-2 border-accent/30 border-t-accent"
-        role="status"
-        aria-label="Procesando"
-      />
+      // Sin role="status": con 33 nodos, anunciar cada uno al activarse sería ruido. El paso
+      // actual ya se anuncia en la tabla de ejecución.
+      <span className="shrink-0">
+        <span
+          className="spinner block h-4 w-4 rounded-full border-2 border-accent/30 border-t-accent"
+          aria-hidden="true"
+        />
+        <span className="sr-only">procesando</span>
+      </span>
     );
   }
   // Éxitos y errores se muestran a la vez: un fallo no debe esconder lo que sí llegó, ni al revés.
