@@ -13,7 +13,15 @@ Monorepo con pnpm workspaces:
   Se consume como código fuente TypeScript, sin paso de build.
 - `packages/server`: backend Node + Fastify. Único componente que habla con LocalStack.
   Escucha solo en `127.0.0.1:4700`.
-- `packages/web`: front React + Vite + Tailwind. Llama al backend por `/api` (proxy de Vite).
+- `packages/web`: front React + Vite + Tailwind + React Flow. Llama al backend por `/api`
+  (proxy de Vite). Organizado por funcionalidad (ver ADR 0003):
+  - `src/store/`: almacén Zustand con la traza de saltos (`flow.ts`) y los cálculos puros sobre
+    ella (`trace.ts`). El lienzo solo lee de aquí.
+  - `src/features/canvas/`: lienzo, nodo de recurso, conexión animada y disposición con ELK.
+  - `src/features/simulation/`: escenarios (`fixtures/*.json`), reproductor puro (`player.ts`)
+    y su hook con temporizadores (`usePlayer.ts`).
+  - `src/app/`: piezas de la página (cabecera).
+  - `e2e/`: pruebas de extremo a extremo con Playwright (`*.e2e.ts`).
 - `infra/localstack`: arquitectura de ejemplo (SNS → SQS con DLQ → Lambda) que se crea al
   arrancar LocalStack. Es lo que Pulse observa durante el desarrollo.
 
@@ -31,8 +39,9 @@ LocalStack corre en Docker (`docker-compose.yml`, versión fijada); Pulse corre 
 | `pnpm infra:down` / `infra:reset` / `infra:logs` | Parar, recrear desde cero, ver logs                                    |
 | `pnpm demo:order`                                | Publica un pedido de prueba (`pnpm demo:order fail` → acaba en la DLQ) |
 | `pnpm dev`                                       | Arranca backend (4700) y front (5173) en paralelo                      |
-| `pnpm check`                                     | Formato, lint, tipos, pruebas y build: lo mismo que la CI              |
+| `pnpm check`                                     | Formato, lint, tipos, pruebas, build y E2E: lo mismo que la CI         |
 | `pnpm test`                                      | Pruebas de todos los paquetes (Vitest)                                 |
+| `pnpm test:e2e`                                  | Pruebas de extremo a extremo del front (Playwright, Chromium)          |
 | `pnpm typecheck`                                 | Comprobación de tipos de todos los paquetes                            |
 | `pnpm format`                                    | Formatea todo con Prettier                                             |
 
@@ -88,8 +97,15 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
 - `frontend-design`, `design:design-critique`, `design:accessibility-review`: interfaz.
 - `dataviz`: contadores, sparklines y métricas.
 - `archify`: diagramas de arquitectura para la documentación.
+- **Context7** (plugin): consultar la documentación de la versión instalada antes de usar la API
+  de una librería. Si no responde, leer las declaraciones de tipos en `node_modules`.
+- **Modern Web Guidance** (plugin): prácticas actuales de la plataforma web (CSS, accesibilidad,
+  rendimiento) al escribir front.
 
 ## Notas técnicas
 
 - TypeScript fijado en 6.0: typescript-eslint aún no soporta TypeScript 7.
+- `@xyflow/react` 13: el tema se fuerza con `forceColorMode` (ya no existe `colorMode`) y
+  `onNodesChange` recibe un conjunto de cambios con `applyTo(nodes)`.
+- La primera vez, `pnpm --filter @pulse/web exec playwright install chromium` para las E2E.
 - El hook `.claude/hooks/format.mjs` formatea con Prettier cada fichero que Claude escribe.
