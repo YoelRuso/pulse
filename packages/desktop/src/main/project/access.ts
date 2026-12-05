@@ -95,9 +95,13 @@ export class ProjectAccess {
     const file = await this.resolve(rel);
     const info = await stat(file);
     if (!info.isFile()) throw new Error('No es un archivo');
-    const name = path.basename(rel);
+    // Se mira el nombre pedido y el real: un enlace `notas.txt → .env` o un alias de Windows
+    // (`.ENV`, `.env::$DATA`) no pueden saltarse el ocultado.
+    const names = [path.basename(rel), path.basename(file)];
+    const secret = names.some(isSecretFile);
+    const env = names.some(isEnvFile);
 
-    if (isSecretFile(name)) return { kind: 'secret' };
+    if (secret) return { kind: 'secret' };
     if (info.size > PROJECT_LIMITS.maxFileBytes) return { kind: 'too-large', size: info.size };
 
     const handle = await open(file, 'r');
@@ -105,7 +109,7 @@ export class ProjectAccess {
       const buffer = await handle.readFile();
       if (buffer.subarray(0, BINARY_SNIFF_BYTES).includes(0)) return { kind: 'binary' };
       const text = buffer.toString('utf8');
-      if (isEnvFile(name)) return { kind: 'text', ...maskEnv(text) };
+      if (env) return { kind: 'text', ...maskEnv(text) };
       return { kind: 'text', content: text, masked: false };
     } finally {
       await handle.close();

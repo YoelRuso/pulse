@@ -14,6 +14,8 @@ export const RelativePath = z
     (p) =>
       !p.includes('\0') &&
       !p.includes('\\') &&
+      // `:` abre flujos alternativos en Windows (`.env::$DATA`) y rutas de unidad.
+      !p.includes(':') &&
       !p.startsWith('/') &&
       !/^[a-zA-Z]:/.test(p) &&
       p

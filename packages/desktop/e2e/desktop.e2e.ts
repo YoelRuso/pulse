@@ -105,6 +105,30 @@ test('los valores de .env se ocultan y los binarios no se abren', async () => {
   );
 });
 
+test('los errores del IPC no revelan rutas del disco ni aceptan alias de Windows', async () => {
+  const page = await app.firstWindow();
+  const attempt = (file: string) =>
+    page.evaluate(
+      (f) =>
+        (
+          window as unknown as { pulse: { project: { read: (f: string) => Promise<unknown> } } }
+        ).pulse.project
+          .read(f)
+          .then(
+            () => 'leído',
+            (e: Error) => e.message,
+          ),
+      file,
+    );
+
+  for (const file of ['no-existe.txt', '.env::$DATA', '../fuera.txt']) {
+    const message = await attempt(file);
+    expect(message).toContain('No se pudo completar la operación');
+    expect(message).not.toContain(base);
+    expect(message).not.toContain('secreto-e2e');
+  }
+});
+
 test('cerrar las pestañas de archivo vuelve al lienzo', async () => {
   const page = await app.firstWindow();
   const tabs = page.getByRole('tablist', { name: 'Lienzo y archivos abiertos' });

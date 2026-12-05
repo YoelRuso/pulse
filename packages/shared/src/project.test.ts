@@ -17,6 +17,8 @@ describe('RelativePath', () => {
     '/etc/passwd',
     'C:/Windows',
     'c:secreto',
+    '.env::$DATA',
+    'src/.env:flujo',
     'src\\..\\..\\fuera',
     'src//app.ts',
     'src/',

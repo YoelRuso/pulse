@@ -39,9 +39,23 @@ export function registerProjectIpc({ appOrigin, rememberFile, initialProject }: 
 
   const info = (): ProjectInfo | null => (project ? { name: project.name } : null);
 
-  const guard = (event: IpcMainInvokeEvent) => {
-    const url = event.senderFrame?.url ?? '';
-    if (!isAllowedNavigation(url, appOrigin)) throw new Error('Remitente no permitido');
+  /**
+   * Registra un canal: comprueba el remitente y, si algo falla, responde con un error genérico.
+   * Electron reenvía a la ventana el mensaje del error, y los de `fs` llevan la ruta absoluta.
+   */
+  const handle = <A extends unknown[], R>(
+    channel: string,
+    run: (event: IpcMainInvokeEvent, ...args: A) => Promise<R>,
+  ) => {
+    ipcMain.handle(channel, async (event, ...args: unknown[]) => {
+      const url = event.senderFrame?.url ?? '';
+      if (!isAllowedNavigation(url, appOrigin)) throw new Error('Remitente no permitido');
+      try {
+        return await run(event, ...(args as A));
+      } catch {
+        throw new Error('No se pudo completar la operación');
+      }
+    });
   };
 
   const current = async () => {
@@ -50,8 +64,7 @@ export function registerProjectIpc({ appOrigin, rememberFile, initialProject }: 
     return project;
   };
 
-  ipcMain.handle(PROJECT_CHANNELS.open, async (event) => {
-    guard(event);
+  handle(PROJECT_CHANNELS.open, async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     const options = { title: 'Abrir proyecto', properties: ['openDirectory' as const] };
     const result = win
@@ -64,19 +77,16 @@ export function registerProjectIpc({ appOrigin, rememberFile, initialProject }: 
     return info();
   });
 
-  ipcMain.handle(PROJECT_CHANNELS.current, async (event) => {
-    guard(event);
+  handle(PROJECT_CHANNELS.current, async () => {
     await ready;
     return info();
   });
 
-  ipcMain.handle(PROJECT_CHANNELS.list, async (event, dir: unknown) => {
-    guard(event);
+  handle(PROJECT_CHANNELS.list, async (_event, dir: unknown) => {
     return (await current()).list(RelativePath.parse(dir));
   });
 
-  ipcMain.handle(PROJECT_CHANNELS.read, async (event, file: unknown) => {
-    guard(event);
+  handle(PROJECT_CHANNELS.read, async (_event, file: unknown) => {
     return (await current()).read(RelativePath.parse(file));
   });
 }

@@ -20,7 +20,7 @@ ni para escribir.
 - **Guardas en cada canal:**
   1. el remitente tiene que ser del origen de la app (`event.senderFrame.url`);
   2. la ruta se valida con Zod (`RelativePath` en `@pulse/shared`): relativa, con `/`, sin `..`,
-     sin `\`, sin unidad y sin `\0`;
+     sin `\`, sin `:` (unidades y flujos alternativos de Windows como `.env::$DATA`) y sin `\0`;
   3. se resuelve con `realpath` y tiene que seguir dentro de `realpath(raíz)`. Un enlace simbólico
      o una unión de Windows que apunte fuera queda bloqueado;
   4. solo se lee: no hay ningún canal de escritura.
@@ -34,7 +34,8 @@ ni para escribir.
 - **Secretos:**
   - los archivos `.env*` (excepto `.example`, `.sample` y `.template`) se leen y se les ocultan los
     valores en el proceso principal, antes de responder: los nombres y los comentarios se ven, y
-    cualquier línea dudosa se oculta entera;
+    cualquier línea dudosa se oculta entera. Se mira el nombre pedido y el nombre real, así que un
+    enlace `notas.txt → .env` también se oculta;
   - las claves y certificados privados (`*.pem`, `*.key`, `id_rsa*`…) no se leen.
 - **La ventana también valida** con Zod lo que recibe por IPC.
 - **El proyecto se recuerda** en `userData/project.json` y se reabre al arrancar si la carpeta

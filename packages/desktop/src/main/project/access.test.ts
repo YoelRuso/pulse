@@ -100,8 +100,21 @@ describe('ProjectAccess.read', () => {
     'src/../../fuera/secreto.txt',
     '/etc/passwd',
     'C:/Windows/win.ini',
+    // En Windows abriría el .env real con otro nombre.
+    '.env::$DATA',
   ])('rechaza %j', async (rel) => {
     await expect(project.read(rel)).rejects.toThrow();
+  });
+
+  it('oculta también un .env al que se llega por un enlace con otro nombre', async (ctx) => {
+    try {
+      await symlink(path.join(root, '.env'), path.join(root, 'notas.txt'), 'file');
+    } catch {
+      // Windows sin modo de desarrollador no deja crear enlaces de archivo.
+      ctx.skip();
+    }
+    const result = await project.read('notas.txt');
+    expect(result).toEqual({ kind: 'text', content: `TOKEN=${MASK}\n`, masked: true });
   });
 
   it('no sigue un enlace que sale del proyecto', async () => {
