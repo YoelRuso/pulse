@@ -9,7 +9,21 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['packages/server/**/*.ts', '.claude/hooks/**/*.mjs', '*.config.{js,ts}'],
+    // Un `_` delante marca a propósito lo que se descarta (p. ej. al quitar campos con rest).
+    rules: {
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_', destructuredArrayIgnorePattern: '^_' },
+      ],
+    },
+  },
+  {
+    files: [
+      'packages/server/**/*.ts',
+      '.claude/hooks/**/*.mjs',
+      '*.config.{js,ts}',
+      'packages/*/*.config.{js,ts}',
+    ],
     languageOptions: { globals: globals.node },
   },
   {
