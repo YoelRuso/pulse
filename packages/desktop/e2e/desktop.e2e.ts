@@ -20,6 +20,7 @@ test.afterAll(async () => {
 
 test('la app de escritorio arranca y ejecuta el fallo controlado', async () => {
   const page = await app.firstWindow();
+  await page.waitForLoadState('domcontentloaded');
 
   // El backend embebido sirve el front desde 127.0.0.1 en un puerto aleatorio.
   expect(page.url()).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
@@ -43,12 +44,15 @@ test('la app de escritorio arranca y ejecuta el fallo controlado', async () => {
 
 test('la ventana no navega fuera de la app', async () => {
   const page = await app.firstWindow();
+  await page.waitForLoadState('domcontentloaded');
   const origin = new URL(page.url()).origin;
 
   await page.evaluate(() => {
-    window.location.href = 'https://example.com/';
+    // http y no https: se bloquea sin abrir el navegador del sistema.
+    window.location.href = 'http://example.com/';
   });
-  await page.waitForTimeout(500);
+  // Si el bloqueo fallara, la navegación a example.com se completaría dentro de este plazo.
+  await expect(page.waitForURL(/example\.com/, { timeout: 3_000 })).rejects.toThrow();
 
   expect(new URL(page.url()).origin).toBe(origin);
 });

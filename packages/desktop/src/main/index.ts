@@ -1,7 +1,7 @@
 // Proceso principal de la app de escritorio: arranca el backend dentro de Electron y abre la
 // ventana con el front. Las reglas de seguridad siguen la guía oficial de Electron (ADR 0004).
 import { buildApp, loadConfig } from '@pulse/server';
-import { app, BrowserWindow, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, session, shell } from 'electron';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { ALLOWED_PERMISSIONS, isAllowedNavigation, isExternalLink } from './security.js';
@@ -45,15 +45,18 @@ async function startBackend(): Promise<string> {
 }
 
 function hardenSessions(appOrigin: string) {
-  const deny = (permission: string) => ALLOWED_PERMISSIONS.has(permission);
+  const isAllowed = (permission: string) => ALLOWED_PERMISSIONS.has(permission);
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) =>
-    callback(deny(permission)),
+    callback(isAllowed(permission)),
   );
-  session.defaultSession.setPermissionCheckHandler((_wc, permission) => deny(permission));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => isAllowed(permission));
 
   app.on('web-contents-created', (_event, contents) => {
     contents.on('will-navigate', (event, url) => {
-      if (!isAllowedNavigation(url, appOrigin)) event.preventDefault();
+      if (isAllowedNavigation(url, appOrigin)) return;
+      event.preventDefault();
+      // Los enlaces https se abren en el navegador del sistema, no dentro de la app.
+      if (isExternalLink(url)) void shell.openExternal(url);
     });
     contents.on('will-redirect', (event, url) => {
       if (!isAllowedNavigation(url, appOrigin)) event.preventDefault();
@@ -122,6 +125,9 @@ if (!app.requestSingleInstanceLock()) {
       await createWindow(appOrigin);
     } catch (error) {
       console.error('No se pudo arrancar Pulse', error);
+      // Empaquetada no hay consola: se avisa con un diálogo antes de salir.
+      const message = error instanceof Error ? error.message : String(error);
+      dialog.showErrorBox('No se pudo arrancar Pulse', message);
       app.exit(1);
     }
   });
