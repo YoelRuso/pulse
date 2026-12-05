@@ -1,14 +1,48 @@
 import type { Hop } from '@pulse/shared';
 import { describe, expect, it } from 'vitest';
 import { urbanMove } from '../features/simulation/fixture.js';
-import { deriveActivity, deriveEdgeStates, deriveStats } from './trace.js';
+import { deriveActivity, deriveEdgeStates, deriveStats, lastHopFor, toRows } from './trace.js';
 
 const at = '2026-12-05T10:00:00.000Z';
 const hopsOf = (id: string): Hop[] => {
   const scenario = urbanMove.scenarios.find((s) => s.id === id);
   if (!scenario) throw new Error(`No existe el escenario ${id}`);
-  return scenario.steps.map(({ note: _n, stateChange: _s, ...hop }) => ({ ...hop, at }));
+  return scenario.steps.map(({ note: _n, ...hop }) => ({ ...hop, at }));
 };
+
+describe('lastHopFor', () => {
+  const hops = hopsOf('res');
+
+  it('devuelve el último mensaje recibido o enviado por el nodo', () => {
+    expect(lastHopFor(hops, 'q-disp', 'in')?.from).toBe('sns-res');
+    expect(lastHopFor(hops, 'sns-res', 'out')?.to).toBe('q-ing');
+  });
+
+  it('devuelve null si el nodo no ha participado', () => {
+    expect(lastHopFor(hops, 'svc-ident', 'in')).toBeNull();
+  });
+});
+
+describe('toRows', () => {
+  it('pone el salto en curso al final con estado running', () => {
+    const hops = hopsOf('err');
+    const rows = toRows(hops.slice(0, 3), hops[3] ?? null);
+    expect(rows.map((r) => r.status)).toEqual(['ok', 'ok', 'ok', 'running']);
+    expect(rows.at(-1)?.index).toBe(3);
+  });
+
+  it('conserva el estado de error y DLQ de los saltos terminados', () => {
+    expect(toRows(hopsOf('err'), null).map((r) => r.status)).toEqual([
+      'ok',
+      'ok',
+      'ok',
+      'error',
+      'error',
+      'error',
+      'dlq',
+    ]);
+  });
+});
 
 describe('deriveStats', () => {
   it('en el fallo controlado: 3 errores en Historial y 1 mensaje en la DLQ', () => {

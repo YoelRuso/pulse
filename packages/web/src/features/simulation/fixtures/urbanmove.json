@@ -428,6 +428,12 @@
       "id": "res",
       "name": "Reservar un vehículo",
       "correlationId": "corr-7f3a91",
+      "payload": {
+        "reservationId": "R-5531",
+        "resourceId": "S-0142",
+        "userId": "U-2081",
+        "zoneId": "Z-centro"
+      },
       "steps": [
         {
           "from": "app-usr",
@@ -507,6 +513,11 @@
       "id": "exp",
       "name": "Reserva que expira",
       "correlationId": "corr-2c18e4",
+      "payload": {
+        "reservationId": "R-5498",
+        "resourceId": "S-0142",
+        "zoneId": "Z-centro"
+      },
       "steps": [
         {
           "from": "eb",
@@ -577,6 +588,11 @@
       "id": "bat",
       "name": "Batería baja",
       "correlationId": "corr-b5d002",
+      "payload": {
+        "resourceId": "S-0142",
+        "batteryLevel": 12,
+        "zoneId": "Z-norte"
+      },
       "steps": [
         {
           "from": "sim",
@@ -654,6 +670,11 @@
       "id": "err",
       "name": "Fallo controlado",
       "correlationId": "corr-9e41a7",
+      "payload": {
+        "rideId": "V-9012",
+        "resourceId": "S-0142",
+        "durationMinutes": 14
+      },
       "steps": [
         {
           "from": "app-usr",
@@ -716,6 +737,10 @@
       "id": "mart",
       "name": "Actualizar data marts",
       "correlationId": "corr-44f0c3",
+      "payload": {
+        "window": "2026-12-05T09:00Z/PT1H",
+        "zones": 12
+      },
       "steps": [
         {
           "from": "eb",

@@ -1,7 +1,7 @@
 import type { NodeKind } from '@pulse/shared';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { memo } from 'react';
-import { useNodeActivity, useNodeStats } from '../../store/flow.js';
+import { useFlowStore, useNodeActivity, useNodeStats } from '../../store/flow.js';
 import { KIND_STYLES, NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 
 export type ResourceNodeData = {
@@ -13,7 +13,9 @@ export type ResourceNodeData = {
 };
 export type ResourceNodeType = Node<ResourceNodeData, 'resource'>;
 
-function ResourceNodeComponent({ id, data, selected }: NodeProps<ResourceNodeType>) {
+function ResourceNodeComponent({ id, data }: NodeProps<ResourceNodeType>) {
+  // La selección vive en el almacén para que el lienzo, la tabla y el inspector coincidan.
+  const selected = useFlowStore((s) => s.selectedNodeId === id);
   const stats = useNodeStats(id);
   const activity = useNodeActivity(id);
   const kind = KIND_STYLES[data.kind];
@@ -71,11 +73,15 @@ function Badge({
 }) {
   if (activity === 'running') {
     return (
-      <span
-        className="spinner h-4 w-4 shrink-0 rounded-full border-2 border-accent/30 border-t-accent"
-        role="status"
-        aria-label="Procesando"
-      />
+      // Sin role="status": con 33 nodos, anunciar cada uno al activarse sería ruido. El paso
+      // actual ya se anuncia en la tabla de ejecución.
+      <span className="shrink-0">
+        <span
+          className="spinner block h-4 w-4 rounded-full border-2 border-accent/30 border-t-accent"
+          aria-hidden="true"
+        />
+        <span className="sr-only">procesando</span>
+      </span>
     );
   }
   // Éxitos y errores se muestran a la vez: un fallo no debe esconder lo que sí llegó, ni al revés.

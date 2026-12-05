@@ -52,6 +52,34 @@ export function deriveActivity(
   return last?.status === 'error' ? { [last.to]: 'error' } : {};
 }
 
+/** El último mensaje que recibió (`in`) o envió (`out`) un nodo en la traza completada. */
+export function lastHopFor(
+  completed: readonly Hop[],
+  nodeId: string,
+  direction: 'in' | 'out',
+): Hop | null {
+  for (let i = completed.length - 1; i >= 0; i--) {
+    const hop = completed[i];
+    if (hop && (direction === 'in' ? hop.to : hop.from) === nodeId) return hop;
+  }
+  return null;
+}
+
+export type RowStatus = 'running' | Hop['status'];
+
+export interface TraceRow {
+  index: number;
+  hop: Hop;
+  status: RowStatus;
+}
+
+/** Filas de la tabla de ejecución: los saltos terminados y, al final, el que está en curso. */
+export function toRows(completed: readonly Hop[], inFlight: Hop | null): TraceRow[] {
+  const rows: TraceRow[] = completed.map((hop, index) => ({ index, hop, status: hop.status }));
+  if (inFlight) rows.push({ index: rows.length, hop: inFlight, status: 'running' });
+  return rows;
+}
+
 export function deriveEdgeStates(
   completed: readonly Hop[],
   inFlight: Hop | null,

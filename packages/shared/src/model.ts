@@ -57,7 +57,8 @@ export const Hop = z.object({
   status: HopStatus,
   at: z.iso.datetime(), // ISO 8601
   correlationId: z.string().optional(),
-  message: z.unknown().optional(),
+  message: z.unknown().optional(), // el mensaje tal cual viajó (sobre del evento, petición…)
+  stateChange: z.string().optional(), // cambio de estado del recurso, p. ej. 'AVAILABLE → RESERVED'
 });
 export type Hop = z.infer<typeof Hop>;
 

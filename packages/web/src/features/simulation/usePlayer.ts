@@ -1,8 +1,9 @@
 // Pone los temporizadores al reproductor y lleva su estado al almacén del lienzo como una traza
 // de saltos, igual que lo hará la fuente en vivo.
-import type { Hop, Scenario, ScenarioStep } from '@pulse/shared';
+import type { Graph, Hop, Scenario, SimulationFixture } from '@pulse/shared';
 import { useEffect, useReducer, useRef } from 'react';
 import { useFlowStore } from '../../store/flow.js';
+import { buildMessage } from './envelope.js';
 import { completedCount, initialPlayer, playerReducer, type PlayerState } from './player.js';
 
 /** Lo que tarda un salto en llegar a velocidad 1×. */
@@ -10,12 +11,19 @@ export const HOP_MS = 1200;
 /** Pausa entre un salto y el siguiente en reproducción continua. */
 const GAP_MS = 250;
 
-function toHop(scenario: Scenario, step: ScenarioStep, at: Date): Hop {
-  const { note: _note, stateChange: _stateChange, ...hop } = step;
-  return { ...hop, at: at.toISOString(), correlationId: scenario.correlationId };
+function toHop(scenario: Scenario, index: number, at: Date, graph: Graph): Hop {
+  const step = scenario.steps[index];
+  if (!step) throw new Error(`Paso ${index} fuera del escenario ${scenario.id}`);
+  const { note: _note, ...hop } = step;
+  return {
+    ...hop,
+    at: at.toISOString(),
+    correlationId: scenario.correlationId,
+    message: buildMessage(scenario, index, at, graph),
+  };
 }
 
-export function usePlayer(scenarios: readonly Scenario[]) {
+export function usePlayer({ graph, scenarios }: SimulationFixture) {
   const first = scenarios[0];
   if (!first) throw new Error('El fixture no tiene escenarios');
 
@@ -48,16 +56,12 @@ export function usePlayer(scenarios: readonly Scenario[]) {
       hops.current = { scenarioId: scenario.id, list: [] };
     }
     const list = hops.current.list;
-    const hopAt = (i: number) => {
-      const step = scenario.steps[i];
-      if (!step) throw new Error(`Paso ${i} fuera del escenario ${scenario.id}`);
-      return (list[i] ??= toHop(scenario, step, new Date()));
-    };
+    const hopAt = (i: number) => (list[i] ??= toHop(scenario, i, new Date(), graph));
     const done = completedCount(state);
     const completed = Array.from({ length: done }, (_, i) => hopAt(i));
     const inFlight = state.phase === 'moving' ? hopAt(state.step) : null;
     setTrace({ completed, inFlight, hopDurationMs: HOP_MS / state.speed });
-  }, [scenario, state, setTrace]);
+  }, [scenario, state, setTrace, graph]);
 
   return { state, dispatch, scenario };
 }

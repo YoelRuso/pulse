@@ -28,6 +28,17 @@ describe('ScenarioStep', () => {
 });
 
 describe('Scenario', () => {
+  it('acepta un payload de negocio', () => {
+    const scenario = {
+      id: 'res',
+      name: 'Reservar',
+      correlationId: 'corr-1',
+      payload: { resourceId: 'S-0142' },
+      steps: [step],
+    };
+    expect(Scenario.parse(scenario)).toEqual(scenario);
+  });
+
   it('rechaza un escenario sin pasos', () => {
     const result = Scenario.safeParse({ id: 'x', name: 'X', correlationId: 'corr-1', steps: [] });
     expect(result.success).toBe(false);
