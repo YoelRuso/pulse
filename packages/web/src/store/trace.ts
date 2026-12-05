@@ -1,0 +1,70 @@
+// Cálculos puros sobre la traza de saltos. No saben de dónde vienen los saltos (simulación o en
+// vivo): solo reciben los completados y el que está en curso.
+import type { Hop } from '@pulse/shared';
+
+export interface NodeStats {
+  received: number;
+  sent: number;
+  errors: number;
+  /** Mensajes que han entrado y aún no han salido. Solo tiene sentido en las colas. */
+  queued: number;
+}
+
+export type NodeActivity = 'idle' | 'running' | 'error';
+
+export type EdgeState = 'idle' | 'active' | 'active-error' | 'done' | 'error';
+
+export const EMPTY_STATS: NodeStats = { received: 0, sent: 0, errors: 0, queued: 0 };
+
+export const edgeKey = (from: string, to: string) => `${from}>${to}`;
+
+/**
+ * Contadores por nodo. Un salto con error solo cuenta como error en el destino: el mensaje no
+ * llegó a consumirse y sigue en la cola de origen.
+ */
+export function deriveStats(completed: readonly Hop[]): Record<string, NodeStats> {
+  const stats: Record<string, NodeStats> = {};
+  const at = (id: string) => (stats[id] ??= { ...EMPTY_STATS });
+  for (const hop of completed) {
+    if (hop.status === 'error') {
+      at(hop.to).errors += 1;
+      continue;
+    }
+    at(hop.to).received += 1;
+    at(hop.to).queued += 1;
+    at(hop.from).sent += 1;
+    at(hop.from).queued -= 1;
+  }
+  for (const s of Object.values(stats)) s.queued = Math.max(0, s.queued);
+  return stats;
+}
+
+/**
+ * Qué nodos destacan ahora: el que envía el salto en curso, o el destino del último salto si
+ * falló (el fallo se queda a la vista aunque el recorrido termine).
+ */
+export function deriveActivity(
+  completed: readonly Hop[],
+  inFlight: Hop | null,
+): Record<string, NodeActivity> {
+  if (inFlight) return { [inFlight.from]: 'running' };
+  const last = completed.at(-1);
+  return last?.status === 'error' ? { [last.to]: 'error' } : {};
+}
+
+export function deriveEdgeStates(
+  completed: readonly Hop[],
+  inFlight: Hop | null,
+): Record<string, EdgeState> {
+  const states: Record<string, EdgeState> = {};
+  for (const hop of completed) {
+    const key = edgeKey(hop.from, hop.to);
+    if (hop.status === 'error') states[key] ??= 'error';
+    else states[key] = 'done';
+  }
+  if (inFlight) {
+    states[edgeKey(inFlight.from, inFlight.to)] =
+      inFlight.status === 'ok' ? 'active' : 'active-error';
+  }
+  return states;
+}

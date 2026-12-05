@@ -1,0 +1,102 @@
+import type { NodeKind } from '@pulse/shared';
+import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
+import { memo } from 'react';
+import { useNodeActivity, useNodeStats } from '../../store/flow.js';
+import { KIND_STYLES, NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
+
+export type ResourceNodeData = {
+  label: string;
+  subtitle: string | undefined;
+  kind: NodeKind;
+  /** Cola de mensajes fallidos: su contador se pinta en rojo cuando tiene algo. */
+  dlq: boolean;
+};
+export type ResourceNodeType = Node<ResourceNodeData, 'resource'>;
+
+function ResourceNodeComponent({ id, data, selected }: NodeProps<ResourceNodeType>) {
+  const stats = useNodeStats(id);
+  const activity = useNodeActivity(id);
+  const kind = KIND_STYLES[data.kind];
+  const count = stats.received || stats.sent;
+  const isQueue = data.kind === 'queue';
+  const dlqAlert = data.dlq && stats.queued > 0;
+
+  const ring =
+    activity === 'error'
+      ? 'border-err ring-4 ring-err/20'
+      : activity === 'running'
+        ? 'border-accent ring-4 ring-accent/20'
+        : count > 0
+          ? 'border-ok-dim'
+          : 'border-line';
+
+  return (
+    <div
+      className={`relative flex items-center gap-2.5 rounded-lg border bg-surface px-2.5 shadow-md shadow-black/40 transition-colors ${ring} ${selected ? 'outline-2 outline-offset-2 outline-soft' : ''}`}
+      style={{ width: NODE_WIDTH, height: NODE_HEIGHT }}
+    >
+      <Handle type="target" position={Position.Left} isConnectable={false} className="port" />
+      <span
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-md font-mono text-[11px] font-semibold"
+        style={{ background: kind.bg, color: kind.fg }}
+        aria-hidden="true"
+      >
+        {kind.tile}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-semibold text-ink">{data.label}</span>
+        <span className="block truncate text-[11px] text-muted">{data.subtitle ?? kind.name}</span>
+      </span>
+      <Badge activity={activity} count={count} errors={stats.errors} />
+      {isQueue && (
+        <span
+          className={`absolute -bottom-2.5 right-2 rounded-full border bg-canvas px-2 py-px font-mono text-[10px] ${dlqAlert ? 'border-err text-err' : 'border-line text-muted'}`}
+        >
+          {stats.queued} en cola
+        </span>
+      )}
+      <Handle type="source" position={Position.Right} isConnectable={false} className="port" />
+    </div>
+  );
+}
+
+function Badge({
+  activity,
+  count,
+  errors,
+}: {
+  activity: 'idle' | 'running' | 'error';
+  count: number;
+  errors: number;
+}) {
+  if (activity === 'running') {
+    return (
+      <span
+        className="spinner h-4 w-4 shrink-0 rounded-full border-2 border-accent/30 border-t-accent"
+        role="status"
+        aria-label="Procesando"
+      />
+    );
+  }
+  // Éxitos y errores se muestran a la vez: un fallo no debe esconder lo que sí llegó, ni al revés.
+  return (
+    <span className="flex shrink-0 gap-1">
+      {count > 0 && (
+        <span className="rounded-full bg-ok/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ok">
+          <span aria-hidden="true">✓ </span>
+          <span className="sr-only">mensajes: </span>
+          {count}
+        </span>
+      )}
+      {errors > 0 && (
+        <span className="rounded-full bg-err/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-err">
+          <span aria-hidden="true">✕ </span>
+          <span className="sr-only">errores: </span>
+          {errors}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export const ResourceNode = memo(ResourceNodeComponent);

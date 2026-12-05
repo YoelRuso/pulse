@@ -1,11 +1,21 @@
-// Pantalla provisional: el lienzo con React Flow llega en el paso 2 del MVP.
+import { AppHeader } from './app/AppHeader.js';
+import { FlowCanvas } from './features/canvas/FlowCanvas.js';
+import { urbanMove } from './features/simulation/fixture.js';
+import { ScenarioBar } from './features/simulation/ScenarioBar.js';
+import { StepStatus } from './features/simulation/StepStatus.js';
+import { usePlayer } from './features/simulation/usePlayer.js';
+
 export function App() {
+  const { state, dispatch, scenario } = usePlayer(urbanMove.scenarios);
+
   return (
-    <main className="grid min-h-dvh place-items-center bg-neutral-950 text-neutral-100">
-      <div className="text-center">
-        <h1 className="text-4xl font-semibold tracking-tight">Pulse</h1>
-        <p className="mt-2 text-neutral-400">Mensajes en movimiento por tu arquitectura local.</p>
-      </div>
-    </main>
+    <div className="flex h-dvh flex-col bg-canvas text-sm text-ink">
+      <AppHeader projectName={urbanMove.name} />
+      <ScenarioBar scenarios={urbanMove.scenarios} state={state} dispatch={dispatch} />
+      <main className="min-h-0 flex-1">
+        <FlowCanvas graph={urbanMove.graph} />
+      </main>
+      <StepStatus scenario={scenario} state={state} />
+    </div>
   );
 }

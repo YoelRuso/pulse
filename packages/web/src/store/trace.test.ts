@@ -1,0 +1,55 @@
+import type { Hop } from '@pulse/shared';
+import { describe, expect, it } from 'vitest';
+import { urbanMove } from '../features/simulation/fixture.js';
+import { deriveActivity, deriveEdgeStates, deriveStats } from './trace.js';
+
+const at = '2026-12-05T10:00:00.000Z';
+const hopsOf = (id: string): Hop[] => {
+  const scenario = urbanMove.scenarios.find((s) => s.id === id);
+  if (!scenario) throw new Error(`No existe el escenario ${id}`);
+  return scenario.steps.map(({ note: _n, stateChange: _s, ...hop }) => ({ ...hop, at }));
+};
+
+describe('deriveStats', () => {
+  it('en el fallo controlado: 3 errores en Historial y 1 mensaje en la DLQ', () => {
+    const stats = deriveStats(hopsOf('err'));
+    expect(stats['svc-hist']).toMatchObject({ errors: 3, received: 0 });
+    expect(stats['q-dlq']).toMatchObject({ queued: 1, received: 1 });
+    expect(stats['q-hist']).toMatchObject({ queued: 0 });
+  });
+
+  it('una cola consumida queda vacía', () => {
+    const stats = deriveStats(hopsOf('res'));
+    expect(stats['q-disp']).toMatchObject({ received: 1, sent: 1, queued: 0 });
+    expect(stats['sns-res']).toMatchObject({ sent: 3 });
+  });
+});
+
+describe('deriveEdgeStates', () => {
+  it('marca el salto en curso como activo y los terminados como hechos', () => {
+    const hops = hopsOf('err');
+    const states = deriveEdgeStates(hops.slice(0, 2), hops[2] ?? null);
+    expect(states['app-usr>svc-viaj']).toBe('done');
+    expect(states['sns-viaj>q-hist']).toBe('active');
+  });
+
+  it('una conexión que solo ha fallado queda en error', () => {
+    const states = deriveEdgeStates(hopsOf('err').slice(0, 4), null);
+    expect(states['q-hist>svc-hist']).toBe('error');
+  });
+});
+
+describe('deriveActivity', () => {
+  it('el destino del último salto con error queda en error', () => {
+    expect(deriveActivity(hopsOf('err').slice(0, 4), null)).toEqual({ 'svc-hist': 'error' });
+  });
+
+  it('al terminar sin errores no queda ningún nodo trabajando', () => {
+    expect(deriveActivity(hopsOf('res'), null)).toEqual({});
+  });
+
+  it('mientras viaja un mensaje trabaja quien lo envía', () => {
+    const hops = hopsOf('res');
+    expect(deriveActivity(hops.slice(0, 1), hops[1] ?? null)).toEqual({ 'svc-res': 'running' });
+  });
+});
