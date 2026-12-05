@@ -14,7 +14,7 @@ import '@xyflow/react/dist/style.css';
 import { useEffect, useMemo } from 'react';
 import { useFlowStore } from '../../store/flow.js';
 import { FlowEdge, type FlowEdgeType } from './FlowEdge.js';
-import { layoutGraph } from './layout.js';
+import { gridLayout, layoutGraph } from './layout.js';
 import { KIND_STYLES } from './nodeKinds.js';
 import { ResourceNode, type ResourceNodeType } from './ResourceNode.js';
 
@@ -68,9 +68,9 @@ export function FlowCanvas({ graph }: { graph: Graph }) {
         if (!cancelled && positions) setNodes(toNodes(graph, positions));
       },
       (error: unknown) => {
-        // Sin disposición automática el lienzo sigue siendo útil: se usan las posiciones guardadas.
+        // Sin ELK el lienzo sigue siendo útil: una rejilla por columnas de tipo.
         console.error('No se pudo calcular la disposición', error);
-        if (!cancelled) setNodes(toNodes(graph, {}));
+        if (!cancelled) setNodes(toNodes(graph, gridLayout(graph)));
       },
     );
     return () => {

@@ -69,15 +69,6 @@ function Badge({
   count: number;
   errors: number;
 }) {
-  if (activity === 'error' || (errors > 0 && count === 0)) {
-    return (
-      <span className="rounded-full bg-err/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-err">
-        <span aria-hidden="true">✕ </span>
-        <span className="sr-only">errores: </span>
-        {errors}
-      </span>
-    );
-  }
   if (activity === 'running') {
     return (
       <span
@@ -87,16 +78,25 @@ function Badge({
       />
     );
   }
-  if (count > 0) {
-    return (
-      <span className="rounded-full bg-ok/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ok">
-        <span aria-hidden="true">✓ </span>
-        <span className="sr-only">mensajes: </span>
-        {count}
-      </span>
-    );
-  }
-  return null;
+  // Éxitos y errores se muestran a la vez: un fallo no debe esconder lo que sí llegó, ni al revés.
+  return (
+    <span className="flex shrink-0 gap-1">
+      {count > 0 && (
+        <span className="rounded-full bg-ok/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ok">
+          <span aria-hidden="true">✓ </span>
+          <span className="sr-only">mensajes: </span>
+          {count}
+        </span>
+      )}
+      {errors > 0 && (
+        <span className="rounded-full bg-err/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-err">
+          <span aria-hidden="true">✕ </span>
+          <span className="sr-only">errores: </span>
+          {errors}
+        </span>
+      )}
+    </span>
+  );
 }
 
 export const ResourceNode = memo(ResourceNodeComponent);

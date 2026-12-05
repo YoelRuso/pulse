@@ -21,6 +21,8 @@ const STROKE: Record<string, string> = {
 
 function FlowEdgeComponent({
   id,
+  source,
+  target,
   sourceX,
   sourceY,
   targetX,
@@ -28,7 +30,9 @@ function FlowEdgeComponent({
   sourcePosition,
   targetPosition,
 }: EdgeProps<FlowEdgeType>) {
-  const state = useEdgeState(id);
+  // La traza se indexa por origen y destino, no por el id de la conexión (puede ser un ARN).
+  const key = edgeKey(source, target);
+  const state = useEdgeState(key);
   const [path, labelX, labelY] = getBezierPath({
     sourceX,
     sourceY,
@@ -42,25 +46,25 @@ function FlowEdgeComponent({
   return (
     <>
       <BaseEdge id={id} path={path} className={STROKE[state]} />
-      {active && <MovingMessage edgeId={id} path={path} labelX={labelX} labelY={labelY} />}
+      {active && <MovingMessage hopKey={key} path={path} labelX={labelX} labelY={labelY} />}
     </>
   );
 }
 
 /** El mensaje que viaja por la conexión y la etiqueta con su evento. */
 function MovingMessage({
-  edgeId,
+  hopKey,
   path,
   labelX,
   labelY,
 }: {
-  edgeId: string;
+  hopKey: string;
   path: string;
   labelX: number;
   labelY: number;
 }) {
   const label = useFlowStore((s) =>
-    s.inFlight && edgeKey(s.inFlight.from, s.inFlight.to) === edgeId
+    s.inFlight && edgeKey(s.inFlight.from, s.inFlight.to) === hopKey
       ? (s.inFlight.event ?? s.inFlight.transport)
       : null,
   );

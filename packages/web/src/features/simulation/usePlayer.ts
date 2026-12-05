@@ -42,7 +42,9 @@ export function usePlayer(scenarios: readonly Scenario[]) {
   const setTrace = useFlowStore((s) => s.setTrace);
 
   useEffect(() => {
-    if (hops.current.scenarioId !== scenario.id || state.step < 0) {
+    // Ejecución nueva: otro escenario, limpiar, o volver a empezar tras terminar.
+    const restarted = state.step === 0 && state.phase === 'moving' && hops.current.list.length > 1;
+    if (hops.current.scenarioId !== scenario.id || state.step < 0 || restarted) {
       hops.current = { scenarioId: scenario.id, list: [] };
     }
     const list = hops.current.list;

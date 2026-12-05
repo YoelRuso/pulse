@@ -60,7 +60,10 @@ export const useFlowStore = create<FlowState>()((set, get) => ({
   selectedNodeId: null,
   setTrace: ({ completed, inFlight, hopDurationMs }) => {
     const prev = get();
-    const newHop = inFlight !== null && inFlight !== prev.inFlight;
+    // Un salto nuevo, o el mismo con otra duración (cambio de velocidad): la animación se
+    // reinicia a la vez que el temporizador del reproductor.
+    const newHop =
+      inFlight !== null && (inFlight !== prev.inFlight || hopDurationMs !== prev.hopDurationMs);
     set({
       completed,
       inFlight,

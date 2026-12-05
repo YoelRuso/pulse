@@ -41,6 +41,19 @@ const COLUMN: Record<NodeKind, number> = {
   table: 5,
 };
 
+/** Rejilla sencilla por columnas de tipo, por si ELK no puede calcular la disposición. */
+export function gridLayout(graph: Graph): Positions {
+  const rows = new Map<number, number>();
+  const positions: Positions = {};
+  for (const n of graph.nodes) {
+    const column = COLUMN[n.kind];
+    const row = rows.get(column) ?? 0;
+    rows.set(column, row + 1);
+    positions[n.id] = { x: column * (NODE_WIDTH + 110), y: row * (NODE_HEIGHT + 28) };
+  }
+  return positions;
+}
+
 /**
  * Calcula la posición de cada nodo. Si llega otra petición antes de terminar, el resultado
  * viejo se descarta (devuelve `null`).
