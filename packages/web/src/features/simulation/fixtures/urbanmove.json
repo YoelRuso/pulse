@@ -14,224 +14,256 @@
         "kind": "app",
         "label": "Simulador de vehículos",
         "subtitle": "script",
-        "resource": "http://localhost (Vite)"
+        "resource": "http://localhost (Vite)",
+        "group": "Flota y mantenimiento"
       },
       {
         "id": "app-mant",
         "kind": "app",
         "label": "App mantenimiento",
         "subtitle": "React",
-        "resource": "http://localhost (Vite)"
+        "resource": "http://localhost (Vite)",
+        "group": "Flota y mantenimiento"
       },
       {
         "id": "dash",
         "kind": "app",
         "label": "Dashboard operativo",
         "subtitle": "React",
-        "resource": "http://localhost (Vite)"
+        "resource": "http://localhost (Vite)",
+        "group": "Analítica"
       },
       {
         "id": "svc-ident",
         "kind": "container",
         "label": "Identidad",
         "subtitle": "Spring Boot",
-        "resource": "contenedor · /actuator/health"
+        "resource": "contenedor · /actuator/health",
+        "group": "Plataforma"
       },
       {
         "id": "svc-perf",
         "kind": "container",
         "label": "Perfiles",
         "subtitle": "Spring Boot",
-        "resource": "contenedor · /actuator/health"
+        "resource": "contenedor · /actuator/health",
+        "group": "Plataforma"
       },
       {
         "id": "svc-res",
         "kind": "container",
         "label": "Reservas",
         "subtitle": "Spring Boot",
-        "resource": "contenedor · /actuator/health"
+        "resource": "contenedor · /actuator/health",
+        "group": "Reservas"
       },
       {
         "id": "svc-viaj",
         "kind": "container",
         "label": "Viajes",
         "subtitle": "Spring Boot",
-        "resource": "contenedor · /actuator/health"
+        "resource": "contenedor · /actuator/health",
+        "group": "Viajes"
       },
       {
         "id": "svc-disp",
         "kind": "container",
         "label": "Disponibilidad",
         "subtitle": "Spring Boot",
-        "resource": "contenedor · /actuator/health"
+        "resource": "contenedor · /actuator/health",
+        "group": "Reservas"
       },
       {
         "id": "svc-tele",
         "kind": "container",
         "label": "Batería y telemetría",
         "subtitle": "Spring Boot",
-        "resource": "contenedor · /actuator/health"
+        "resource": "contenedor · /actuator/health",
+        "group": "Flota y mantenimiento"
       },
       {
         "id": "svc-hist",
         "kind": "container",
         "label": "Historial",
         "subtitle": "Spring Boot",
-        "resource": "contenedor · /actuator/health"
+        "resource": "contenedor · /actuator/health",
+        "group": "Viajes"
       },
       {
         "id": "svc-mant",
         "kind": "container",
         "label": "Órdenes de mantenimiento",
         "subtitle": "Spring Boot",
-        "resource": "contenedor · /actuator/health"
+        "resource": "contenedor · /actuator/health",
+        "group": "Flota y mantenimiento"
       },
       {
         "id": "svc-reco",
         "kind": "container",
         "label": "Órdenes de recolocación",
         "subtitle": "Spring Boot",
-        "resource": "contenedor · /actuator/health"
+        "resource": "contenedor · /actuator/health",
+        "group": "Flota y mantenimiento"
       },
       {
         "id": "svc-inv",
         "kind": "container",
         "label": "Inventario",
         "subtitle": "Spring Boot",
-        "resource": "contenedor · /actuator/health"
+        "resource": "contenedor · /actuator/health",
+        "group": "Flota y mantenimiento"
       },
       {
         "id": "svc-ana",
         "kind": "container",
         "label": "Analítica operacional",
         "subtitle": "Spring Boot",
-        "resource": "contenedor · /actuator/health"
+        "resource": "contenedor · /actuator/health",
+        "group": "Analítica"
       },
       {
         "id": "sns-res",
         "kind": "topic",
         "label": "reservas-events",
         "subtitle": "SNS topic",
-        "resource": "arn:aws:sns:us-east-1:000000000000:reservas-events"
+        "resource": "arn:aws:sns:us-east-1:000000000000:reservas-events",
+        "group": "Reservas"
       },
       {
         "id": "sns-viaj",
         "kind": "topic",
         "label": "viajes-events",
         "subtitle": "SNS topic",
-        "resource": "arn:aws:sns:us-east-1:000000000000:viajes-events"
+        "resource": "arn:aws:sns:us-east-1:000000000000:viajes-events",
+        "group": "Viajes"
       },
       {
         "id": "sns-tele",
         "kind": "topic",
         "label": "telemetria-events",
         "subtitle": "SNS topic",
-        "resource": "arn:aws:sns:us-east-1:000000000000:telemetria-events"
+        "resource": "arn:aws:sns:us-east-1:000000000000:telemetria-events",
+        "group": "Flota y mantenimiento"
       },
       {
         "id": "sns-mant",
         "kind": "topic",
         "label": "mantenimiento-events",
         "subtitle": "SNS topic",
-        "resource": "arn:aws:sns:us-east-1:000000000000:mantenimiento-events"
+        "resource": "arn:aws:sns:us-east-1:000000000000:mantenimiento-events",
+        "group": "Flota y mantenimiento"
       },
       {
         "id": "eb",
         "kind": "schedule",
         "label": "EventBridge Scheduler",
         "subtitle": "cron",
-        "resource": "scheduler: urbanmove-*"
+        "resource": "scheduler: urbanmove-*",
+        "group": "Plataforma"
       },
       {
         "id": "q-ing",
         "kind": "queue",
         "label": "ingesta-q",
         "subtitle": "SQS queue",
-        "resource": "arn:aws:sqs:us-east-1:000000000000:ingesta-q"
+        "resource": "arn:aws:sqs:us-east-1:000000000000:ingesta-q",
+        "group": "Analítica"
       },
       {
         "id": "q-disp",
         "kind": "queue",
         "label": "disponibilidad-q",
         "subtitle": "SQS queue",
-        "resource": "arn:aws:sqs:us-east-1:000000000000:disponibilidad-q"
+        "resource": "arn:aws:sqs:us-east-1:000000000000:disponibilidad-q",
+        "group": "Reservas"
       },
       {
         "id": "q-hist",
         "kind": "queue",
         "label": "historial-q",
         "subtitle": "SQS queue",
-        "resource": "arn:aws:sqs:us-east-1:000000000000:historial-q"
+        "resource": "arn:aws:sqs:us-east-1:000000000000:historial-q",
+        "group": "Viajes"
       },
       {
         "id": "q-dlq",
         "kind": "queue",
         "label": "historial-dlq",
         "subtitle": "SQS DLQ",
-        "resource": "arn:aws:sqs:us-east-1:000000000000:historial-dlq"
+        "resource": "arn:aws:sqs:us-east-1:000000000000:historial-dlq",
+        "group": "Viajes"
       },
       {
         "id": "q-mant",
         "kind": "queue",
         "label": "deteccion-mant-q",
         "subtitle": "SQS queue",
-        "resource": "arn:aws:sqs:us-east-1:000000000000:deteccion-mant-q"
+        "resource": "arn:aws:sqs:us-east-1:000000000000:deteccion-mant-q",
+        "group": "Flota y mantenimiento"
       },
       {
         "id": "l-ing",
         "kind": "lambda",
         "label": "Ingesta analítica",
         "subtitle": "Python",
-        "resource": "arn:aws:lambda:us-east-1:000000000000:function:l-ing"
+        "resource": "arn:aws:lambda:us-east-1:000000000000:function:l-ing",
+        "group": "Analítica"
       },
       {
         "id": "l-exp",
         "kind": "lambda",
         "label": "Expiración de reservas",
         "subtitle": "Python",
-        "resource": "arn:aws:lambda:us-east-1:000000000000:function:l-exp"
+        "resource": "arn:aws:lambda:us-east-1:000000000000:function:l-exp",
+        "group": "Reservas"
       },
       {
         "id": "l-det",
         "kind": "lambda",
         "label": "Detección de mantenimiento",
         "subtitle": "Python",
-        "resource": "arn:aws:lambda:us-east-1:000000000000:function:l-det"
+        "resource": "arn:aws:lambda:us-east-1:000000000000:function:l-det",
+        "group": "Flota y mantenimiento"
       },
       {
         "id": "l-mart",
         "kind": "lambda",
         "label": "Construcción de data marts",
         "subtitle": "Python",
-        "resource": "arn:aws:lambda:us-east-1:000000000000:function:l-mart"
+        "resource": "arn:aws:lambda:us-east-1:000000000000:function:l-mart",
+        "group": "Analítica"
       },
       {
         "id": "l-reco",
         "kind": "lambda",
         "label": "Recolocación",
         "subtitle": "Python",
-        "resource": "arn:aws:lambda:us-east-1:000000000000:function:l-reco"
+        "resource": "arn:aws:lambda:us-east-1:000000000000:function:l-reco",
+        "group": "Flota y mantenimiento"
       },
       {
         "id": "s3-raw",
         "kind": "bucket",
         "label": "raw/",
         "subtitle": "S3 · Data Lake",
-        "resource": "s3://urbanmove-datalake/raw/"
+        "resource": "s3://urbanmove-datalake/raw/",
+        "group": "Analítica"
       },
       {
         "id": "s3-tru",
         "kind": "bucket",
         "label": "trusted/",
         "subtitle": "S3 · Data Lake",
-        "resource": "s3://urbanmove-datalake/trusted/"
+        "resource": "s3://urbanmove-datalake/trusted/",
+        "group": "Analítica"
       },
       {
         "id": "s3-cur",
         "kind": "bucket",
         "label": "curated/",
         "subtitle": "S3 · data marts",
-        "resource": "s3://urbanmove-datalake/curated/"
+        "resource": "s3://urbanmove-datalake/curated/",
+        "group": "Analítica"
       }
     ],
     "edges": [

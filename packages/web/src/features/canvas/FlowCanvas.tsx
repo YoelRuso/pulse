@@ -6,6 +6,7 @@ import {
   MiniMap,
   ReactFlow,
   useNodesState,
+  useReactFlow,
   type AriaLabelConfig,
   type EdgeTypes,
   type NodeTypes,
@@ -13,15 +14,18 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useEffect, useMemo, useState } from 'react';
 import { useFlowStore } from '../../store/flow.js';
+import { useWorkbenchStore } from '../../store/workbench.js';
+import { DomainNode, type DomainNodeType } from './DomainNode.js';
 import { findJumps, type Route } from './edgePath.js';
 import { FlowEdge, type FlowEdgeType } from './FlowEdge.js';
 import { FocusNode } from './FocusNode.js';
-import { gridLayout, layoutGraph } from './layout.js';
+import { gridLayout, layoutGraph, type GroupBox } from './layout.js';
+import { LayoutPicker } from './LayoutPicker.js';
 import { KIND_STYLES } from './nodeKinds.js';
 import { ResourceNode, type ResourceNodeType } from './ResourceNode.js';
 
 // Fuera del componente para que React Flow no los vea cambiar en cada render.
-const nodeTypes: NodeTypes = { resource: ResourceNode };
+const nodeTypes: NodeTypes = { resource: ResourceNode, domain: DomainNode };
 const edgeTypes: EdgeTypes = { flow: FlowEdge };
 
 const ARIA_LABELS: Partial<AriaLabelConfig> = {
@@ -33,8 +37,28 @@ const ARIA_LABELS: Partial<AriaLabelConfig> = {
   'minimap.ariaLabel': 'Minimapa',
 };
 
-function toNodes(graph: Graph, positions: Record<string, { x: number; y: number }>) {
-  return graph.nodes.map((n): ResourceNodeType => ({
+type CanvasNode = ResourceNodeType | DomainNodeType;
+
+function toNodes(
+  graph: Graph,
+  positions: Record<string, { x: number; y: number }>,
+  groups: GroupBox[] = [],
+): CanvasNode[] {
+  // Las cajas van primero para quedar debajo de los recursos.
+  const boxes = groups.map((g): DomainNodeType => ({
+    id: g.id,
+    type: 'domain',
+    position: { x: g.x, y: g.y },
+    width: g.width,
+    height: g.height,
+    data: { label: g.label },
+    draggable: false,
+    selectable: false,
+    focusable: false,
+    // Solo fondo: los clics pasan al lienzo (por ejemplo, para deseleccionar).
+    style: { pointerEvents: 'none' },
+  }));
+  const resources = graph.nodes.map((n): ResourceNodeType => ({
     id: n.id,
     type: 'resource',
     position: positions[n.id] ?? n.position ?? { x: 0, y: 0 },
@@ -46,10 +70,29 @@ function toNodes(graph: Graph, positions: Record<string, { x: number; y: number 
       dlq: /dlq/i.test(n.label),
     },
   }));
+  return [...boxes, ...resources];
+}
+
+/** Encuadra el lienzo cada vez que cambia la disposición (`seq`). Va dentro de <ReactFlow>. */
+function FitOnLayout({ seq }: { seq: number }) {
+  const { fitView } = useReactFlow();
+  useEffect(() => {
+    if (seq <= 1) return; // La primera vez ya encuadra la prop `fitView`.
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Un fotograma después, cuando React Flow ya tiene las posiciones nuevas.
+    const frame = requestAnimationFrame(() => {
+      void fitView({ padding: 0.08, duration: reduceMotion ? 0 : 300 });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [seq, fitView]);
+  return null;
 }
 
 export function FlowCanvas({ graph }: { graph: Graph }) {
-  const [nodes, setNodes, onNodesChange] = useNodesState<ResourceNodeType>([]);
+  const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>([]);
+  const layoutMode = useWorkbenchStore((s) => s.layoutMode);
+  // Cuenta las disposiciones aplicadas, para encuadrar de nuevo al cambiar de forma.
+  const [layoutSeq, setLayoutSeq] = useState(0);
   // Rutas de ELK por id de conexión. Vacío si ELK falla: entonces se trazan en escalera.
   const [routes, setRoutes] = useState<Record<string, Route>>({});
   const edges = useMemo(() => {
@@ -67,11 +110,12 @@ export function FlowCanvas({ graph }: { graph: Graph }) {
 
   useEffect(() => {
     let cancelled = false;
-    layoutGraph(graph).then(
+    layoutGraph(graph, layoutMode).then(
       (layout) => {
         if (cancelled || !layout) return;
-        setNodes(toNodes(graph, layout.positions));
+        setNodes(toNodes(graph, layout.positions, layout.groups));
         setRoutes(layout.routes);
+        setLayoutSeq((n) => n + 1);
       },
       (error: unknown) => {
         // Sin ELK el lienzo sigue siendo útil: una rejilla por columnas de tipo.
@@ -84,7 +128,7 @@ export function FlowCanvas({ graph }: { graph: Graph }) {
     return () => {
       cancelled = true;
     };
-  }, [graph, setNodes]);
+  }, [graph, layoutMode, setNodes]);
 
   if (nodes.length === 0) {
     return (
@@ -95,16 +139,18 @@ export function FlowCanvas({ graph }: { graph: Graph }) {
   }
 
   return (
-    <ReactFlow<ResourceNodeType, FlowEdgeType>
+    <ReactFlow<CanvasNode, FlowEdgeType>
       nodes={nodes}
       edges={edges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
-      onNodeClick={(_, node) => selectNode(node.id)}
+      onNodeClick={(_, node) => {
+        if (node.type === 'resource') selectNode(node.id);
+      }}
       // Con teclado (Intro o Espacio sobre un nodo) React Flow selecciona sin hacer clic.
       onSelectionChange={({ nodes: selected }) => {
-        const first = selected[0];
+        const first = selected.find((n) => n.type === 'resource');
         if (first) selectNode(first.id);
       }}
       onPaneClick={() => selectNode(null)}
@@ -118,13 +164,16 @@ export function FlowCanvas({ graph }: { graph: Graph }) {
     >
       <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} />
       <Controls showInteractive={false} />
-      <MiniMap<ResourceNodeType>
+      <MiniMap<CanvasNode>
         pannable
         zoomable
-        nodeColor={(n) => KIND_STYLES[n.data.kind].fg}
+        nodeColor={(n) => (n.type === 'resource' ? KIND_STYLES[n.data.kind].fg : 'transparent')}
+        nodeStrokeColor={(n) => (n.type === 'domain' ? '#5e6977' : 'transparent')}
         nodeBorderRadius={6}
       />
+      <LayoutPicker />
       <FocusNode />
+      <FitOnLayout seq={layoutSeq} />
     </ReactFlow>
   );
 }

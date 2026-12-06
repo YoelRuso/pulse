@@ -41,3 +41,13 @@ describe('focusNode', () => {
     expect(second.focusSeq).toBe(first.focusSeq + 1);
   });
 });
+
+describe('restore', () => {
+  it('recupera la forma de repartir guardada', () => {
+    expect(workbenchReducers.restore({ layoutMode: 'domain' }, state()).layoutMode).toBe('domain');
+  });
+
+  it('ignora una forma de repartir que no existe', () => {
+    expect(workbenchReducers.restore({ layoutMode: 'circular' }, state()).layoutMode).toBe('kind');
+  });
+});

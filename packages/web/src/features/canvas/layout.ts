@@ -1,24 +1,39 @@
 // Disposición automática con ELK (capas de izquierda a derecha). ELK coloca los nodos y también
 // traza las conexiones en ángulo recto, rodeando los nodos. Corre en un Web Worker para no
 // bloquear la interfaz mientras calcula.
+//
+// Hay tres formas de repartir el grafo (`LayoutMode`, en `layoutModes.ts`). Construir el grafo de ELK y leer su resultado son funciones puras, para
+// poder probarlas con el ELK de Node sin worker.
 import type { Graph, NodeKind } from '@pulse/shared';
-import ELK, { type ElkExtendedEdge } from 'elkjs/lib/elk-api.js';
+import ELK, { type ElkExtendedEdge, type ElkNode, type ElkPort } from 'elkjs/lib/elk-api.js';
 import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url';
 import type { Route } from './edgePath.js';
+import type { LayoutMode } from './layoutModes.js';
 import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 
 export type Positions = Record<string, { x: number; y: number }>;
 
-/** Lo que calcula ELK: dónde va cada nodo y por dónde pasa cada conexión (por id). */
+/** Caja de un dominio, en coordenadas del lienzo. */
+export interface GroupBox {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Lo que calcula ELK: dónde va cada nodo, por dónde pasa cada conexión y las cajas. */
 export interface Layout {
   positions: Positions;
   routes: Record<string, Route>;
+  groups: GroupBox[];
 }
 
 let elk: InstanceType<typeof ELK> | null = null;
 let latest = 0;
 
-const OPTIONS = {
+const OPTIONS: Record<string, string> = {
   'elk.algorithm': 'layered',
   'elk.direction': 'RIGHT',
   'elk.layered.spacing.nodeNodeBetweenLayers': '110',
@@ -31,10 +46,34 @@ const OPTIONS = {
   'elk.layered.spacing.edgeNodeBetweenLayers': '16',
   'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
   'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
-  'elk.partitioning.activate': 'true',
   // Los recursos sin conexiones se quedan en su columna, no en una fila aparte.
   'elk.separateConnectedComponents': 'false',
+  // Todas las coordenadas del resultado, relativas al lienzo (no a la caja que las contiene).
+  'elk.json.shapeCoords': 'ROOT',
+  'elk.json.edgeCoords': 'ROOT',
 };
+
+/**
+ * Sin columnas fijas la cadena de capas sale muy larga (UrbanMove: 4700 × 700 px). ELK la corta
+ * en varias filas para acercarse a la proporción de la pantalla. Solo en «Por recorrido».
+ */
+const WRAPPED: Record<string, string> = {
+  ...OPTIONS,
+  'elk.layered.wrapping.strategy': 'MULTI_EDGE',
+  'elk.aspectRatio': '1.6',
+};
+
+/** Prefijo de los ids de las cajas, para que no choquen con los de los recursos. */
+const GROUP_PREFIX = 'group:';
+
+/** Separa el id de una conexión del tramo en que se parte para cruzar cajas (ver `domainGraph`). */
+const SEGMENT = '~seg~';
+
+/** Nombre de la caja de los recursos sin `group`. */
+export const NO_DOMAIN = 'Sin dominio';
+
+/** Hueco arriba de cada caja para su nombre. */
+export const GROUP_LABEL_SPACE = 40;
 
 /**
  * Columna de cada tipo de recurso: quien origina a la izquierda, mensajería en el centro y
@@ -98,42 +137,208 @@ export function routeOf(edge: ElkExtendedEdge): Route | null {
   return route.length >= 2 ? route.map(({ x, y }) => ({ x, y })) : null;
 }
 
+/** El grafo que se le pasa a ELK para cada forma de repartir. */
+export function buildElkGraph(graph: Graph, mode: LayoutMode): ElkNode {
+  const resource = (n: Graph['nodes'][number]): ElkNode => ({
+    id: n.id,
+    width: NODE_WIDTH,
+    height: NODE_HEIGHT,
+    ports: ports(n.id),
+    layoutOptions: {
+      'elk.portConstraints': 'FIXED_POS',
+      ...(mode === 'kind' ? { 'elk.partitioning.partition': String(COLUMN[n.kind]) } : {}),
+    },
+  });
+  const edges = graph.edges.map((e) => ({
+    id: e.id,
+    sources: [`${e.source}:out`],
+    targets: [`${e.target}:in`],
+  }));
+
+  if (mode !== 'domain') {
+    return {
+      id: 'root',
+      layoutOptions:
+        mode === 'kind' ? { ...OPTIONS, 'elk.partitioning.activate': 'true' } : WRAPPED,
+      children: graph.nodes.map(resource),
+      edges,
+    };
+  }
+
+  return domainGraph(graph, resource);
+}
+
 /**
- * Calcula la posición de cada nodo y la ruta de cada conexión. Si llega otra petición antes de
+ * Por dominio: una caja por grupo con sus recursos dentro; los que no tienen grupo, en una caja
+ * «Sin dominio».
+ *
+ * Cada caja se reparte por su cuenta (de izquierda a derecha, en filas si es larga) y las cajas
+ * se apilan de arriba abajo. Así un dominio largo no estira todo el lienzo a lo ancho. Para que
+ * ELK trace también las conexiones entre dominios, cada una se parte en tres tramos que pasan
+ * por puertos en el borde de las cajas: del recurso a la salida de su caja (abajo), de caja a
+ * caja, y de la entrada de la otra caja (arriba) al recurso. `readLayout` las vuelve a unir.
+ */
+function domainGraph(graph: Graph, resource: (n: Graph['nodes'][number]) => ElkNode): ElkNode {
+  const boxes = new Map<
+    string,
+    ElkNode & { children: ElkNode[]; ports: ElkPort[]; edges: ElkExtendedEdge[] }
+  >();
+  const boxOf = new Map<string, string>();
+  for (const n of graph.nodes) {
+    // Los recursos sin dominio van juntos en otra caja: sueltos en la raíz, ELK no respeta sus
+    // puertos al apilar de arriba abajo y la conexión no saldría de su sitio.
+    const id = GROUP_PREFIX + (n.group ?? '');
+    let box = boxes.get(id);
+    if (!box) {
+      box = {
+        id,
+        children: [],
+        ports: [],
+        edges: [],
+        layoutOptions: {
+          ...OPTIONS,
+          'elk.portConstraints': 'FIXED_SIDE',
+          'elk.padding': `[top=${GROUP_LABEL_SPACE},left=20,bottom=20,right=20]`,
+        },
+      };
+      boxes.set(id, box);
+    }
+    box.children.push(resource(n));
+    boxOf.set(n.id, id);
+  }
+
+  // Una caja con una cadena larga (Analítica en UrbanMove) se corta en filas; una corta, no,
+  // porque ahí cortar solo añade vueltas.
+  for (const box of boxes.values()) {
+    const ids = new Set(box.children.map((c) => c.id));
+    const inner = graph.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
+    if (longestChain(ids, inner) >= LONG_CHAIN) {
+      Object.assign(box.layoutOptions ?? {}, {
+        'elk.layered.wrapping.strategy': 'MULTI_EDGE',
+        'elk.aspectRatio': '2',
+      });
+    }
+  }
+
+  const between: ElkExtendedEdge[] = [];
+  for (const e of graph.edges) {
+    const from = boxes.get(boxOf.get(e.source) ?? '');
+    const to = boxes.get(boxOf.get(e.target) ?? '');
+    const out = `${e.source}:out`;
+    const into = `${e.target}:in`;
+    if (from && from === to) {
+      from.edges.push({ id: e.id, sources: [out], targets: [into] });
+      continue;
+    }
+    let source = out;
+    let target = into;
+    if (from) {
+      source = e.id + SEGMENT + 'exit';
+      from.ports.push({ id: source, layoutOptions: { 'elk.port.side': 'SOUTH' } });
+      from.edges.push({ id: e.id + SEGMENT + 'a', sources: [out], targets: [source] });
+    }
+    if (to) {
+      target = e.id + SEGMENT + 'entry';
+      to.ports.push({ id: target, layoutOptions: { 'elk.port.side': 'NORTH' } });
+      to.edges.push({ id: e.id + SEGMENT + 'c', sources: [target], targets: [into] });
+    }
+    between.push({ id: e.id + SEGMENT + 'b', sources: [source], targets: [target] });
+  }
+
+  return {
+    id: 'root',
+    layoutOptions: {
+      ...OPTIONS,
+      'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
+      'elk.direction': 'DOWN',
+      'elk.spacing.nodeNode': '40',
+    },
+    children: [...boxes.values()],
+    edges: between,
+  };
+}
+
+/** A partir de cuántos recursos seguidos se corta en filas una caja de dominio. */
+const LONG_CHAIN = 6;
+
+/** Recursos de la cadena más larga entre `ids` siguiendo `edges` (los ciclos no se repiten). */
+export function longestChain(
+  ids: ReadonlySet<string>,
+  edges: readonly { source: string; target: string }[],
+): number {
+  const next = new Map<string, string[]>();
+  for (const e of edges) next.set(e.source, [...(next.get(e.source) ?? []), e.target]);
+  const memo = new Map<string, number>();
+  const visiting = new Set<string>();
+  const from = (id: string): number => {
+    const known = memo.get(id);
+    if (known !== undefined) return known;
+    if (visiting.has(id)) return 0;
+    visiting.add(id);
+    const length = 1 + Math.max(0, ...(next.get(id) ?? []).map(from));
+    visiting.delete(id);
+    memo.set(id, length);
+    return length;
+  };
+  return Math.max(0, ...[...ids].map(from));
+}
+
+/** Lee el resultado de ELK (con coordenadas de lienzo) y lo separa en recursos, rutas y cajas. */
+export function readLayout(result: ElkNode): Layout {
+  const positions: Positions = {};
+  const routes: Record<string, Route> = {};
+  const groups: GroupBox[] = [];
+  // Tramos de las conexiones entre dominios, por id de conexión y letra del tramo (a, b, c).
+  const segments = new Map<string, Record<string, Route>>();
+  const visit = (node: ElkNode) => {
+    for (const edge of node.edges ?? []) {
+      const route = routeOf(edge);
+      if (!route) continue;
+      const cut = edge.id.lastIndexOf(SEGMENT);
+      if (cut < 0) {
+        routes[edge.id] = route;
+        continue;
+      }
+      const id = edge.id.slice(0, cut);
+      segments.set(id, { ...segments.get(id), [edge.id.slice(cut + SEGMENT.length)]: route });
+    }
+    for (const child of node.children ?? []) {
+      const x = child.x ?? 0;
+      const y = child.y ?? 0;
+      if (child.id.startsWith(GROUP_PREFIX)) {
+        groups.push({
+          id: child.id,
+          label: child.id.slice(GROUP_PREFIX.length) || NO_DOMAIN,
+          x,
+          y,
+          width: child.width ?? 0,
+          height: child.height ?? 0,
+        });
+        visit(child);
+      } else {
+        positions[child.id] = { x, y };
+      }
+    }
+  };
+  visit(result);
+  for (const [id, parts] of segments) {
+    // Cada tramo empieza donde acaba el anterior: el punto del puerto no se repite.
+    const joined = ['a', 'b', 'c'].flatMap((k, i) =>
+      (parts[k] ?? []).slice(i > 0 && parts[k] ? 1 : 0),
+    );
+    if (parts.b && joined.length >= 2) routes[id] = joined;
+  }
+  return { positions, routes, groups };
+}
+
+/**
+ * Calcula la disposición del grafo en la forma pedida. Si llega otra petición antes de
  * terminar, el resultado viejo se descarta (devuelve `null`).
  */
-export async function layoutGraph(graph: Graph): Promise<Layout | null> {
+export async function layoutGraph(graph: Graph, mode: LayoutMode): Promise<Layout | null> {
   elk ??= new ELK({ workerUrl: elkWorkerUrl });
   const request = ++latest;
-  const result = await elk.layout({
-    id: 'root',
-    layoutOptions: OPTIONS,
-    children: graph.nodes.map((n) => ({
-      id: n.id,
-      width: NODE_WIDTH,
-      height: NODE_HEIGHT,
-      ports: ports(n.id),
-      layoutOptions: {
-        'elk.partitioning.partition': String(COLUMN[n.kind]),
-        'elk.portConstraints': 'FIXED_POS',
-      },
-    })),
-    edges: graph.edges.map((e) => ({
-      id: e.id,
-      sources: [`${e.source}:out`],
-      targets: [`${e.target}:in`],
-    })),
-  });
+  const result = await elk.layout(buildElkGraph(graph, mode));
   if (request !== latest) return null;
-  const positions: Positions = {};
-  for (const child of result.children ?? []) {
-    positions[child.id] = { x: child.x ?? 0, y: child.y ?? 0 };
-  }
-  // Los nodos y las conexiones cuelgan de la raíz: sus coordenadas están en el mismo sistema.
-  const routes: Record<string, Route> = {};
-  for (const edge of result.edges ?? []) {
-    const route = routeOf(edge);
-    if (route) routes[edge.id] = route;
-  }
-  return { positions, routes };
+  return readLayout(result);
 }

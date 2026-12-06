@@ -1,0 +1,34 @@
+import { expect, test } from '@playwright/test';
+
+test('el selector cambia la disposición del lienzo y se recuerda al recargar', async ({ page }) => {
+  await page.goto('/');
+  const picker = page.getByRole('group', { name: 'Disposición' });
+  const canvas = page.locator('.react-flow');
+  const domainBox = canvas.getByText('Analítica', { exact: true });
+  await expect(picker.getByRole('button', { name: 'Por tipo' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(domainBox).toHaveCount(0);
+
+  await picker.getByRole('button', { name: 'Por dominio' }).click();
+  await expect(domainBox).toBeVisible();
+  // Los recursos siguen ahí y se pueden seleccionar, aunque estén dentro de una caja.
+  await page.getByRole('group', { name: 'Cola SQS historial-dlq' }).click();
+  await expect(
+    page.getByRole('complementary', { name: 'Panel del proyecto' }).getByRole('heading', {
+      name: 'historial-dlq',
+    }),
+  ).toBeVisible();
+
+  await page.reload();
+  await expect(picker.getByRole('button', { name: 'Por dominio' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(domainBox).toBeVisible();
+
+  await picker.getByRole('button', { name: 'Por recorrido' }).click();
+  await expect(domainBox).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Cola SQS historial-dlq' })).toBeVisible();
+});
