@@ -2,8 +2,9 @@
 // traza las conexiones en ángulo recto, rodeando los nodos. Corre en un Web Worker para no
 // bloquear la interfaz mientras calcula.
 //
-// Hay tres formas de repartir el grafo (`LayoutMode`, en `layoutModes.ts`). Construir el grafo de ELK y leer su resultado son funciones puras, para
-// poder probarlas con el ELK de Node sin worker.
+// Hay tres formas de repartir el grafo (`LayoutMode`, en `layoutModes.ts`). Construir el grafo
+// de ELK y leer su resultado son funciones puras, para poder probarlas con el ELK de Node sin
+// worker.
 import type { Graph, NodeKind } from '@pulse/shared';
 import ELK, { type ElkExtendedEdge, type ElkNode, type ElkPort } from 'elkjs/lib/elk-api.js';
 import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url';
@@ -137,6 +138,15 @@ export function routeOf(edge: ElkExtendedEdge): Route | null {
   return route.length >= 2 ? route.map(({ x, y }) => ({ x, y })) : null;
 }
 
+/**
+ * Conexiones cuyos dos extremos existen. Una que apunte a un recurso desconocido haría fallar a
+ * ELK entero (no encuentra el puerto); así solo esa conexión se queda sin ruta.
+ */
+function knownEdges(graph: Graph): Graph['edges'] {
+  const ids = new Set(graph.nodes.map((n) => n.id));
+  return graph.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
+}
+
 /** El grafo que se le pasa a ELK para cada forma de repartir. */
 export function buildElkGraph(graph: Graph, mode: LayoutMode): ElkNode {
   const resource = (n: Graph['nodes'][number]): ElkNode => ({
@@ -149,7 +159,7 @@ export function buildElkGraph(graph: Graph, mode: LayoutMode): ElkNode {
       ...(mode === 'kind' ? { 'elk.partitioning.partition': String(COLUMN[n.kind]) } : {}),
     },
   });
-  const edges = graph.edges.map((e) => ({
+  const edges = knownEdges(graph).map((e) => ({
     id: e.id,
     sources: [`${e.source}:out`],
     targets: [`${e.target}:in`],
@@ -187,11 +197,13 @@ function domainGraph(graph: Graph, resource: (n: Graph['nodes'][number]) => ElkN
   for (const n of graph.nodes) {
     // Los recursos sin dominio van juntos en otra caja: sueltos en la raíz, ELK no respeta sus
     // puertos al apilar de arriba abajo y la conexión no saldría de su sitio.
-    const id = GROUP_PREFIX + (n.group ?? '');
+    const name = n.group || NO_DOMAIN;
+    const id = GROUP_PREFIX + name;
     let box = boxes.get(id);
     if (!box) {
       box = {
         id,
+        labels: [{ text: name }],
         children: [],
         ports: [],
         edges: [],
@@ -211,7 +223,7 @@ function domainGraph(graph: Graph, resource: (n: Graph['nodes'][number]) => ElkN
   // porque ahí cortar solo añade vueltas.
   for (const box of boxes.values()) {
     const ids = new Set(box.children.map((c) => c.id));
-    const inner = graph.edges.filter((e) => ids.has(e.source) && ids.has(e.target));
+    const inner = knownEdges(graph).filter((e) => ids.has(e.source) && ids.has(e.target));
     if (longestChain(ids, inner) >= LONG_CHAIN) {
       Object.assign(box.layoutOptions ?? {}, {
         'elk.layered.wrapping.strategy': 'MULTI_EDGE',
@@ -221,7 +233,7 @@ function domainGraph(graph: Graph, resource: (n: Graph['nodes'][number]) => ElkN
   }
 
   const between: ElkExtendedEdge[] = [];
-  for (const e of graph.edges) {
+  for (const e of knownEdges(graph)) {
     const from = boxes.get(boxOf.get(e.source) ?? '');
     const to = boxes.get(boxOf.get(e.target) ?? '');
     const out = `${e.source}:out`;
@@ -283,8 +295,14 @@ export function longestChain(
   return Math.max(0, ...[...ids].map(from));
 }
 
-/** Lee el resultado de ELK (con coordenadas de lienzo) y lo separa en recursos, rutas y cajas. */
-export function readLayout(result: ElkNode): Layout {
+/**
+ * Lee el resultado de ELK (con coordenadas de lienzo) y lo separa en recursos, rutas y cajas.
+ * Lo que no es un recurso ni una conexión de `graph` lo ha creado `domainGraph`: así un id real
+ * nunca se confunde con una caja o un tramo, se llame como se llame.
+ */
+export function readLayout(result: ElkNode, graph: Graph): Layout {
+  const nodeIds = new Set(graph.nodes.map((n) => n.id));
+  const edgeIds = new Set(graph.edges.map((e) => e.id));
   const positions: Positions = {};
   const routes: Record<string, Route> = {};
   const groups: GroupBox[] = [];
@@ -294,39 +312,42 @@ export function readLayout(result: ElkNode): Layout {
     for (const edge of node.edges ?? []) {
       const route = routeOf(edge);
       if (!route) continue;
-      const cut = edge.id.lastIndexOf(SEGMENT);
-      if (cut < 0) {
+      if (edgeIds.has(edge.id)) {
         routes[edge.id] = route;
         continue;
       }
+      const cut = edge.id.lastIndexOf(SEGMENT);
+      if (cut < 0) continue;
       const id = edge.id.slice(0, cut);
       segments.set(id, { ...segments.get(id), [edge.id.slice(cut + SEGMENT.length)]: route });
     }
     for (const child of node.children ?? []) {
       const x = child.x ?? 0;
       const y = child.y ?? 0;
-      if (child.id.startsWith(GROUP_PREFIX)) {
-        groups.push({
-          id: child.id,
-          label: child.id.slice(GROUP_PREFIX.length) || NO_DOMAIN,
-          x,
-          y,
-          width: child.width ?? 0,
-          height: child.height ?? 0,
-        });
-        visit(child);
-      } else {
+      if (nodeIds.has(child.id)) {
         positions[child.id] = { x, y };
+        continue;
       }
+      groups.push({
+        id: child.id,
+        label: child.labels?.[0]?.text ?? NO_DOMAIN,
+        x,
+        y,
+        width: child.width ?? 0,
+        height: child.height ?? 0,
+      });
+      visit(child);
     }
   };
   visit(result);
   for (const [id, parts] of segments) {
-    // Cada tramo empieza donde acaba el anterior: el punto del puerto no se repite.
-    const joined = ['a', 'b', 'c'].flatMap((k, i) =>
-      (parts[k] ?? []).slice(i > 0 && parts[k] ? 1 : 0),
-    );
-    if (parts.b && joined.length >= 2) routes[id] = joined;
+    if (!parts.b) continue;
+    // Cada tramo empieza donde acaba el anterior: ese punto (el del puerto) no se repite.
+    const joined: Route = [];
+    for (const part of [parts.a, parts.b, parts.c]) {
+      if (part) joined.push(...part.slice(joined.length > 0 ? 1 : 0));
+    }
+    routes[id] = joined;
   }
   return { positions, routes, groups };
 }
@@ -340,5 +361,5 @@ export async function layoutGraph(graph: Graph, mode: LayoutMode): Promise<Layou
   const request = ++latest;
   const result = await elk.layout(buildElkGraph(graph, mode));
   if (request !== latest) return null;
-  return readLayout(result);
+  return readLayout(result, graph);
 }

@@ -1,6 +1,7 @@
 // Estado de la interfaz de la mesa de trabajo: qué panel lateral está abierto, qué pestaña muestra
-// el panel del proyecto, cómo se reparte el lienzo y qué nodo tiene que centrar. Va aparte de `flow.ts` porque la
-// traza no sabe nada de la interfaz. Los anchos de los paneles los guarda react-resizable-panels.
+// el panel del proyecto, cómo se reparte el lienzo y qué nodo tiene que centrar. Va aparte de
+// `flow.ts` porque la traza no sabe nada de la interfaz. Los anchos de los paneles los guarda
+// react-resizable-panels.
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { isLayoutMode, type LayoutMode } from '../features/canvas/layoutModes.js';

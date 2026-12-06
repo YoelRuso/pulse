@@ -12,7 +12,7 @@ import {
   type NodeTypes,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFlowStore } from '../../store/flow.js';
 import { useWorkbenchStore } from '../../store/workbench.js';
 import { DomainNode, type DomainNodeType } from './DomainNode.js';
@@ -20,6 +20,7 @@ import { findJumps, type Route } from './edgePath.js';
 import { FlowEdge, type FlowEdgeType } from './FlowEdge.js';
 import { FocusNode } from './FocusNode.js';
 import { gridLayout, layoutGraph, type GroupBox } from './layout.js';
+import type { LayoutMode } from './layoutModes.js';
 import { LayoutPicker } from './LayoutPicker.js';
 import { KIND_STYLES } from './nodeKinds.js';
 import { ResourceNode, type ResourceNodeType } from './ResourceNode.js';
@@ -62,7 +63,8 @@ function toNodes(
     id: n.id,
     type: 'resource',
     position: positions[n.id] ?? n.position ?? { x: 0, y: 0 },
-    ariaLabel: `${KIND_STYLES[n.kind].name} ${n.label}`,
+    // El dominio también se anuncia: en «Por dominio» la caja solo se ve.
+    ariaLabel: `${KIND_STYLES[n.kind].name} ${n.label}${n.group ? `, dominio ${n.group}` : ''}`,
     data: {
       label: n.label,
       subtitle: n.subtitle,
@@ -73,26 +75,33 @@ function toNodes(
   return [...boxes, ...resources];
 }
 
-/** Encuadra el lienzo cada vez que cambia la disposición (`seq`). Va dentro de <ReactFlow>. */
-function FitOnLayout({ seq }: { seq: number }) {
+/**
+ * Encuadra el lienzo cuando se aplica otra forma de repartir. Si solo cambia el grafo (el modo en
+ * vivo añade un recurso), el usuario conserva su zoom. Va dentro de <ReactFlow>.
+ */
+function FitOnLayout({ mode }: { mode: LayoutMode | null }) {
   const { fitView } = useReactFlow();
+  const previous = useRef(mode);
   useEffect(() => {
-    if (seq <= 1) return; // La primera vez ya encuadra la prop `fitView`.
+    const changed = previous.current !== null && previous.current !== mode;
+    previous.current = mode;
+    // La primera vez ya encuadra la prop `fitView`.
+    if (!changed) return;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Un fotograma después, cuando React Flow ya tiene las posiciones nuevas.
     const frame = requestAnimationFrame(() => {
       void fitView({ padding: 0.08, duration: reduceMotion ? 0 : 300 });
     });
     return () => cancelAnimationFrame(frame);
-  }, [seq, fitView]);
+  }, [mode, fitView]);
   return null;
 }
 
 export function FlowCanvas({ graph }: { graph: Graph }) {
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>([]);
   const layoutMode = useWorkbenchStore((s) => s.layoutMode);
-  // Cuenta las disposiciones aplicadas, para encuadrar de nuevo al cambiar de forma.
-  const [layoutSeq, setLayoutSeq] = useState(0);
+  // Forma de repartir que ya está en el lienzo (la elegida puede estar aún calculándose).
+  const [appliedMode, setAppliedMode] = useState<LayoutMode | null>(null);
   // Rutas de ELK por id de conexión. Vacío si ELK falla: entonces se trazan en escalera.
   const [routes, setRoutes] = useState<Record<string, Route>>({});
   const edges = useMemo(() => {
@@ -115,7 +124,7 @@ export function FlowCanvas({ graph }: { graph: Graph }) {
         if (cancelled || !layout) return;
         setNodes(toNodes(graph, layout.positions, layout.groups));
         setRoutes(layout.routes);
-        setLayoutSeq((n) => n + 1);
+        setAppliedMode(layoutMode);
       },
       (error: unknown) => {
         // Sin ELK el lienzo sigue siendo útil: una rejilla por columnas de tipo.
@@ -123,6 +132,7 @@ export function FlowCanvas({ graph }: { graph: Graph }) {
         if (cancelled) return;
         setNodes(toNodes(graph, gridLayout(graph)));
         setRoutes({});
+        setAppliedMode(layoutMode);
       },
     );
     return () => {
@@ -173,7 +183,7 @@ export function FlowCanvas({ graph }: { graph: Graph }) {
       />
       <LayoutPicker />
       <FocusNode />
-      <FitOnLayout seq={layoutSeq} />
+      <FitOnLayout mode={appliedMode} />
     </ReactFlow>
   );
 }

@@ -15,7 +15,8 @@ import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 // El mismo ELK que en el navegador, pero sin worker: así se prueba la disposición de verdad.
 const elk = new ElkBundled();
 const graph = urbanMove.graph;
-const layout = async (mode: LayoutMode) => readLayout(await elk.layout(buildElkGraph(graph, mode)));
+const layout = async (mode: LayoutMode) =>
+  readLayout(await elk.layout(buildElkGraph(graph, mode)), graph);
 
 describe('routeOf', () => {
   it('une los tramos de ELK en una sola ruta', () => {
@@ -139,5 +140,42 @@ describe('longestChain', () => {
 
   it('no se queda dando vueltas en un ciclo', () => {
     expect(longestChain(new Set(['a', 'b']), [edge('a', 'b'), edge('b', 'a')])).toBe(2);
+  });
+});
+
+describe('casos límite de la disposición', () => {
+  const node = (id: string, group?: string) => ({
+    id,
+    kind: 'queue' as const,
+    label: id,
+    ...(group === undefined ? {} : { group }),
+  });
+  const edge = (source: string, target: string) => ({
+    id: `${source}>${target}`,
+    source,
+    target,
+    origin: 'discovered' as const,
+  });
+
+  it('una conexión a un recurso desconocido no rompe la disposición', async () => {
+    const small = { nodes: [node('a'), node('b')], edges: [edge('a', 'b'), edge('a', 'fantasma')] };
+    for (const mode of ['kind', 'flow', 'domain'] as const) {
+      const result = readLayout(await elk.layout(buildElkGraph(small, mode)), small);
+      expect(Object.keys(result.routes), mode).toEqual(['a>b']);
+    }
+  });
+
+  it('un id de recurso que parece de caja sigue siendo un recurso', async () => {
+    const tricky = { nodes: [node('group:x'), node('b')], edges: [edge('group:x', 'b')] };
+    const result = readLayout(await elk.layout(buildElkGraph(tricky, 'kind')), tricky);
+    expect(Object.keys(result.positions).sort()).toEqual(['b', 'group:x']);
+    expect(result.groups).toEqual([]);
+  });
+
+  it('un grupo vacío va a «Sin dominio»', async () => {
+    const g = { nodes: [node('a', ''), node('b', 'Pagos')], edges: [edge('a', 'b')] };
+    const result = readLayout(await elk.layout(buildElkGraph(g, 'domain')), g);
+    expect(result.groups.map((b) => b.label).sort()).toEqual(['Pagos', NO_DOMAIN]);
+    expect(result.routes['a>b']?.length).toBeGreaterThanOrEqual(2);
   });
 });
