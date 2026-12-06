@@ -122,9 +122,8 @@ Es la parte difícil del proyecto. Opciones, combinables:
 | **CloudWatch Logs** de las Lambdas y logs de contenedores                                                                  | Consumos, errores, reintentos      | Reconstruye el recorrido         | Depende de que el proyecto registre el identificador de correlación                |
 | **OpenTelemetry** (el proyecto envía trazas a un recolector que lee el tablero)                                            | Trazas completas con tiempos       | Estándar y muy preciso           | Hay que instrumentar el proyecto y propagar el contexto por los mensajes           |
 
-> PENDIENTE: decidir qué fuentes entran en la primera versión. Lo más barato y genérico es el
-> sondeo más las colas espía; el registro de peticiones de LocalStack es lo más potente si
-> resulta viable.
+> Decidido para el Nivel 2 (ADR 0006): sondeo de las APIs de LocalStack. Las colas espía y el
+> registro de peticiones de LocalStack quedan para el Nivel 4, que sigue cada mensaje.
 
 ---
 

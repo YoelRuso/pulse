@@ -21,6 +21,7 @@ export const KIND_STYLES: Record<NodeKind, KindStyle> = {
   statemachine: { tile: 'SFN', bg: '#3B220F', fg: '#F0883E', name: 'Step Functions' },
   bucket: { tile: 'S3', bg: '#12301F', fg: '#57C785', name: 'Bucket S3' },
   table: { tile: 'DDB', bg: '#12301F', fg: '#57C785', name: 'Tabla DynamoDB' },
+  other: { tile: 'AWS', bg: '#2B3340', fg: '#9DA7B3', name: 'Otro recurso' },
 };
 
 export const NODE_WIDTH = 210;

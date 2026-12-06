@@ -93,6 +93,8 @@ const COLUMN: Record<NodeKind, number> = {
   statemachine: 4,
   bucket: 5,
   table: 5,
+  // Sin saber qué hace, se pone con el almacenamiento: al final del recorrido.
+  other: 5,
 };
 
 /** Rejilla sencilla por columnas de tipo, por si ELK no puede calcular la disposición. */

@@ -1,19 +1,35 @@
 // Configuración del backend, leída solo de variables de entorno.
-// Las credenciales no se guardan aquí: el AWS SDK las lee del entorno por su cuenta.
 import { z } from 'zod';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', 'localstack']);
+
+/**
+ * Credenciales ficticias que LocalStack acepta y documenta. No abren nada: solo se usan cuando el
+ * endpoint ya se ha validado como local y el entorno no trae otras (ADR 0006). Sin ellas el AWS
+ * SDK se niega a firmar las peticiones y la app de escritorio, que no tiene `.env`, no podría
+ * descubrir nada.
+ */
+const LOCALSTACK_DUMMY_KEY = 'test';
 
 const Env = z.object({
   PULSE_ENDPOINT: z.url().default('http://localhost:4566'),
   AWS_REGION: z.string().min(1).default('us-east-1'),
   PULSE_PORT: z.coerce.number().int().positive().default(4700),
+  // Vacías cuentan como ausentes: es lo que deja la plantilla `.env.example`.
+  AWS_ACCESS_KEY_ID: z.string().optional(),
+  AWS_SECRET_ACCESS_KEY: z.string().optional(),
 });
+
+export interface Credentials {
+  accessKeyId: string;
+  secretAccessKey: string;
+}
 
 export type Config = {
   endpoint: string;
   region: string;
   port: number;
+  credentials: Credentials;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -25,5 +41,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`PULSE_ENDPOINT debe apuntar a un LocalStack local, no a "${host}"`);
   }
 
-  return { endpoint: parsed.PULSE_ENDPOINT, region: parsed.AWS_REGION, port: parsed.PULSE_PORT };
+  return {
+    endpoint: parsed.PULSE_ENDPOINT,
+    region: parsed.AWS_REGION,
+    port: parsed.PULSE_PORT,
+    credentials: {
+      accessKeyId: parsed.AWS_ACCESS_KEY_ID || LOCALSTACK_DUMMY_KEY,
+      secretAccessKey: parsed.AWS_SECRET_ACCESS_KEY || LOCALSTACK_DUMMY_KEY,
+    },
+  };
 }

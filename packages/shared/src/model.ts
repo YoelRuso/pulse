@@ -15,6 +15,8 @@ export const NodeKind = z.enum([
   'table',
   'stream',
   'statemachine',
+  // Recurso de un servicio que Pulse aún no sabe descubrir: se pinta igual, como nodo genérico.
+  'other',
 ]);
 export type NodeKind = z.infer<typeof NodeKind>;
 
@@ -25,6 +27,8 @@ export const GraphNode = z.object({
   subtitle: z.string().optional(),
   resource: z.string().optional(), // ARN, URL de cola, URL de salud…
   group: z.string().optional(),
+  /** Es la cola de mensajes fallidos de otra (lo dice su `RedrivePolicy`). */
+  dlq: z.boolean().optional(),
   position: z.object({ x: z.number(), y: z.number() }).optional(),
 });
 export type GraphNode = z.infer<typeof GraphNode>;
@@ -45,6 +49,21 @@ export const Graph = z.object({
   edges: z.array(GraphEdge),
 });
 export type Graph = z.infer<typeof Graph>;
+
+/** Un servicio que no se pudo descubrir. El resto del grafo se devuelve igualmente. */
+export const DiscoveryIssue = z.object({
+  service: z.string().min(1),
+  message: z.string(),
+});
+export type DiscoveryIssue = z.infer<typeof DiscoveryIssue>;
+
+/** Lo que devuelve el descubrimiento: el grafo, lo que falló y cuándo se hizo. */
+export const Topology = z.object({
+  graph: Graph,
+  issues: z.array(DiscoveryIssue),
+  discoveredAt: z.iso.datetime(),
+});
+export type Topology = z.infer<typeof Topology>;
 
 export const HopStatus = z.enum(['ok', 'error', 'dlq']);
 export type HopStatus = z.infer<typeof HopStatus>;

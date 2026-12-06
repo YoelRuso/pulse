@@ -1,13 +1,22 @@
 import fastifyStatic from '@fastify/static';
-import type { Graph } from '@pulse/shared';
+import type { Topology } from '@pulse/shared';
 import Fastify from 'fastify';
 import type { Config } from './config.js';
+import { createClients } from './discovery/clients.js';
+import { createDiscoverers, discover, LocalStackUnreachableError } from './discovery/discover.js';
 
 export interface AppOptions {
   /** Carpeta con el front compilado. La usa la app de escritorio para servirlo todo desde aquí. */
   staticDir?: string;
   /** Nivel de log de Fastify. */
   logLevel?: 'silent' | 'error' | 'warn' | 'info';
+  /** Descubrimiento de la topología. Por defecto, contra el LocalStack de la configuración. */
+  discoverTopology?: () => Promise<Topology>;
+}
+
+function defaultDiscovery(config: Config): () => Promise<Topology> {
+  const discoverers = createDiscoverers(createClients(config));
+  return () => discover(discoverers);
 }
 
 const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -58,10 +67,30 @@ export function buildApp(config: Config, options: AppOptions = {}) {
     reply.header('X-Content-Type-Options', 'nosniff');
   });
 
+  // Un fallo inesperado se queda en el log: su mensaje puede llevar rutas o detalles de LocalStack
+  // que la ventana no necesita. Los errores de petición (4xx) sí se explican.
+  app.setErrorHandler(async (error: Error & { statusCode?: number }, request, reply) => {
+    const status = error.statusCode ?? 500;
+    if (status < 500) return reply.code(status).send({ error: error.message });
+    request.log.error(error);
+    return reply.code(status).send({ error: 'Error interno de Pulse' });
+  });
+
   app.get('/api/health', async () => ({ status: 'ok', endpoint: config.endpoint }));
 
-  // Provisional: el descubrimiento de la topología llega en el nivel 2.
-  app.get('/api/graph', async (): Promise<Graph> => ({ nodes: [], edges: [] }));
+  const discoverTopology = options.discoverTopology ?? defaultDiscovery(config);
+  app.get('/api/topology', async (_request, reply): Promise<Topology | undefined> => {
+    try {
+      return await discoverTopology();
+    } catch (error) {
+      if (!(error instanceof LocalStackUnreachableError)) throw error;
+      // No es un fallo de Pulse: LocalStack está apagado o en otro sitio. El front lo explica.
+      await reply
+        .code(503)
+        .send({ error: `No se puede conectar con LocalStack en ${config.endpoint}` });
+      return undefined;
+    }
+  });
 
   if (options.staticDir) {
     app.register(fastifyStatic, { root: options.staticDir, wildcard: false });
