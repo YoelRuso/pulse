@@ -1,8 +1,10 @@
 // Estado de la interfaz de la mesa de trabajo: qué panel lateral está abierto, qué pestaña muestra
-// el panel del proyecto y qué nodo tiene que centrar el lienzo. Va aparte de `flow.ts` porque la
-// traza no sabe nada de la interfaz. Los anchos de los paneles los guarda react-resizable-panels.
+// el panel del proyecto, cómo se reparte el lienzo y qué nodo tiene que centrar. Va aparte de
+// `flow.ts` porque la traza no sabe nada de la interfaz. Los anchos de los paneles los guarda
+// react-resizable-panels.
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { isLayoutMode, type LayoutMode } from '../features/canvas/layoutModes.js';
 
 export type SideView = 'scenarios' | 'resources';
 export type ProjectTab = 'detail' | 'files' | 'logs';
@@ -12,6 +14,8 @@ export interface WorkbenchState {
   sideOpen: boolean;
   projectOpen: boolean;
   projectTab: ProjectTab;
+  /** Forma de repartir los recursos en el lienzo. */
+  layoutMode: LayoutMode;
   /** Nodo que el lienzo tiene que centrar; `focusSeq` cambia en cada petición. */
   focusNodeId: string | null;
   focusSeq: number;
@@ -23,6 +27,7 @@ export interface WorkbenchActions {
   setSideOpen: (open: boolean) => void;
   setProjectOpen: (open: boolean) => void;
   setProjectTab: (tab: ProjectTab) => void;
+  setLayoutMode: (mode: LayoutMode) => void;
   /** Al elegir un recurso se muestra su detalle (abriendo el panel si estaba plegado). */
   showDetail: () => void;
   focusNode: (id: string) => void;
@@ -33,6 +38,7 @@ export const INITIAL_WORKBENCH: WorkbenchState = {
   sideOpen: true,
   projectOpen: true,
   projectTab: 'detail',
+  layoutMode: 'kind',
   focusNodeId: null,
   focusSeq: 0,
 };
@@ -46,6 +52,14 @@ export const workbenchReducers = {
     focusNodeId: id,
     focusSeq: s.focusSeq + 1,
   }),
+  /**
+   * Lo guardado en localStorage puede venir de otra versión o estar tocado a mano: una forma de
+   * repartir que no existe vuelve a la de por defecto.
+   */
+  restore: (saved: unknown, current: WorkbenchState): WorkbenchState => {
+    const merged = { ...current, ...(saved as Partial<WorkbenchState>) };
+    return isLayoutMode(merged.layoutMode) ? merged : { ...merged, layoutMode: 'kind' };
+  },
 };
 
 export const useWorkbenchStore = create<WorkbenchState & WorkbenchActions>()(
@@ -56,6 +70,7 @@ export const useWorkbenchStore = create<WorkbenchState & WorkbenchActions>()(
       setSideOpen: (sideOpen) => set({ sideOpen }),
       setProjectOpen: (projectOpen) => set({ projectOpen }),
       setProjectTab: (projectTab) => set({ projectTab }),
+      setLayoutMode: (layoutMode) => set({ layoutMode }),
       showDetail: () => set(workbenchReducers.showDetail()),
       focusNode: (id) => set((s) => workbenchReducers.focusNode(s, id)),
     }),
@@ -67,6 +82,11 @@ export const useWorkbenchStore = create<WorkbenchState & WorkbenchActions>()(
         sideOpen: s.sideOpen,
         projectOpen: s.projectOpen,
         projectTab: s.projectTab,
+        layoutMode: s.layoutMode,
+      }),
+      merge: (saved, current) => ({
+        ...current,
+        ...workbenchReducers.restore(saved, current),
       }),
     },
   ),

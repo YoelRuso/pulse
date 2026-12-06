@@ -1,6 +1,22 @@
+import ElkBundled from 'elkjs/lib/elk.bundled.js';
 import { describe, expect, it } from 'vitest';
 import { urbanMove } from '../simulation/fixture.js';
-import { gridLayout, routeOf } from './layout.js';
+import {
+  NO_DOMAIN,
+  buildElkGraph,
+  gridLayout,
+  longestChain,
+  readLayout,
+  routeOf,
+} from './layout.js';
+import type { LayoutMode } from './layoutModes.js';
+import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
+
+// El mismo ELK que en el navegador, pero sin worker: así se prueba la disposición de verdad.
+const elk = new ElkBundled();
+const graph = urbanMove.graph;
+const layout = async (mode: LayoutMode) =>
+  readLayout(await elk.layout(buildElkGraph(graph, mode)), graph);
 
 describe('routeOf', () => {
   it('une los tramos de ELK en una sola ruta', () => {
@@ -42,5 +58,124 @@ describe('gridLayout', () => {
   it('pone las aplicaciones a la izquierda de los buckets', () => {
     const positions = gridLayout(urbanMove.graph);
     expect(positions['app-usr']?.x).toBeLessThan(positions['s3-raw']?.x ?? 0);
+  });
+});
+
+describe('layoutGraph por modo', () => {
+  it.each(['kind', 'flow', 'domain'] as const)(
+    '%s: coloca todos los recursos y traza todas las conexiones desde sus puertos',
+    async (mode) => {
+      const { positions, routes } = await layout(mode);
+      expect(Object.keys(positions)).toHaveLength(graph.nodes.length);
+      for (const e of graph.edges) {
+        const route = routes[e.id];
+        const source = positions[e.source];
+        const target = positions[e.target];
+        expect(route, e.id).toBeDefined();
+        // La ruta sale del borde derecho del origen y llega al izquierdo del destino.
+        expect(route?.[0]).toEqual({
+          x: (source?.x ?? 0) + NODE_WIDTH,
+          y: (source?.y ?? 0) + NODE_HEIGHT / 2,
+        });
+        expect(route?.at(-1)).toEqual({ x: target?.x ?? 0, y: (target?.y ?? 0) + NODE_HEIGHT / 2 });
+      }
+    },
+  );
+
+  it('por tipo: las colas, a la derecha de las APIs aunque una API las consuma', async () => {
+    const { positions } = await layout('kind');
+    expect(positions['q-hist']?.x).toBeGreaterThan(positions['svc-hist']?.x ?? Infinity);
+  });
+
+  it('por recorrido: menos conexiones hacia atrás que por tipo, y sin cajas', async () => {
+    const backwards = ({ positions }: Awaited<ReturnType<typeof layout>>) =>
+      graph.edges.filter((e) => (positions[e.target]?.x ?? 0) < (positions[e.source]?.x ?? 0))
+        .length;
+    const flow = await layout('flow');
+    expect(backwards(flow)).toBeLessThan(backwards(await layout('kind')));
+    expect(flow.groups).toEqual([]);
+  });
+
+  it('por dominio: una caja por grupo que contiene a sus recursos', async () => {
+    const { positions, groups } = await layout('domain');
+    const domainOf = (n: (typeof graph.nodes)[number]) => n.group ?? NO_DOMAIN;
+    expect(groups.map((g) => g.label).sort()).toEqual(
+      [...new Set(graph.nodes.map(domainOf))].sort(),
+    );
+    for (const n of graph.nodes) {
+      const p = positions[n.id];
+      const box = groups.find((g) => g.label === domainOf(n));
+      expect(box, n.id).toBeDefined();
+      if (!box || !p) continue;
+      expect(p.x).toBeGreaterThanOrEqual(box.x);
+      expect(p.y).toBeGreaterThanOrEqual(box.y);
+      expect(p.x + NODE_WIDTH).toBeLessThanOrEqual(box.x + box.width);
+      expect(p.y + NODE_HEIGHT).toBeLessThanOrEqual(box.y + box.height);
+    }
+  });
+
+  it('por dominio: las cajas no se solapan', async () => {
+    const { groups } = await layout('domain');
+    for (const a of groups) {
+      for (const b of groups) {
+        if (a === b) continue;
+        const apart =
+          a.x + a.width <= b.x ||
+          b.x + b.width <= a.x ||
+          a.y + a.height <= b.y ||
+          b.y + b.height <= a.y;
+        expect(apart, `${a.label} / ${b.label}`).toBe(true);
+      }
+    }
+  });
+});
+
+describe('longestChain', () => {
+  const edge = (source: string, target: string) => ({ source, target });
+
+  it('cuenta los recursos de la cadena más larga', () => {
+    const ids = new Set(['a', 'b', 'c', 'd']);
+    expect(longestChain(ids, [edge('a', 'b'), edge('b', 'c'), edge('a', 'd')])).toBe(3);
+  });
+
+  it('no se queda dando vueltas en un ciclo', () => {
+    expect(longestChain(new Set(['a', 'b']), [edge('a', 'b'), edge('b', 'a')])).toBe(2);
+  });
+});
+
+describe('casos límite de la disposición', () => {
+  const node = (id: string, group?: string) => ({
+    id,
+    kind: 'queue' as const,
+    label: id,
+    ...(group === undefined ? {} : { group }),
+  });
+  const edge = (source: string, target: string) => ({
+    id: `${source}>${target}`,
+    source,
+    target,
+    origin: 'discovered' as const,
+  });
+
+  it('una conexión a un recurso desconocido no rompe la disposición', async () => {
+    const small = { nodes: [node('a'), node('b')], edges: [edge('a', 'b'), edge('a', 'fantasma')] };
+    for (const mode of ['kind', 'flow', 'domain'] as const) {
+      const result = readLayout(await elk.layout(buildElkGraph(small, mode)), small);
+      expect(Object.keys(result.routes), mode).toEqual(['a>b']);
+    }
+  });
+
+  it('un id de recurso que parece de caja sigue siendo un recurso', async () => {
+    const tricky = { nodes: [node('group:x'), node('b')], edges: [edge('group:x', 'b')] };
+    const result = readLayout(await elk.layout(buildElkGraph(tricky, 'kind')), tricky);
+    expect(Object.keys(result.positions).sort()).toEqual(['b', 'group:x']);
+    expect(result.groups).toEqual([]);
+  });
+
+  it('un grupo vacío va a «Sin dominio»', async () => {
+    const g = { nodes: [node('a', ''), node('b', 'Pagos')], edges: [edge('a', 'b')] };
+    const result = readLayout(await elk.layout(buildElkGraph(g, 'domain')), g);
+    expect(result.groups.map((b) => b.label).sort()).toEqual(['Pagos', NO_DOMAIN]);
+    expect(result.routes['a>b']?.length).toBeGreaterThanOrEqual(2);
   });
 });
