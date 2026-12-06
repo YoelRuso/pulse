@@ -78,6 +78,8 @@ test('Archivos muestra el proyecto y se recorre con el teclado', async () => {
     'aria-expanded',
     'true',
   );
+  // Los hijos llegan por IPC después de abrir la carpeta: sin esperar, ↓ iría al hermano (.env).
+  await expect(tree.getByRole('treeitem', { name: 'app.ts' })).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
 
