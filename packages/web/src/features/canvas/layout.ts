@@ -359,6 +359,8 @@ export function readLayout(result: ElkNode, graph: Graph): Layout {
 export async function layoutGraph(graph: Graph, mode: LayoutMode): Promise<Layout | null> {
   elk ??= new ELK({ workerUrl: elkWorkerUrl });
   const request = ++latest;
+  const dropped = graph.edges.length - knownEdges(graph).length;
+  if (dropped > 0) console.warn(`${dropped} conexiones apuntan a recursos desconocidos: sin ruta`);
   const result = await elk.layout(buildElkGraph(graph, mode));
   if (request !== latest) return null;
   return readLayout(result, graph);
