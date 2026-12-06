@@ -1,15 +1,20 @@
 import {
   BaseEdge,
   EdgeLabelRenderer,
-  getBezierPath,
+  getSmoothStepPath,
   type Edge,
   type EdgeProps,
 } from '@xyflow/react';
-import { memo, useLayoutEffect, useRef } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { useEdgeState, useFlowStore } from '../../store/flow.js';
 import { edgeKey } from '../../store/trace.js';
+import { roundedPath, routeMidpoint, snapRoute, type Point, type Route } from './edgePath.js';
 
-export type FlowEdgeType = Edge<Record<string, never>, 'flow'>;
+/**
+ * `route` es la ruta que calculó ELK; sin ella (o si el nodo se movió) se traza en escalera.
+ * `jumps` son los cruces con otras conexiones, donde la línea dibuja un salto.
+ */
+export type FlowEdgeType = Edge<{ route: Route | undefined; jumps: Point[] }, 'flow'>;
 
 const STROKE: Record<string, string> = {
   idle: 'edge-idle',
@@ -29,18 +34,31 @@ function FlowEdgeComponent({
   targetY,
   sourcePosition,
   targetPosition,
+  data,
 }: EdgeProps<FlowEdgeType>) {
   // La traza se indexa por origen y destino, no por el id de la conexión (puede ser un ARN).
   const key = edgeKey(source, target);
   const state = useEdgeState(key);
-  const [path, labelX, labelY] = getBezierPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-  });
+  const elkRoute = data?.route;
+  const jumps = data?.jumps;
+  const [path, labelX, labelY] = useMemo((): [string, number, number] => {
+    const route =
+      elkRoute && snapRoute(elkRoute, { x: sourceX, y: sourceY }, { x: targetX, y: targetY });
+    if (route) {
+      const middle = routeMidpoint(route);
+      return [roundedPath(route, { jumps: jumps ?? [] }), middle.x, middle.y];
+    }
+    const [stepPath, x, y] = getSmoothStepPath({
+      sourceX,
+      sourceY,
+      sourcePosition,
+      targetX,
+      targetY,
+      targetPosition,
+      borderRadius: 8,
+    });
+    return [stepPath, x, y];
+  }, [elkRoute, jumps, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition]);
   const active = state === 'active' || state === 'active-error';
 
   return (

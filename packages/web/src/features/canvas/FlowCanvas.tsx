@@ -11,8 +11,9 @@ import {
   type NodeTypes,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useFlowStore } from '../../store/flow.js';
+import { findJumps, type Route } from './edgePath.js';
 import { FlowEdge, type FlowEdgeType } from './FlowEdge.js';
 import { FocusNode } from './FocusNode.js';
 import { gridLayout, layoutGraph } from './layout.js';
@@ -49,29 +50,35 @@ function toNodes(graph: Graph, positions: Record<string, { x: number; y: number 
 
 export function FlowCanvas({ graph }: { graph: Graph }) {
   const [nodes, setNodes, onNodesChange] = useNodesState<ResourceNodeType>([]);
-  const edges = useMemo(
-    () =>
-      graph.edges.map((e): FlowEdgeType => ({
-        id: e.id,
-        source: e.source,
-        target: e.target,
-        type: 'flow',
-        focusable: false,
-      })),
-    [graph],
-  );
+  // Rutas de ELK por id de conexión. Vacío si ELK falla: entonces se trazan en escalera.
+  const [routes, setRoutes] = useState<Record<string, Route>>({});
+  const edges = useMemo(() => {
+    const jumps = findJumps(routes);
+    return graph.edges.map((e): FlowEdgeType => ({
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      type: 'flow',
+      focusable: false,
+      data: { route: routes[e.id], jumps: jumps[e.id] ?? [] },
+    }));
+  }, [graph, routes]);
   const selectNode = useFlowStore((s) => s.selectNode);
 
   useEffect(() => {
     let cancelled = false;
     layoutGraph(graph).then(
-      (positions) => {
-        if (!cancelled && positions) setNodes(toNodes(graph, positions));
+      (layout) => {
+        if (cancelled || !layout) return;
+        setNodes(toNodes(graph, layout.positions));
+        setRoutes(layout.routes);
       },
       (error: unknown) => {
         // Sin ELK el lienzo sigue siendo útil: una rejilla por columnas de tipo.
         console.error('No se pudo calcular la disposición', error);
-        if (!cancelled) setNodes(toNodes(graph, gridLayout(graph)));
+        if (cancelled) return;
+        setNodes(toNodes(graph, gridLayout(graph)));
+        setRoutes({});
       },
     );
     return () => {
