@@ -1,0 +1,31 @@
+// Lo que el backend empuja por `GET /api/events` mientras el modo En vivo está abierto (ADR 0008).
+// Cada mensaje SSE lleva uno de estos eventos en JSON; el front los valida antes de usarlos.
+import { z } from 'zod';
+import { Topology } from './model.js';
+
+const Count = z.number().int().min(0);
+
+/** Lo que dice SQS de una cola. Son aproximaciones: la propia SQS no da números exactos. */
+export const QueueStats = z.object({
+  /** Esperando a que alguien los reciba. */
+  visible: Count,
+  /** Recibidos por un consumidor que aún no los ha borrado: se están procesando. */
+  inFlight: Count,
+  /** Enviados con retraso: aún no se pueden recibir. */
+  delayed: Count,
+});
+export type QueueStats = z.infer<typeof QueueStats>;
+
+export const LiveEvent = z.discriminatedUnion('type', [
+  /** Contadores de las colas, por id de nodo (el ARN de la cola). */
+  z.object({
+    type: z.literal('stats'),
+    at: z.iso.datetime(),
+    queues: z.record(z.string(), QueueStats),
+  }),
+  /** La arquitectura ha cambiado: se ha creado o borrado algún recurso. */
+  z.object({ type: z.literal('topology'), topology: Topology }),
+  /** LocalStack ha dejado de responder, o vuelve a hacerlo. */
+  z.object({ type: z.literal('health'), reachable: z.boolean(), endpoint: z.string() }),
+]);
+export type LiveEvent = z.infer<typeof LiveEvent>;

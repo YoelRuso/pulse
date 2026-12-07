@@ -1,0 +1,277 @@
+// Modo En vivo con el backend simulado: Playwright responde a `/api/topology`, así la prueba no
+// necesita LocalStack (como en la CI).
+import { expect, test, type Page } from '@playwright/test';
+
+const arn = (service: string, resource: string) =>
+  `arn:aws:${service}:eu-south-2:123456789012:${resource}`;
+
+const TOPOLOGY = {
+  graph: {
+    nodes: [
+      { id: arn('sns', 'pedidos'), kind: 'topic', label: 'pedidos', subtitle: 'Tópico estándar' },
+      { id: arn('sqs', 'pedidos-cola'), kind: 'queue', label: 'pedidos-cola' },
+      { id: arn('sqs', 'pedidos-fallidos'), kind: 'queue', label: 'pedidos-fallidos', dlq: true },
+      { id: arn('lambda', 'function:procesar'), kind: 'lambda', label: 'procesar' },
+    ],
+    edges: [
+      [arn('sns', 'pedidos'), arn('sqs', 'pedidos-cola')],
+      [arn('sqs', 'pedidos-cola'), arn('sqs', 'pedidos-fallidos')],
+      [arn('sqs', 'pedidos-cola'), arn('lambda', 'function:procesar')],
+    ].map(([source, target]) => ({
+      id: `${source} -> ${target}`,
+      source,
+      target,
+      origin: 'discovered',
+    })),
+  },
+  issues: [] as { service: string; message: string }[],
+  discoveredAt: '2026-12-07T10:00:00.000Z',
+};
+
+const DEFAULT_CONNECTION = { endpoint: 'http://localhost:4566', region: 'us-east-1' };
+
+async function goLive(page: Page) {
+  // Sin esto, Vite intentaría reenviar /api/connection a un backend que no existe.
+  await page.route('/api/connection', (route) => route.fulfill({ json: DEFAULT_CONNECTION }));
+  // Un 204 cierra el EventSource sin que vuelva a intentarlo: sin eventos, salvo en la prueba que
+  // los sirve. Así un backend real que estuviera en marcha no se cuela en las pruebas.
+  await page.route('/api/events', (route) => route.fulfill({ status: 204 }));
+  await page.goto('/');
+  await page
+    .getByRole('group', { name: 'Origen de los datos' })
+    .getByRole('button', { name: 'En vivo' })
+    .click();
+}
+
+test('En vivo pinta la arquitectura descubierta, sin escenarios', async ({ page }) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await goLive(page);
+
+  await expect(page.getByText('4 recursos · 3 conexiones')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Tópico SNS pedidos' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Cola SQS pedidos-fallidos' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'descubierta' })).toBeVisible();
+
+  // Sin escenarios: la vista desaparece de la barra y el panel muestra los recursos.
+  const tools = page.getByRole('navigation', { name: 'Herramientas' });
+  await expect(tools.getByRole('button', { name: 'Escenarios' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Recursos' })).toBeVisible();
+
+  // El modo se recuerda al recargar, y se vuelve a la simulación sin perder nada.
+  await page.reload();
+  await expect(page.getByText('4 recursos · 3 conexiones')).toBeVisible();
+  await page
+    .getByRole('group', { name: 'Origen de los datos' })
+    .getByRole('button', { name: 'Simulación' })
+    .click();
+  await expect(page.getByRole('button', { name: 'Ejecutar flujo' })).toBeVisible();
+  await expect(tools.getByRole('button', { name: 'Escenarios' })).toBeVisible();
+});
+
+test('avisa de los servicios que no se pudieron descubrir', async ({ page }) => {
+  await page.route('/api/topology', (route) =>
+    route.fulfill({
+      json: { ...TOPOLOGY, issues: [{ service: 'Lambda', message: 'Servicio no disponible' }] },
+    }),
+  );
+  await goLive(page);
+  await expect(page.getByRole('alert')).toContainText('no se pudo descubrir Lambda');
+  await expect(page.getByRole('alert')).toContainText('Servicio no disponible');
+});
+
+test('si LocalStack no responde lo explica, y se puede volver a descubrir', async ({ page }) => {
+  let up = false;
+  await page.route('/api/topology', (route) =>
+    up
+      ? route.fulfill({ json: TOPOLOGY })
+      : route.fulfill({
+          status: 503,
+          json: { error: 'No se puede conectar con LocalStack en http://localhost:4566' },
+        }),
+  );
+  await goLive(page);
+
+  await expect(page.getByRole('heading', { name: 'LocalStack no responde' })).toBeVisible();
+  await expect(page.getByText('http://localhost:4566')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Recursos' })).toContainText(
+    'Todavía no hay recursos.',
+  );
+
+  up = true;
+  await page.getByRole('button', { name: 'Volver a descubrir' }).click();
+  await expect(page.getByRole('group', { name: 'Tópico SNS pedidos' })).toBeVisible();
+});
+
+test('sin backend (la demo publicada) explica qué hace falta', async ({ page }) => {
+  await page.route('/api/topology', (route) => route.fulfill({ status: 404, body: 'Not Found' }));
+  await goLive(page);
+  await expect(page.getByRole('heading', { name: 'Sin conexión con el backend' })).toBeVisible();
+});
+
+test('el panel Conexión cambia de LocalStack y vuelve a descubrir', async ({ page }) => {
+  let connection = DEFAULT_CONNECTION;
+  const discoveredAt: string[] = [];
+  await goLive(page);
+  await page.route('/api/connection', async (route) => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON() as typeof connection;
+      if (!body.endpoint.includes('localhost')) {
+        return route.fulfill({
+          status: 400,
+          json: { error: 'El endpoint debe apuntar a un LocalStack local' },
+        });
+      }
+      connection = body;
+    }
+    return route.fulfill({ json: connection });
+  });
+  await page.route('/api/topology', (route) => {
+    discoveredAt.push(connection.endpoint);
+    return route.fulfill({ json: TOPOLOGY });
+  });
+  await page.route('/api/connection/detect', (route) =>
+    route.fulfill({
+      json: [
+        {
+          endpoint: 'http://localhost:4567',
+          reachable: true,
+          version: '2026.10.3',
+          services: ['sns', 'sqs'],
+        },
+      ],
+    }),
+  );
+  await page.reload();
+
+  await page
+    .getByRole('navigation', { name: 'Herramientas' })
+    .getByRole('button', { name: 'Conexión' })
+    .click();
+  const panel = page.getByRole('region', { name: 'Conexión' });
+  await expect(panel.getByLabel('Endpoint')).toHaveValue('http://localhost:4566');
+
+  // Un endpoint que no es local lo rechaza el backend, y se explica.
+  await panel.getByLabel('Endpoint').fill('https://sqs.us-east-1.amazonaws.com');
+  await panel.getByRole('button', { name: 'Conectar' }).click();
+  await expect(panel.getByRole('status')).toContainText('LocalStack local');
+
+  // Buscar ofrece el LocalStack del 4567; elegirlo y conectar vuelve a descubrir contra él.
+  await panel.getByRole('button', { name: 'Buscar' }).click();
+  await panel.getByRole('button', { name: /localhost:4567/ }).click();
+  await expect(panel.getByLabel('Endpoint')).toHaveValue('http://localhost:4567');
+  await panel.getByRole('button', { name: 'Conectar' }).click();
+  await expect(panel.getByRole('status')).toContainText('Conectado a http://localhost:4567');
+  await expect.poll(() => discoveredAt.at(-1)).toBe('http://localhost:4567');
+  await expect(page.getByRole('banner').getByRole('status')).toContainText('localhost:4567');
+
+  // Se recuerda: al recargar, el front se la vuelve a pedir al backend.
+  connection = DEFAULT_CONNECTION;
+  await page.reload();
+  await expect.poll(() => connection.endpoint).toBe('http://localhost:4567');
+});
+
+test('los contadores de las colas llegan en vivo y la DLQ con mensajes se pone en rojo', async ({
+  page,
+}) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await goLive(page);
+  const stats = {
+    type: 'stats',
+    at: '2026-12-07T10:00:05.000Z',
+    queues: {
+      [arn('sqs', 'pedidos-cola')]: { visible: 3, inFlight: 1, delayed: 0 },
+      [arn('sqs', 'pedidos-fallidos')]: { visible: 2, inFlight: 0, delayed: 0 },
+    },
+  };
+  await page.route('/api/events', (route) =>
+    route.fulfill({
+      headers: { 'Content-Type': 'text/event-stream' },
+      body: `data: ${JSON.stringify(stats)}\n\n`,
+    }),
+  );
+  await page.reload();
+
+  const queue = page.getByRole('group', { name: 'Cola SQS pedidos-cola' });
+  await expect(queue).toContainText('3 en cola · 1 en proceso');
+  const dlq = page.getByRole('group', { name: 'Cola SQS pedidos-fallidos' });
+  await expect(dlq.getByText('2 en cola')).toHaveClass(/text-err/);
+
+  // El detalle de una cola enseña lo que dice SQS.
+  await queue.click();
+  const facts = page.getByRole('region', { name: 'Contadores en vivo' });
+  await expect(facts).toContainText('Mensajes visibles3');
+  await expect(facts).toContainText('En proceso1');
+});
+
+test('envía un mensaje a la cola elegida y explica un fallo del backend', async ({ page }) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  const sent: unknown[] = [];
+  await page.route('/api/actions/run', (route) => {
+    sent.push(route.request().postDataJSON());
+    return sent.length === 1
+      ? route.fulfill({ json: { id: 'm-123' } })
+      : route.fulfill({
+          status: 404,
+          json: {
+            error: 'Ese recurso no existe en LocalStack. Vuelve a descubrir la arquitectura.',
+          },
+        });
+  });
+  await goLive(page);
+
+  await page.getByRole('group', { name: 'Cola SQS pedidos-cola' }).click();
+  const form = page.getByRole('region', { name: 'Enviar un mensaje' });
+  await form.getByLabel('Mensaje').fill('{"pedido":1}');
+  await expect(form).toContainText('JSON válido.');
+  await form.getByRole('button', { name: 'Enviar' }).click();
+  await expect(form.getByRole('status')).toContainText('Enviado: m-123');
+  expect(sent[0]).toEqual({
+    action: 'sqs-send',
+    target: arn('sqs', 'pedidos-cola'),
+    body: '{"pedido":1}',
+  });
+
+  await form.getByRole('button', { name: 'Enviar' }).click();
+  await expect(form.getByRole('status')).toContainText('no existe en LocalStack');
+
+  // El tópico publica, y el texto que no es JSON también vale.
+  await page.getByRole('group', { name: 'Tópico SNS pedidos' }).click();
+  const publish = page.getByRole('region', { name: 'Publicar un mensaje' });
+  await publish.getByLabel('Mensaje').fill('hola');
+  await expect(publish).toContainText('No es JSON');
+});
+
+test('invoca una Lambda y enseña su respuesta y su log, también cuando falla', async ({ page }) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  let calls = 0;
+  await page.route('/api/actions/run', (route) => {
+    calls += 1;
+    return route.fulfill({
+      json:
+        calls === 1
+          ? { id: 'req-1', output: '{"ok":true}', logs: 'START RequestId: req-1' }
+          : { id: 'req-2', output: '{"errorMessage":"Pedido marcado para fallar"}', failed: true },
+    });
+  });
+  await goLive(page);
+
+  await page.getByRole('group', { name: 'Lambda procesar' }).click();
+  const form = page.getByRole('region', { name: 'Invocar la función' });
+  // La entrada de una Lambda tiene que ser JSON: no se llega a enviar.
+  await form.getByLabel('Entrada').fill('hola');
+  await expect(form).toContainText('Tiene que ser JSON.');
+  await form.getByRole('button', { name: 'Invocar' }).click();
+  await expect(form.getByRole('status')).toContainText('tiene que ser JSON');
+  expect(calls).toBe(0);
+
+  await form.getByLabel('Entrada').fill('{"Records":[]}');
+  await form.getByRole('button', { name: 'Invocar' }).click();
+  const status = form.getByRole('status');
+  await expect(status).toContainText('Invocada: req-1');
+  await expect(status).toContainText('{"ok":true}');
+  await expect(status).toContainText('START RequestId: req-1');
+
+  await form.getByRole('button', { name: 'Invocar' }).click();
+  await expect(status).toContainText('La función ha fallado.');
+  await expect(status).toContainText('Pedido marcado para fallar');
+});

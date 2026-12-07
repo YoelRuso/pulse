@@ -84,17 +84,17 @@ Botones para lanzar mensajes sin salir del tablero:
 
 Lo que se puede deducir de las APIs de LocalStack sin configuración:
 
-| Conexión | De dónde sale |
-|---|---|
-| Tópico SNS → cola SQS, Lambda, HTTP | `sns:ListSubscriptions` |
-| Cola SQS → DLQ | `RedrivePolicy` en `sqs:GetQueueAttributes` |
-| Cola SQS, Kinesis, DynamoDB Streams → Lambda | `lambda:ListEventSourceMappings` |
-| Bucket S3 → Lambda, SQS, SNS | `s3:GetBucketNotificationConfiguration` |
-| Regla de EventBridge → destinos | `events:ListRules` + `events:ListTargetsByRule` |
-| Schedule de EventBridge Scheduler → destino | `scheduler:ListSchedules` + `GetSchedule` |
-| API Gateway → Lambda, HTTP | integraciones de cada ruta o método |
-| Step Functions → estados y servicios | definición de la máquina de estados |
-| Lambda → destinos | `lambda:GetFunctionEventInvokeConfig` |
+| Conexión                                     | De dónde sale                                   |
+| -------------------------------------------- | ----------------------------------------------- |
+| Tópico SNS → cola SQS, Lambda, HTTP          | `sns:ListSubscriptions`                         |
+| Cola SQS → DLQ                               | `RedrivePolicy` en `sqs:GetQueueAttributes`     |
+| Cola SQS, Kinesis, DynamoDB Streams → Lambda | `lambda:ListEventSourceMappings`                |
+| Bucket S3 → Lambda, SQS, SNS                 | `s3:GetBucketNotificationConfiguration`         |
+| Regla de EventBridge → destinos              | `events:ListRules` + `events:ListTargetsByRule` |
+| Schedule de EventBridge Scheduler → destino  | `scheduler:ListSchedules`                       |
+| API Gateway → Lambda, HTTP                   | integraciones de cada ruta o método             |
+| Step Functions → estados y servicios         | definición de la máquina de estados             |
+| Lambda → destinos                            | `lambda:ListFunctionEventInvokeConfigs`         |
 
 Lo que **no** se puede deducir y hay que añadir con configuración o con trazas:
 
@@ -114,17 +114,16 @@ como "observada").
 
 Es la parte difícil del proyecto. Opciones, combinables:
 
-| Fuente | Qué da | Pros | Contras |
-|---|---|---|---|
-| **Sondeo de las APIs de LocalStack** (atributos de colas, objetos en S3, métricas) | Contadores y cambios de estado | Nada que instalar en el proyecto | No sigue un mensaje concreto |
-| **Colas espía** suscritas a cada tópico (opcional, se crean y se borran) | Cada mensaje publicado, completo | No toca el código del proyecto | Crea recursos; solo ve publicaciones a SNS |
+| Fuente                                                                                                                     | Qué da                             | Pros                             | Contras                                                                            |
+| -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------- |
+| **Sondeo de las APIs de LocalStack** (atributos de colas, objetos en S3, métricas)                                         | Contadores y cambios de estado     | Nada que instalar en el proyecto | No sigue un mensaje concreto                                                       |
+| **Colas espía** suscritas a cada tópico (opcional, se crean y se borran)                                                   | Cada mensaje publicado, completo   | No toca el código del proyecto   | Crea recursos; solo ve publicaciones a SNS                                         |
 | **Registro de peticiones de LocalStack** (logs del contenedor con el nivel de traza adecuado, o un mecanismo de extensión) | Todas las llamadas a la API de AWS | Lo ve todo sin tocar el proyecto | Por comprobar qué expone la versión de LocalStack que se use y con qué rendimiento |
-| **CloudWatch Logs** de las Lambdas y logs de contenedores | Consumos, errores, reintentos | Reconstruye el recorrido | Depende de que el proyecto registre el identificador de correlación |
-| **OpenTelemetry** (el proyecto envía trazas a un recolector que lee el tablero) | Trazas completas con tiempos | Estándar y muy preciso | Hay que instrumentar el proyecto y propagar el contexto por los mensajes |
+| **CloudWatch Logs** de las Lambdas y logs de contenedores                                                                  | Consumos, errores, reintentos      | Reconstruye el recorrido         | Depende de que el proyecto registre el identificador de correlación                |
+| **OpenTelemetry** (el proyecto envía trazas a un recolector que lee el tablero)                                            | Trazas completas con tiempos       | Estándar y muy preciso           | Hay que instrumentar el proyecto y propagar el contexto por los mensajes           |
 
-> PENDIENTE: decidir qué fuentes entran en la primera versión. Lo más barato y genérico es el
-> sondeo más las colas espía; el registro de peticiones de LocalStack es lo más potente si
-> resulta viable.
+> Decidido para el Nivel 2 (ADR 0006): sondeo de las APIs de LocalStack. Las colas espía y el
+> registro de peticiones de LocalStack quedan para el Nivel 4, que sigue cada mensaje.
 
 ---
 
@@ -137,17 +136,22 @@ Un fichero en la raíz del proyecto observado, por ejemplo `pulse.config.json`:
   "name": "UrbanMove",
   "endpoint": "http://localhost:4566",
   "region": "us-east-1",
-  "correlationIdPath": "$.correlationId",   // dónde está el id en el cuerpo del mensaje
-  "include": ["urbanmove-*"],               // filtro de recursos por nombre
+  "correlationIdPath": "$.correlationId", // dónde está el id en el cuerpo del mensaje
+  "include": ["urbanmove-*"], // filtro de recursos por nombre
   "groups": { "Reservas": ["svc-reservas", "reservas-events"] },
   "extraNodes": [
-    { "id": "svc-reservas", "kind": "container", "label": "Reservas",
-      "container": "urbanmove-reservas", "health": "http://localhost:8081/actuator/health" }
+    {
+      "id": "svc-reservas",
+      "kind": "container",
+      "label": "Reservas",
+      "container": "urbanmove-reservas",
+      "health": "http://localhost:8081/actuator/health",
+    },
   ],
   "extraEdges": [
-    { "source": "svc-reservas", "target": "arn:aws:sns:us-east-1:000000000000:reservas-events" }
+    { "source": "svc-reservas", "target": "arn:aws:sns:us-east-1:000000000000:reservas-events" },
   ],
-  "scenarios": "./pulse/scenarios"          // acciones guardadas
+  "scenarios": "./pulse/scenarios", // acciones guardadas
 }
 ```
 
@@ -159,15 +163,25 @@ Sin el fichero, el tablero funciona igual con lo descubierto.
 
 ```ts
 type NodeKind =
-  | 'container' | 'app' | 'apigateway' | 'topic' | 'queue' | 'lambda'
-  | 'bucket' | 'eventbus' | 'schedule' | 'table' | 'stream' | 'statemachine';
+  | 'container'
+  | 'app'
+  | 'apigateway'
+  | 'topic'
+  | 'queue'
+  | 'lambda'
+  | 'bucket'
+  | 'eventbus'
+  | 'schedule'
+  | 'table'
+  | 'stream'
+  | 'statemachine';
 
 interface GraphNode {
-  id: string;                 // ARN o id propio
+  id: string; // ARN o id propio
   kind: NodeKind;
   label: string;
   subtitle?: string;
-  resource?: string;          // ARN, URL de cola, URL de salud…
+  resource?: string; // ARN, URL de cola, URL de salud…
   group?: string;
   position?: { x: number; y: number };
 }
@@ -182,15 +196,19 @@ interface GraphEdge {
 interface Hop {
   from: string;
   to: string;
-  transport: string;          // 'SNS Publish', 'SQS Receive', 'HTTP POST /orders'…
-  event?: string;             // tipo de mensaje
+  transport: string; // 'SNS Publish', 'SQS Receive', 'HTTP POST /orders'…
+  event?: string; // tipo de mensaje
   status: 'ok' | 'error' | 'dlq';
-  at: string;                 // ISO 8601
+  at: string; // ISO 8601
   correlationId?: string;
   message?: unknown;
 }
 
-interface Execution { id: string; correlationId?: string; hops: Hop[]; }
+interface Execution {
+  id: string;
+  correlationId?: string;
+  hops: Hop[];
+}
 ```
 
 ---
@@ -203,14 +221,14 @@ navegador (React + React Flow)  ⇄  SSE/WebSocket  ⇄  backend  ⇄  LocalStac
                                                Docker API, logs, OTel
 ```
 
-| Parte | Propuesta | Motivo |
-|---|---|---|
-| Front | React + Vite + TypeScript | Ecosistema conocido |
-| Lienzo | React Flow (`@xyflow/react`) + ELK o Dagre para la distribución | Nodos y conexiones personalizados, zoom, minimapa |
-| Estado | Zustand | Encaja con React Flow |
-| Backend | Node + AWS SDK v3 (Fastify) | Mismo lenguaje que el front, SDK completo |
-| Tiempo real | SSE o WebSocket | Empujar los `Hop` según llegan |
-| Distribución | Imagen Docker que se añade al `docker-compose` del proyecto, o `npx` | Arrancar con un comando junto a LocalStack |
+| Parte        | Propuesta                                                            | Motivo                                            |
+| ------------ | -------------------------------------------------------------------- | ------------------------------------------------- |
+| Front        | React + Vite + TypeScript                                            | Ecosistema conocido                               |
+| Lienzo       | React Flow (`@xyflow/react`) + ELK o Dagre para la distribución      | Nodos y conexiones personalizados, zoom, minimapa |
+| Estado       | Zustand                                                              | Encaja con React Flow                             |
+| Backend      | Node + AWS SDK v3 (Fastify)                                          | Mismo lenguaje que el front, SDK completo         |
+| Tiempo real  | SSE o WebSocket                                                      | Empujar los `Hop` según llegan                    |
+| Distribución | Imagen Docker que se añade al `docker-compose` del proyecto, o `npx` | Arrancar con un comando junto a LocalStack        |
 
 > PENDIENTE: confirmar el stack del backend y la forma de distribución.
 
@@ -218,15 +236,19 @@ navegador (React + React Flow)  ⇄  SSE/WebSocket  ⇄  backend  ⇄  LocalStac
 
 ## 8. Plan por niveles
 
-1. **Simulación:** lienzo, escenarios desde ficheros, animación, panel de detalle y registro.
-   Reproduce la maqueta.
-2. **Descubrimiento:** grafo automático a partir de LocalStack (tabla de la sección 3),
-   contadores en vivo y salud de los contenedores.
-3. **Acciones:** lanzar mensajes desde el tablero y guardar escenarios.
-4. **Recorrido en vivo:** colas espía y, si es viable, registro de peticiones de LocalStack;
-   animación de cada mensaje real agrupado por identificador de correlación.
-5. **Extras:** grabar y repetir ejecuciones, OpenTelemetry, exportar un flujo como imagen o
-   vídeo para documentación.
+Estado en la versión 0.1.0 (ver [CHANGELOG.md](CHANGELOG.md)):
+
+1. **Simulación** (hecho): lienzo, escenarios desde ficheros, animación, panel de detalle y
+   registro. Reproduce la maqueta.
+2. **Descubrimiento** (hecho, salvo la salud de los contenedores): grafo automático a partir de
+   LocalStack (tabla de la sección 3) y contadores en vivo de las colas. La salud de los
+   contenedores propios llega con `pulse.config.json`.
+3. **Acciones** (hecho, salvo los escenarios guardados): publicar, enviar, invocar, poner eventos
+   y subir objetos desde el detalle de cada recurso (ADR 0009).
+4. **Recorrido en vivo** (pendiente): colas espía y, si es viable, registro de peticiones de
+   LocalStack; animación de cada mensaje real agrupado por identificador de correlación.
+5. **Extras** (pendiente): grabar y repetir ejecuciones, OpenTelemetry, exportar un flujo como
+   imagen o vídeo para documentación.
 
 ---
 

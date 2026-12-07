@@ -1,0 +1,137 @@
+import type { NodeKind } from '@pulse/shared';
+import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
+import { memo } from 'react';
+import { useFlowStore, useNodeActivity, useNodeDimmed, useNodeStats } from '../../store/flow.js';
+import { KindIcon } from './KindIcon.js';
+import { KIND_STYLES, labelClass, NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
+
+export type ResourceNodeData = {
+  label: string;
+  subtitle: string | undefined;
+  kind: NodeKind;
+  /** Cola de mensajes fallidos: su contador se pinta en rojo cuando tiene algo. */
+  dlq: boolean;
+};
+export type ResourceNodeType = Node<ResourceNodeData, 'resource'>;
+
+function ResourceNodeComponent({ id, data }: NodeProps<ResourceNodeType>) {
+  // La selección vive en el almacén para que el lienzo, la tabla y el inspector coincidan.
+  const selected = useFlowStore((s) => s.selectedNodeId === id);
+  const stats = useNodeStats(id);
+  const activity = useNodeActivity(id);
+  const dimmed = useNodeDimmed(id);
+  const kind = KIND_STYLES[data.kind];
+  const count = stats.received || stats.sent;
+  const isQueue = data.kind === 'queue';
+  const dlqAlert = data.dlq && stats.queued > 0;
+
+  // El paso actual late (si el sistema no pide menos movimiento); lo ya recorrido brilla en verde.
+  const ring =
+    activity === 'error'
+      ? 'border-err ring-4 ring-err/20'
+      : activity === 'running'
+        ? 'border-accent ring-4 ring-accent/25'
+        : count > 0
+          ? 'border-ok/70 ring-2 ring-ok/15'
+          : 'border-line';
+
+  return (
+    <div
+      className={`relative flex items-center gap-2.5 overflow-visible rounded-lg border bg-surface py-0 pr-2.5 pl-3.5 shadow-md shadow-black/40 transition-[border-color,opacity] duration-300 ${ring} ${dimmed ? 'opacity-45' : ''} ${selected ? 'outline-2 outline-offset-2 outline-soft' : ''}`}
+      style={{ width: NODE_WIDTH, height: NODE_HEIGHT }}
+      // El nombre se corta para que todos los nodos midan lo mismo: completo al pasar el ratón.
+      title={
+        data.subtitle
+          ? `${data.label}
+${data.subtitle}`
+          : data.label
+      }
+    >
+      <Handle type="target" position={Position.Left} isConnectable={false} className="port" />
+      {activity === 'running' && (
+        <span
+          className="node-glow pointer-events-none absolute -inset-2 rounded-xl border-2 border-accent/60"
+          aria-hidden="true"
+        />
+      )}
+      {/* Franja del color del tipo: se reconoce la familia (cómputo, mensajería, datos) de lejos. */}
+      <span
+        className="absolute inset-y-0 left-0 w-1 rounded-l-lg"
+        style={{ background: kind.fg }}
+        aria-hidden="true"
+      />
+      <span
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-md"
+        style={{ background: kind.bg, color: kind.fg }}
+        aria-hidden="true"
+      >
+        <KindIcon kind={data.kind} size={20} />
+      </span>
+      <span className="min-w-0 flex-1">
+        {/* Los identificadores (colas, tópicos…) en monoespaciada y un punto más pequeños, para
+            que quepan igual que los nombres de servicio. */}
+        <span
+          className={`block truncate font-semibold text-ink ${labelClass(data.kind) ? 'font-mono text-xs' : 'text-[13px]'}`}
+        >
+          {data.label}
+        </span>
+        <span className="block truncate text-[11px] text-muted">{data.subtitle ?? kind.name}</span>
+      </span>
+      <Badge activity={activity} count={count} errors={stats.errors} />
+      {isQueue && (
+        <span
+          className={`absolute -bottom-2.5 right-2 rounded-full border bg-canvas px-2 py-px font-mono text-[10px] ${dlqAlert ? 'border-err text-err' : 'border-line text-muted'}`}
+        >
+          {stats.queued} en cola
+          {stats.inFlight > 0 && ` · ${stats.inFlight} en proceso`}
+        </span>
+      )}
+      <Handle type="source" position={Position.Right} isConnectable={false} className="port" />
+    </div>
+  );
+}
+
+function Badge({
+  activity,
+  count,
+  errors,
+}: {
+  activity: 'idle' | 'running' | 'error';
+  count: number;
+  errors: number;
+}) {
+  if (activity === 'running') {
+    return (
+      // Sin role="status": con 33 nodos, anunciar cada uno al activarse sería ruido. El paso
+      // actual ya se anuncia en la tabla de ejecución.
+      <span className="shrink-0">
+        <span
+          className="spinner block h-4 w-4 rounded-full border-2 border-accent/30 border-t-accent"
+          aria-hidden="true"
+        />
+        <span className="sr-only">procesando</span>
+      </span>
+    );
+  }
+  // Éxitos y errores se muestran a la vez: un fallo no debe esconder lo que sí llegó, ni al revés.
+  return (
+    <span className="flex shrink-0 gap-1">
+      {count > 0 && (
+        <span className="rounded-full bg-ok/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-ok">
+          <span aria-hidden="true">✓ </span>
+          <span className="sr-only">mensajes: </span>
+          {count}
+        </span>
+      )}
+      {errors > 0 && (
+        <span className="rounded-full bg-err/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-err">
+          <span aria-hidden="true">✕ </span>
+          <span className="sr-only">errores: </span>
+          {errors}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export const ResourceNode = memo(ResourceNodeComponent);

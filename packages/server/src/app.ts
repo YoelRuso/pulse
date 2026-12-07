@@ -1,0 +1,362 @@
+import fastifyStatic from '@fastify/static';
+import {
+  Connection,
+  type LiveEvent,
+  type LocalStackHealth,
+  type QueueStats,
+  ActionRequest,
+  type ActionResult,
+  type Topology,
+} from '@pulse/shared';
+import Fastify from 'fastify';
+import type { ServerResponse } from 'node:http';
+import { z } from 'zod';
+import { parseLocalEndpoint, type Config } from './config.js';
+import { createClients } from './discovery/clients.js';
+import {
+  ActionRejectedError,
+  awsActionPorts,
+  payloadOf,
+  runAction,
+  TargetNotFoundError,
+} from './actions/run.js';
+import {
+  createDiscoverers,
+  discover,
+  isNetworkError,
+  LocalStackUnreachableError,
+} from './discovery/discover.js';
+import { LiveHub, type LiveHubOptions } from './live/hub.js';
+import { collectQueueStats, translateQueueStats } from './live/queueStats.js';
+import { detectLocalStacks, probeLocalStack, type Probe } from './localstack/health.js';
+
+export interface AppOptions {
+  /** Carpeta con el front compilado. La usa la app de escritorio para servirlo todo desde aquí. */
+  staticDir?: string;
+  /** Nivel de log de Fastify. */
+  logLevel?: 'silent' | 'error' | 'warn' | 'info';
+  /** Descubrimiento de la topología. Por defecto, contra el LocalStack de la conexión activa. */
+  discoverTopology?: (connection: Connection) => Promise<Topology>;
+  /** Salud de un LocalStack. Por defecto, su `/_localstack/health`. */
+  probe?: Probe;
+  /** Contadores de las colas para el modo En vivo. Por defecto, los atributos de SQS. */
+  queueStats?: (connection: Connection) => Promise<Record<string, QueueStats>>;
+  /** Acción a petición del usuario (ADR 0009). Por defecto, contra LocalStack. */
+  runAction?: (connection: Connection, request: ActionRequest) => Promise<ActionResult>;
+  /** Ritmo del vigilante del modo En vivo (las pruebas lo aceleran). */
+  live?: Pick<LiveHubOptions, 'statsMs' | 'topologyMs'>;
+}
+
+/** Ventanas que pueden escuchar `/api/events` a la vez. Pulse es de un usuario: sobra. */
+export const MAX_EVENT_STREAMS = 8;
+/** Comentario SSE para que nada corte la conexión por estar callada. */
+const HEARTBEAT_MS = 15_000;
+
+/**
+ * Lecturas contra la conexión activa con clientes del SDK. Se rehacen solo cuando la conexión
+ * cambia: crear clientes cuesta poco, pero no tiene sentido hacerlo en cada petición.
+ */
+function defaultSources(config: Config) {
+  let cached: {
+    key: string;
+    topology: () => Promise<Topology>;
+    queueStats: () => Promise<Record<string, QueueStats>>;
+    runAction: (request: ActionRequest) => Promise<ActionResult>;
+  } | null = null;
+  const forConnection = (connection: Connection) => {
+    const key = `${connection.endpoint}|${connection.region}`;
+    if (cached?.key !== key) {
+      const clients = createClients({ ...config, ...connection });
+      const discoverers = createDiscoverers(clients);
+      cached = {
+        key,
+        topology: () => discover(discoverers),
+        queueStats: async () => translateQueueStats(await collectQueueStats(clients.sqs)),
+        runAction: (request) => runAction(awsActionPorts(clients), request),
+      };
+    }
+    return cached;
+  };
+  return {
+    topology: (connection: Connection) => forConnection(connection).topology(),
+    queueStats: (connection: Connection) => forConnection(connection).queueStats(),
+    runAction: (connection: Connection, request: ActionRequest) =>
+      forConnection(connection).runAction(request),
+  };
+}
+
+/** Métodos que no cambian nada: el navegador ya impide leer su respuesta desde otro origen. */
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * Límite del cuerpo de `POST /api/actions/run`. El mensaje puede ocupar 256 KiB, y al ir dentro
+ * de un JSON cada carácter de control escapado ocupa más: se deja margen y el esquema decide.
+ */
+const SEND_BODY_LIMIT = 2 * 1024 * 1024;
+
+/** Un error del AWS SDK con respuesta: LocalStack contestó y rechazó la petición. */
+function rejectedBy(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null || !('$metadata' in error)) return null;
+  const status = (error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+  if (status === undefined || status >= 500) return null;
+  return (error as { name?: string }).name ?? 'Error';
+}
+
+const TestBody = z.object({ endpoint: z.string().max(200) });
+
+const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * Política de contenido para el front servido desde aquí. Solo recursos propios; los estilos en
+ * línea hacen falta porque React Flow posiciona los nodos con `style`, y `data:` para fuentes e
+ * imágenes pequeñas que Vite incrusta.
+ */
+export const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+/** El nombre de host de la cabecera `Host`, sin puerto. */
+function hostnameOf(host: string | undefined): string | null {
+  if (!host) return null;
+  try {
+    return new URL(`http://${host}`).hostname;
+  } catch {
+    return null;
+  }
+}
+
+/** El nombre de host de la cabecera `Origin`. `null` (iframe aislado, `file:`) no tiene. */
+function originHostname(origin: string): string {
+  try {
+    return new URL(origin).hostname;
+  } catch {
+    return '';
+  }
+}
+
+export function buildApp(config: Config, options: AppOptions = {}) {
+  const app = Fastify({
+    logger: { level: options.logLevel ?? 'info' },
+    // Al cerrar se cortan todas las conexiones, no solo las ociosas: una ventana que aún escucha
+    // `/api/events` o una petición a medias no deben retener la salida (la app de escritorio
+    // espera a este cierre para terminar).
+    forceCloseConnections: true,
+  });
+
+  // Contra DNS rebinding: una web maliciosa que resuelva su dominio a 127.0.0.1 llegaría con
+  // su propio nombre en `Host`. Solo se atiende a quien llama por localhost.
+  app.addHook('onRequest', async (request, reply) => {
+    const host = hostnameOf(request.headers.host);
+    if (!host || !ALLOWED_HOSTS.has(host)) {
+      await reply.code(403).send({ error: 'Host no permitido' });
+      return reply;
+    }
+    // Contra CSRF: una web cualquiera puede mandar peticiones a 127.0.0.1 desde el navegador del
+    // usuario. Las que cambian algo solo se aceptan si vienen de un origen local (el front).
+    const origin = request.headers.origin;
+    if (!SAFE_METHODS.has(request.method) && origin !== undefined) {
+      if (!ALLOWED_HOSTS.has(originHostname(origin))) {
+        await reply.code(403).send({ error: 'Origen no permitido' });
+        return reply;
+      }
+    }
+  });
+
+  app.addHook('onSend', async (_request, reply) => {
+    reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+    reply.header('X-Content-Type-Options', 'nosniff');
+  });
+
+  // Un fallo inesperado se queda en el log: su mensaje puede llevar rutas o detalles de LocalStack
+  // que la ventana no necesita. Los errores de petición (4xx) sí se explican.
+  app.setErrorHandler(async (error: Error & { statusCode?: number }, request, reply) => {
+    const status = error.statusCode ?? 500;
+    if (status < 500) return reply.code(status).send({ error: error.message });
+    request.log.error(error);
+    return reply.code(status).send({ error: 'Error interno de Pulse' });
+  });
+
+  // A qué LocalStack se mira. Empieza con la configuración y cambia en marcha (ADR 0007).
+  let connection: Connection = { endpoint: config.endpoint, region: config.region };
+  const probe = options.probe ?? ((endpoint: string) => probeLocalStack(endpoint));
+
+  app.get('/api/health', async () => ({ status: 'ok', endpoint: connection.endpoint }));
+
+  app.get('/api/connection', async (): Promise<Connection> => connection);
+
+  app.put('/api/connection', async (request, reply): Promise<Connection | undefined> => {
+    const parsed = Connection.safeParse(request.body);
+    if (!parsed.success) {
+      await reply
+        .code(400)
+        .send({ error: parsed.error.issues[0]?.message ?? 'Conexión no válida' });
+      return undefined;
+    }
+    try {
+      // Principio 2: la misma regla que al arrancar. Nunca un endpoint que no sea local.
+      connection = { ...parsed.data, endpoint: parseLocalEndpoint(parsed.data.endpoint) };
+    } catch (error) {
+      await reply.code(400).send({ error: (error as Error).message });
+      return undefined;
+    }
+    request.log.info({ endpoint: connection.endpoint, region: connection.region }, 'Conexión');
+    // Quien escucha en vivo pasa a ver el LocalStack nuevo sin reconectar.
+    hub.reset();
+    return connection;
+  });
+
+  app.post(
+    '/api/connection/test',
+    async (request, reply): Promise<LocalStackHealth | undefined> => {
+      const parsed = TestBody.safeParse(request.body);
+      let endpoint: string;
+      try {
+        if (!parsed.success) throw new Error('Falta el endpoint');
+        endpoint = parseLocalEndpoint(parsed.data.endpoint);
+      } catch (error) {
+        await reply.code(400).send({ error: (error as Error).message });
+        return undefined;
+      }
+      return probe(endpoint);
+    },
+  );
+
+  app.get('/api/connection/detect', async (): Promise<LocalStackHealth[]> =>
+    detectLocalStacks(probe),
+  );
+
+  const defaults = defaultSources(config);
+  const discoverTopology = options.discoverTopology ?? defaults.topology;
+  app.get('/api/topology', async (_request, reply): Promise<Topology | undefined> => {
+    try {
+      return await discoverTopology(connection);
+    } catch (error) {
+      if (!(error instanceof LocalStackUnreachableError)) throw error;
+      // No es un fallo de Pulse: LocalStack está apagado o en otro sitio. El front lo explica.
+      await reply
+        .code(503)
+        .send({ error: `No se puede conectar con LocalStack en ${connection.endpoint}` });
+      return undefined;
+    }
+  });
+
+  // Modo En vivo (ADR 0008): un solo vigilante para todas las ventanas, que solo pregunta a
+  // LocalStack mientras alguna escucha. Solo lee: ni recibe ni borra mensajes.
+  const hub = new LiveHub(
+    { topology: discoverTopology, queueStats: options.queueStats ?? defaults.queueStats },
+    () => connection,
+    { ...options.live, onError: (error) => app.log.warn({ err: error }, 'Lectura en vivo') },
+  );
+  const streams = new Set<ServerResponse>();
+
+  app.get('/api/events', async (request, reply) => {
+    if (streams.size >= MAX_EVENT_STREAMS) {
+      return reply.code(503).send({ error: 'Hay demasiadas ventanas escuchando a la vez' });
+    }
+    // Respuesta que no termina: se escribe a mano, así que las cabeceras de `onSend` también.
+    reply.hijack();
+    const res = reply.raw;
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'Content-Security-Policy': CONTENT_SECURITY_POLICY,
+      'X-Content-Type-Options': 'nosniff',
+    });
+    // Si se corta, el navegador vuelve a intentarlo a los 3 s.
+    res.write('retry: 3000\n\n');
+    streams.add(res);
+    const send = (event: LiveEvent) => res.write(`data: ${JSON.stringify(event)}\n\n`);
+    const unsubscribe = hub.subscribe(send);
+    const heartbeat = setInterval(() => res.write(': latido\n\n'), HEARTBEAT_MS);
+    request.raw.on('close', () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+      streams.delete(res);
+    });
+  });
+
+  // Acciones (ADR 0009): solo cuando el usuario pulsa el botón, y solo sobre lo que existe. El hook
+  // `onRequest` ya exige `Host` y `Origin` locales; aquí se valida el cuerpo y el destino.
+  const run = options.runAction ?? defaults.runAction;
+  let sending = false;
+  app.post(
+    '/api/actions/run',
+    { bodyLimit: SEND_BODY_LIMIT },
+    async (request, reply): Promise<ActionResult | undefined> => {
+      const parsed = ActionRequest.safeParse(request.body);
+      if (!parsed.success) {
+        await reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Envío no válido' });
+        return undefined;
+      }
+      // Una acción cada vez: un doble clic no manda dos mensajes ni invoca dos veces.
+      if (sending) {
+        await reply.code(409).send({ error: 'Ya hay una acción en curso' });
+        return undefined;
+      }
+      sending = true;
+      const { action, target } = parsed.data;
+      try {
+        const result = await run(connection, parsed.data);
+        // El contenido no va al log: puede llevar datos de prueba que no son de nadie más.
+        request.log.info(
+          { action, target, bytes: Buffer.byteLength(payloadOf(parsed.data)), id: result.id },
+          'Acción lanzada',
+        );
+        return result;
+      } catch (error) {
+        if (error instanceof ActionRejectedError) {
+          await reply.code(400).send({ error: error.message });
+          return undefined;
+        }
+        if (error instanceof TargetNotFoundError) {
+          await reply.code(404).send({ error: error.message });
+          return undefined;
+        }
+        if (error instanceof LocalStackUnreachableError || isNetworkError(error)) {
+          await reply
+            .code(503)
+            .send({ error: `No se puede conectar con LocalStack en ${connection.endpoint}` });
+          return undefined;
+        }
+        const rejected = rejectedBy(error);
+        if (rejected) {
+          await reply.code(400).send({ error: `LocalStack ha rechazado la acción (${rejected})` });
+          return undefined;
+        }
+        throw error;
+      } finally {
+        sending = false;
+      }
+    },
+  );
+
+  // Las respuestas abiertas no dejarían cerrar el servidor.
+  app.addHook('preClose', async () => {
+    hub.stop();
+    for (const res of streams) res.end();
+  });
+
+  if (options.staticDir) {
+    app.register(fastifyStatic, { root: options.staticDir, wildcard: false });
+    // El front es una sola página: cualquier ruta que no sea de la API devuelve index.html.
+    app.setNotFoundHandler(async (request, reply) => {
+      if (request.url.startsWith('/api/')) {
+        return reply.code(404).send({ error: 'No encontrado' });
+      }
+      return reply.sendFile('index.html');
+    });
+  }
+
+  return app;
+}

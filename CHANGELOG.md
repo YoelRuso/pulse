@@ -1,0 +1,67 @@
+# Registro de cambios
+
+Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las versiones
+siguen [SemVer](https://semver.org/lang/es/): mientras sea 0.x, cualquier versión menor puede
+cambiar la API.
+
+## [0.1.0] - 2026-12-07
+
+Primera versión. Cubre los niveles 1 a 3 del plan: simulación, descubrimiento de la arquitectura
+con contadores en vivo, y acciones contra LocalStack.
+
+### Simulación
+
+- Lienzo con React Flow: nodos por tipo de recurso con icono y color, conexiones ortogonales con
+  saltos en los cruces, y disposición con ELK por tipo, por recorrido o por dominio (#3, #8, #9,
+  #16).
+- Escenarios desde ficheros JSON: reproductor con línea de tiempo, paso a paso y tres velocidades.
+  El recorrido se destaca y lo demás se atenúa (#3, #15, #16).
+- Panel de detalle con la entrada, la salida y los datos de cada recurso, tabla de ejecución y
+  resumen del recorrido (#4, #17).
+- Es la demo pública: funciona sin backend ni LocalStack (#10).
+
+### Mesa de trabajo
+
+- Barra de actividad, panel izquierdo (escenarios, recursos con buscador, conexión) y panel del
+  proyecto (Detalle, Archivos, Logs). Los paneles se pliegan y se redimensionan, con los atajos
+  Ctrl+B y Ctrl+Alt+B (#6, #15).
+- Revisión de diseño y accesibilidad: contraste, nombres accesibles y relleno del encuadre (#18).
+
+### Modo En vivo
+
+- Descubre la arquitectura en LocalStack sin configurar nada: SNS, SQS (con DLQ), Lambda (con
+  orígenes de eventos y destinos), S3 (con notificaciones), EventBridge y Scheduler (#11, #12,
+  #14).
+- El LocalStack observado se elige en marcha, con prueba de conexión y búsqueda en los puertos
+  4566 a 4570 (#13).
+- Contadores de las colas en vivo por SSE: mensajes visibles, en proceso y con retraso. La DLQ se
+  pone en rojo si tiene mensajes. La arquitectura y el estado de LocalStack se actualizan solos
+  (#19).
+- Acciones desde el detalle del recurso: publicar en SNS, enviar a SQS, invocar una Lambda (con
+  su respuesta y su log), poner un evento en EventBridge y subir un objeto a S3. Solo sobre
+  recursos que existen (#20, #21).
+
+### Escritorio
+
+- App para Windows con Electron, cerrada por defecto: sin Node en la ventana, IPC validado con Zod
+  y sin navegar fuera de la app. El backend va dentro, en `127.0.0.1` y con un puerto aleatorio
+  (#5).
+- Pestaña Archivos: el proyecto observado en solo lectura, con resaltado de sintaxis y los valores
+  de `.env` ocultos (#7).
+- La app sale aunque el backend tarde en cerrarse (#22).
+
+### Seguridad
+
+- Solo habla con LocalStack local: cualquier otro endpoint se rechaza, al arrancar y en marcha.
+- La API comprueba `Host` (contra DNS rebinding) y `Origin` (contra CSRF), y solo acepta JSON.
+- Sin credenciales en el código: solo el par ficticio `test`/`test`, y solo con un endpoint local.
+
+### Desarrollo
+
+- Monorepo con pnpm: `shared` (modelo en Zod), `server` (Fastify), `web` (React y Vite) y
+  `desktop` (Electron) (#1).
+- LocalStack en Docker con una arquitectura de ejemplo y `pnpm demo:order` (#2).
+- `pnpm check` hace lo mismo que la CI: formato, lint, tipos, pruebas, build y E2E.
+- Decisiones documentadas en los ADR 0001 a 0009.
+
+[0.1.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.1.0

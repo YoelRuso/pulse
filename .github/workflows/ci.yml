@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Navegador para las pruebas de extremo a extremo (Playwright).
+      - run: pnpm --filter @pulse/web exec playwright install --with-deps chromium
+      # Electron necesita una pantalla: xvfb hace de pantalla virtual en Linux.
+      - run: xvfb-run -a pnpm check

@@ -1,0 +1,816 @@
+{
+  "name": "UrbanMove",
+  "graph": {
+    "nodes": [
+      {
+        "id": "app-usr",
+        "kind": "app",
+        "label": "App usuarios",
+        "subtitle": "React",
+        "resource": "http://localhost (Vite)"
+      },
+      {
+        "id": "sim",
+        "kind": "app",
+        "label": "Simulador de vehículos",
+        "subtitle": "script",
+        "resource": "http://localhost (Vite)",
+        "group": "Flota y mantenimiento"
+      },
+      {
+        "id": "app-mant",
+        "kind": "app",
+        "label": "App mantenimiento",
+        "subtitle": "React",
+        "resource": "http://localhost (Vite)",
+        "group": "Flota y mantenimiento"
+      },
+      {
+        "id": "dash",
+        "kind": "app",
+        "label": "Dashboard operativo",
+        "subtitle": "React",
+        "resource": "http://localhost (Vite)",
+        "group": "Analítica"
+      },
+      {
+        "id": "svc-ident",
+        "kind": "container",
+        "label": "Identidad",
+        "subtitle": "Spring Boot",
+        "resource": "contenedor · /actuator/health",
+        "group": "Plataforma"
+      },
+      {
+        "id": "svc-perf",
+        "kind": "container",
+        "label": "Perfiles",
+        "subtitle": "Spring Boot",
+        "resource": "contenedor · /actuator/health",
+        "group": "Plataforma"
+      },
+      {
+        "id": "svc-res",
+        "kind": "container",
+        "label": "Reservas",
+        "subtitle": "Spring Boot",
+        "resource": "contenedor · /actuator/health",
+        "group": "Reservas"
+      },
+      {
+        "id": "svc-viaj",
+        "kind": "container",
+        "label": "Viajes",
+        "subtitle": "Spring Boot",
+        "resource": "contenedor · /actuator/health",
+        "group": "Viajes"
+      },
+      {
+        "id": "svc-disp",
+        "kind": "container",
+        "label": "Disponibilidad",
+        "subtitle": "Spring Boot",
+        "resource": "contenedor · /actuator/health",
+        "group": "Reservas"
+      },
+      {
+        "id": "svc-tele",
+        "kind": "container",
+        "label": "Batería y telemetría",
+        "subtitle": "Spring Boot",
+        "resource": "contenedor · /actuator/health",
+        "group": "Flota y mantenimiento"
+      },
+      {
+        "id": "svc-hist",
+        "kind": "container",
+        "label": "Historial",
+        "subtitle": "Spring Boot",
+        "resource": "contenedor · /actuator/health",
+        "group": "Viajes"
+      },
+      {
+        "id": "svc-mant",
+        "kind": "container",
+        "label": "Órdenes de mantenimiento",
+        "subtitle": "Spring Boot",
+        "resource": "contenedor · /actuator/health",
+        "group": "Flota y mantenimiento"
+      },
+      {
+        "id": "svc-reco",
+        "kind": "container",
+        "label": "Órdenes de recolocación",
+        "subtitle": "Spring Boot",
+        "resource": "contenedor · /actuator/health",
+        "group": "Flota y mantenimiento"
+      },
+      {
+        "id": "svc-inv",
+        "kind": "container",
+        "label": "Inventario",
+        "subtitle": "Spring Boot",
+        "resource": "contenedor · /actuator/health",
+        "group": "Flota y mantenimiento"
+      },
+      {
+        "id": "svc-ana",
+        "kind": "container",
+        "label": "Analítica operacional",
+        "subtitle": "Spring Boot",
+        "resource": "contenedor · /actuator/health",
+        "group": "Analítica"
+      },
+      {
+        "id": "sns-res",
+        "kind": "topic",
+        "label": "reservas-events",
+        "subtitle": "SNS topic",
+        "resource": "arn:aws:sns:us-east-1:000000000000:reservas-events",
+        "group": "Reservas"
+      },
+      {
+        "id": "sns-viaj",
+        "kind": "topic",
+        "label": "viajes-events",
+        "subtitle": "SNS topic",
+        "resource": "arn:aws:sns:us-east-1:000000000000:viajes-events",
+        "group": "Viajes"
+      },
+      {
+        "id": "sns-tele",
+        "kind": "topic",
+        "label": "telemetria-events",
+        "subtitle": "SNS topic",
+        "resource": "arn:aws:sns:us-east-1:000000000000:telemetria-events",
+        "group": "Flota y mantenimiento"
+      },
+      {
+        "id": "sns-mant",
+        "kind": "topic",
+        "label": "mantenimiento-events",
+        "subtitle": "SNS topic",
+        "resource": "arn:aws:sns:us-east-1:000000000000:mantenimiento-events",
+        "group": "Flota y mantenimiento"
+      },
+      {
+        "id": "eb",
+        "kind": "schedule",
+        "label": "EventBridge Scheduler",
+        "subtitle": "cron",
+        "resource": "scheduler: urbanmove-*",
+        "group": "Plataforma"
+      },
+      {
+        "id": "q-ing",
+        "kind": "queue",
+        "label": "ingesta-q",
+        "subtitle": "SQS queue",
+        "resource": "arn:aws:sqs:us-east-1:000000000000:ingesta-q",
+        "group": "Analítica"
+      },
+      {
+        "id": "q-disp",
+        "kind": "queue",
+        "label": "disponibilidad-q",
+        "subtitle": "SQS queue",
+        "resource": "arn:aws:sqs:us-east-1:000000000000:disponibilidad-q",
+        "group": "Reservas"
+      },
+      {
+        "id": "q-hist",
+        "kind": "queue",
+        "label": "historial-q",
+        "subtitle": "SQS queue",
+        "resource": "arn:aws:sqs:us-east-1:000000000000:historial-q",
+        "group": "Viajes"
+      },
+      {
+        "id": "q-dlq",
+        "kind": "queue",
+        "label": "historial-dlq",
+        "subtitle": "SQS DLQ",
+        "dlq": true,
+        "resource": "arn:aws:sqs:us-east-1:000000000000:historial-dlq",
+        "group": "Viajes"
+      },
+      {
+        "id": "q-mant",
+        "kind": "queue",
+        "label": "deteccion-mant-q",
+        "subtitle": "SQS queue",
+        "resource": "arn:aws:sqs:us-east-1:000000000000:deteccion-mant-q",
+        "group": "Flota y mantenimiento"
+      },
+      {
+        "id": "l-ing",
+        "kind": "lambda",
+        "label": "Ingesta analítica",
+        "subtitle": "Python",
+        "resource": "arn:aws:lambda:us-east-1:000000000000:function:l-ing",
+        "group": "Analítica"
+      },
+      {
+        "id": "l-exp",
+        "kind": "lambda",
+        "label": "Expiración de reservas",
+        "subtitle": "Python",
+        "resource": "arn:aws:lambda:us-east-1:000000000000:function:l-exp",
+        "group": "Reservas"
+      },
+      {
+        "id": "l-det",
+        "kind": "lambda",
+        "label": "Detección de mantenimiento",
+        "subtitle": "Python",
+        "resource": "arn:aws:lambda:us-east-1:000000000000:function:l-det",
+        "group": "Flota y mantenimiento"
+      },
+      {
+        "id": "l-mart",
+        "kind": "lambda",
+        "label": "Construcción de data marts",
+        "subtitle": "Python",
+        "resource": "arn:aws:lambda:us-east-1:000000000000:function:l-mart",
+        "group": "Analítica"
+      },
+      {
+        "id": "l-reco",
+        "kind": "lambda",
+        "label": "Recolocación",
+        "subtitle": "Python",
+        "resource": "arn:aws:lambda:us-east-1:000000000000:function:l-reco",
+        "group": "Flota y mantenimiento"
+      },
+      {
+        "id": "s3-raw",
+        "kind": "bucket",
+        "label": "raw/",
+        "subtitle": "S3 · Data Lake",
+        "resource": "s3://urbanmove-datalake/raw/",
+        "group": "Analítica"
+      },
+      {
+        "id": "s3-tru",
+        "kind": "bucket",
+        "label": "trusted/",
+        "subtitle": "S3 · Data Lake",
+        "resource": "s3://urbanmove-datalake/trusted/",
+        "group": "Analítica"
+      },
+      {
+        "id": "s3-cur",
+        "kind": "bucket",
+        "label": "curated/",
+        "subtitle": "S3 · data marts",
+        "resource": "s3://urbanmove-datalake/curated/",
+        "group": "Analítica"
+      }
+    ],
+    "edges": [
+      {
+        "id": "app-usr>svc-res",
+        "source": "app-usr",
+        "target": "svc-res",
+        "origin": "configured"
+      },
+      {
+        "id": "svc-res>sns-res",
+        "source": "svc-res",
+        "target": "sns-res",
+        "origin": "configured"
+      },
+      {
+        "id": "sns-res>q-disp",
+        "source": "sns-res",
+        "target": "q-disp",
+        "origin": "configured"
+      },
+      {
+        "id": "q-disp>svc-disp",
+        "source": "q-disp",
+        "target": "svc-disp",
+        "origin": "configured"
+      },
+      {
+        "id": "sns-res>q-hist",
+        "source": "sns-res",
+        "target": "q-hist",
+        "origin": "configured"
+      },
+      {
+        "id": "q-hist>svc-hist",
+        "source": "q-hist",
+        "target": "svc-hist",
+        "origin": "configured"
+      },
+      {
+        "id": "sns-res>q-ing",
+        "source": "sns-res",
+        "target": "q-ing",
+        "origin": "configured"
+      },
+      {
+        "id": "q-ing>l-ing",
+        "source": "q-ing",
+        "target": "l-ing",
+        "origin": "configured"
+      },
+      {
+        "id": "l-ing>s3-raw",
+        "source": "l-ing",
+        "target": "s3-raw",
+        "origin": "configured"
+      },
+      {
+        "id": "eb>l-exp",
+        "source": "eb",
+        "target": "l-exp",
+        "origin": "configured"
+      },
+      {
+        "id": "l-exp>svc-res",
+        "source": "l-exp",
+        "target": "svc-res",
+        "origin": "configured"
+      },
+      {
+        "id": "sim>svc-tele",
+        "source": "sim",
+        "target": "svc-tele",
+        "origin": "configured"
+      },
+      {
+        "id": "svc-tele>sns-tele",
+        "source": "svc-tele",
+        "target": "sns-tele",
+        "origin": "configured"
+      },
+      {
+        "id": "sns-tele>q-mant",
+        "source": "sns-tele",
+        "target": "q-mant",
+        "origin": "configured"
+      },
+      {
+        "id": "q-mant>l-det",
+        "source": "q-mant",
+        "target": "l-det",
+        "origin": "configured"
+      },
+      {
+        "id": "l-det>svc-mant",
+        "source": "l-det",
+        "target": "svc-mant",
+        "origin": "configured"
+      },
+      {
+        "id": "svc-mant>sns-mant",
+        "source": "svc-mant",
+        "target": "sns-mant",
+        "origin": "configured"
+      },
+      {
+        "id": "sns-mant>q-disp",
+        "source": "sns-mant",
+        "target": "q-disp",
+        "origin": "configured"
+      },
+      {
+        "id": "svc-mant>app-mant",
+        "source": "svc-mant",
+        "target": "app-mant",
+        "origin": "configured"
+      },
+      {
+        "id": "app-usr>svc-viaj",
+        "source": "app-usr",
+        "target": "svc-viaj",
+        "origin": "configured"
+      },
+      {
+        "id": "svc-viaj>sns-viaj",
+        "source": "svc-viaj",
+        "target": "sns-viaj",
+        "origin": "configured"
+      },
+      {
+        "id": "sns-viaj>q-hist",
+        "source": "sns-viaj",
+        "target": "q-hist",
+        "origin": "configured"
+      },
+      {
+        "id": "q-hist>q-dlq",
+        "source": "q-hist",
+        "target": "q-dlq",
+        "origin": "configured"
+      },
+      {
+        "id": "eb>l-mart",
+        "source": "eb",
+        "target": "l-mart",
+        "origin": "configured"
+      },
+      {
+        "id": "s3-tru>l-mart",
+        "source": "s3-tru",
+        "target": "l-mart",
+        "origin": "configured"
+      },
+      {
+        "id": "l-mart>s3-cur",
+        "source": "l-mart",
+        "target": "s3-cur",
+        "origin": "configured"
+      },
+      {
+        "id": "s3-cur>svc-ana",
+        "source": "s3-cur",
+        "target": "svc-ana",
+        "origin": "configured"
+      },
+      {
+        "id": "svc-ana>dash",
+        "source": "svc-ana",
+        "target": "dash",
+        "origin": "configured"
+      },
+      {
+        "id": "s3-raw>s3-tru",
+        "source": "s3-raw",
+        "target": "s3-tru",
+        "origin": "configured"
+      },
+      {
+        "id": "l-reco>svc-reco",
+        "source": "l-reco",
+        "target": "svc-reco",
+        "origin": "configured"
+      },
+      {
+        "id": "svc-inv>sns-mant",
+        "source": "svc-inv",
+        "target": "sns-mant",
+        "origin": "configured"
+      }
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "res",
+      "name": "Reservar un vehículo",
+      "correlationId": "corr-7f3a91",
+      "payload": {
+        "reservationId": "R-5531",
+        "resourceId": "S-0142",
+        "userId": "U-2081",
+        "zoneId": "Z-centro"
+      },
+      "steps": [
+        {
+          "from": "app-usr",
+          "to": "svc-res",
+          "transport": "HTTP POST /reservations",
+          "status": "ok",
+          "note": "La app pide reservar el patinete S-0142."
+        },
+        {
+          "from": "svc-res",
+          "to": "sns-res",
+          "transport": "SNS Publish",
+          "event": "VehicleReserved",
+          "status": "ok",
+          "note": "Reservas guarda la reserva y publica el evento."
+        },
+        {
+          "from": "sns-res",
+          "to": "q-disp",
+          "transport": "SNS → SQS",
+          "event": "VehicleReserved",
+          "status": "ok",
+          "note": "El tópico reparte una copia a cada cola suscrita."
+        },
+        {
+          "from": "q-disp",
+          "to": "svc-disp",
+          "transport": "SQS Receive",
+          "event": "VehicleReserved",
+          "status": "ok",
+          "note": "Disponibilidad consume y bloquea el recurso.",
+          "stateChange": "AVAILABLE → RESERVED"
+        },
+        {
+          "from": "sns-res",
+          "to": "q-hist",
+          "transport": "SNS → SQS",
+          "event": "VehicleReserved",
+          "status": "ok",
+          "note": "Copia para el historial."
+        },
+        {
+          "from": "q-hist",
+          "to": "svc-hist",
+          "transport": "SQS Receive",
+          "event": "VehicleReserved",
+          "status": "ok",
+          "note": "Historial registra el hecho."
+        },
+        {
+          "from": "sns-res",
+          "to": "q-ing",
+          "transport": "SNS → SQS",
+          "event": "VehicleReserved",
+          "status": "ok",
+          "note": "Copia para la capa analítica."
+        },
+        {
+          "from": "q-ing",
+          "to": "l-ing",
+          "transport": "Lambda trigger",
+          "event": "VehicleReserved",
+          "status": "ok",
+          "note": "La cola dispara la Lambda de ingesta."
+        },
+        {
+          "from": "l-ing",
+          "to": "s3-raw",
+          "transport": "S3 PutObject",
+          "event": "VehicleReserved",
+          "status": "ok",
+          "note": "El evento se guarda en raw, particionado por tipo y fecha."
+        }
+      ]
+    },
+    {
+      "id": "exp",
+      "name": "Reserva que expira",
+      "correlationId": "corr-2c18e4",
+      "payload": {
+        "reservationId": "R-5498",
+        "resourceId": "S-0142",
+        "zoneId": "Z-centro"
+      },
+      "steps": [
+        {
+          "from": "eb",
+          "to": "l-exp",
+          "transport": "Schedule",
+          "status": "ok",
+          "note": "El temporizador lanza la Lambda de expiración."
+        },
+        {
+          "from": "l-exp",
+          "to": "svc-res",
+          "transport": "HTTP",
+          "status": "ok",
+          "note": "Busca reservas sin confirmar fuera de plazo (mecanismo por decidir)."
+        },
+        {
+          "from": "svc-res",
+          "to": "sns-res",
+          "transport": "SNS Publish",
+          "event": "ReservationExpired",
+          "status": "ok",
+          "note": "Reservas marca la reserva como expirada."
+        },
+        {
+          "from": "sns-res",
+          "to": "q-disp",
+          "transport": "SNS → SQS",
+          "event": "ReservationExpired",
+          "status": "ok",
+          "note": "Copia para Disponibilidad."
+        },
+        {
+          "from": "q-disp",
+          "to": "svc-disp",
+          "transport": "SQS Receive",
+          "event": "ReservationExpired",
+          "status": "ok",
+          "note": "El recurso vuelve a poder reservarse.",
+          "stateChange": "RESERVED → AVAILABLE"
+        },
+        {
+          "from": "sns-res",
+          "to": "q-ing",
+          "transport": "SNS → SQS",
+          "event": "ReservationExpired",
+          "status": "ok",
+          "note": "Copia para la capa analítica."
+        },
+        {
+          "from": "q-ing",
+          "to": "l-ing",
+          "transport": "Lambda trigger",
+          "event": "ReservationExpired",
+          "status": "ok",
+          "note": "Ingesta del evento."
+        },
+        {
+          "from": "l-ing",
+          "to": "s3-raw",
+          "transport": "S3 PutObject",
+          "event": "ReservationExpired",
+          "status": "ok",
+          "note": "Guardado en raw."
+        }
+      ]
+    },
+    {
+      "id": "bat",
+      "name": "Batería baja",
+      "correlationId": "corr-b5d002",
+      "payload": {
+        "resourceId": "S-0142",
+        "batteryLevel": 12,
+        "zoneId": "Z-norte"
+      },
+      "steps": [
+        {
+          "from": "sim",
+          "to": "svc-tele",
+          "transport": "HTTP POST /telemetry",
+          "status": "ok",
+          "note": "El simulador envía batería al 12 % del patinete S-0142."
+        },
+        {
+          "from": "svc-tele",
+          "to": "sns-tele",
+          "transport": "SNS Publish",
+          "event": "VehicleBatteryLow",
+          "status": "ok",
+          "note": "Telemetría detecta el umbral y publica."
+        },
+        {
+          "from": "sns-tele",
+          "to": "q-mant",
+          "transport": "SNS → SQS",
+          "event": "VehicleBatteryLow",
+          "status": "ok",
+          "note": "Copia para la detección de mantenimiento."
+        },
+        {
+          "from": "q-mant",
+          "to": "l-det",
+          "transport": "Lambda trigger",
+          "event": "VehicleBatteryLow",
+          "status": "ok",
+          "note": "La Lambda decide si hace falta una orden."
+        },
+        {
+          "from": "l-det",
+          "to": "svc-mant",
+          "transport": "HTTP POST /orders",
+          "status": "ok",
+          "note": "Se crea una orden de recarga."
+        },
+        {
+          "from": "svc-mant",
+          "to": "sns-mant",
+          "transport": "SNS Publish",
+          "event": "VehicleWithdrawnForMaintenance",
+          "status": "ok",
+          "note": "El recurso se retira del servicio."
+        },
+        {
+          "from": "sns-mant",
+          "to": "q-disp",
+          "transport": "SNS → SQS",
+          "event": "VehicleWithdrawnForMaintenance",
+          "status": "ok",
+          "note": "Copia para Disponibilidad."
+        },
+        {
+          "from": "q-disp",
+          "to": "svc-disp",
+          "transport": "SQS Receive",
+          "event": "VehicleWithdrawnForMaintenance",
+          "status": "ok",
+          "note": "Deja de ofrecerse para reservar.",
+          "stateChange": "AVAILABLE → retirado"
+        },
+        {
+          "from": "svc-mant",
+          "to": "app-mant",
+          "transport": "HTTP GET /orders",
+          "status": "ok",
+          "note": "La orden aparece en la app de mantenimiento."
+        }
+      ]
+    },
+    {
+      "id": "err",
+      "name": "Fallo controlado",
+      "correlationId": "corr-9e41a7",
+      "payload": {
+        "rideId": "V-9012",
+        "resourceId": "S-0142",
+        "durationMinutes": 14
+      },
+      "steps": [
+        {
+          "from": "app-usr",
+          "to": "svc-viaj",
+          "transport": "HTTP POST /rides/finish",
+          "status": "ok",
+          "note": "El usuario termina el viaje."
+        },
+        {
+          "from": "svc-viaj",
+          "to": "sns-viaj",
+          "transport": "SNS Publish",
+          "event": "RideFinished",
+          "status": "ok",
+          "note": "Viajes publica el fin del viaje."
+        },
+        {
+          "from": "sns-viaj",
+          "to": "q-hist",
+          "transport": "SNS → SQS",
+          "event": "RideFinished",
+          "status": "ok",
+          "note": "Copia para el historial."
+        },
+        {
+          "from": "q-hist",
+          "to": "svc-hist",
+          "transport": "SQS Receive",
+          "event": "RideFinished",
+          "status": "error",
+          "note": "Intento 1: la base de datos de Historial no responde."
+        },
+        {
+          "from": "q-hist",
+          "to": "svc-hist",
+          "transport": "SQS Receive",
+          "event": "RideFinished",
+          "status": "error",
+          "note": "Intento 2: sigue fallando y el mensaje vuelve a la cola."
+        },
+        {
+          "from": "q-hist",
+          "to": "svc-hist",
+          "transport": "SQS Receive",
+          "event": "RideFinished",
+          "status": "error",
+          "note": "Intento 3: falla otra vez."
+        },
+        {
+          "from": "q-hist",
+          "to": "q-dlq",
+          "transport": "maxReceiveCount",
+          "event": "RideFinished",
+          "status": "dlq",
+          "note": "Se agotan las recepciones y el mensaje pasa a la DLQ. El resto del sistema sigue funcionando."
+        }
+      ]
+    },
+    {
+      "id": "mart",
+      "name": "Actualizar data marts",
+      "correlationId": "corr-44f0c3",
+      "payload": {
+        "window": "2026-12-05T09:00Z/PT1H",
+        "zones": 12
+      },
+      "steps": [
+        {
+          "from": "eb",
+          "to": "l-mart",
+          "transport": "Schedule",
+          "status": "ok",
+          "note": "El temporizador lanza la construcción de data marts."
+        },
+        {
+          "from": "s3-tru",
+          "to": "l-mart",
+          "transport": "S3 GetObject",
+          "status": "ok",
+          "note": "Lee los eventos ya limpios de trusted."
+        },
+        {
+          "from": "l-mart",
+          "to": "s3-cur",
+          "transport": "S3 PutObject",
+          "status": "ok",
+          "note": "Escribe tablas agregadas por zona y hora."
+        },
+        {
+          "from": "s3-cur",
+          "to": "svc-ana",
+          "transport": "Consulta",
+          "status": "ok",
+          "note": "Analítica operacional lee los data marts (motor por decidir)."
+        },
+        {
+          "from": "svc-ana",
+          "to": "dash",
+          "transport": "HTTP GET /kpis",
+          "status": "ok",
+          "note": "El dashboard pinta los indicadores."
+        }
+      ]
+    }
+  ]
+}

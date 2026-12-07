@@ -1,0 +1,178 @@
+@import 'tailwindcss';
+
+/* Tokens de diseño, tomados de la maqueta de UrbanMove Flow Inspector. */
+@theme {
+  --color-canvas: #0e1116;
+  --color-panel: #12161c;
+  --color-surface: #161b22;
+  --color-selected: #13202f;
+  --color-line: #2a313c;
+  --color-ink: #e6edf3;
+  --color-soft: #c5ced8;
+  --color-muted: #9aa7b4;
+  --color-accent: #58a6ff;
+  --color-ok: #57c785;
+  --color-ok-dim: #3f7a57;
+  --color-err: #f47067;
+  --color-warn: #e3b341;
+  --color-run: #f0883e;
+  --color-run-ink: #1a0f05;
+
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* React Flow con los colores de Pulse. */
+.react-flow {
+  --xy-background-color: var(--color-canvas);
+  --xy-background-pattern-dots-color: #262d37;
+  --xy-minimap-background-color: var(--color-panel);
+  --xy-minimap-mask-background-color: rgb(14 17 22 / 0.7);
+  --xy-controls-button-background-color: var(--color-surface);
+  --xy-controls-button-background-color-hover: var(--color-selected);
+  --xy-controls-button-color: var(--color-ink);
+  --xy-controls-button-border-color: var(--color-line);
+  --xy-attribution-background-color: transparent;
+}
+
+/* Los paneles del lienzo (controles, minimapa, disposición) con aire respecto a los bordes. Lo
+   que va abajo sube además lo que mida el reproductor flotante. */
+.react-flow__panel {
+  margin: 12px;
+}
+
+.react-flow__panel.bottom {
+  margin-bottom: calc(var(--canvas-dock, 0px) + 24px);
+}
+
+/* Minimapa sobre el lienzo, no pegado a él: fondo translúcido y borde sutil. */
+.pulse-minimap.react-flow__minimap {
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: rgb(18 22 28 / 0.8);
+  backdrop-filter: blur(4px);
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.4);
+}
+
+/* Los nodos personalizados ya dibujan su propia caja. */
+.react-flow__node-resource {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.react-flow__node-resource.selected {
+  box-shadow: none;
+}
+
+.react-flow__node-resource:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 4px;
+  border-radius: 10px;
+}
+
+.port.react-flow__handle {
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--color-canvas);
+  background: #5e6977;
+}
+
+/* Estados de las conexiones. */
+/* Gris con 3,4:1 sobre el fondo (WCAG 1.4.11): la topología se tiene que ver en reposo. */
+.react-flow__edge-path.edge-idle {
+  stroke: #5e6977;
+  stroke-width: 2;
+}
+
+.react-flow__edge-path.edge-done {
+  stroke: var(--color-ok);
+  stroke-width: 2.5;
+}
+
+.react-flow__edge-path.edge-failed {
+  stroke: var(--color-err);
+  stroke-width: 2;
+  stroke-dasharray: 4 6;
+}
+
+.react-flow__edge-path.edge-active {
+  stroke: var(--color-accent);
+  stroke-width: 3;
+  stroke-dasharray: 9 7;
+  animation: edge-flow 0.6s linear infinite;
+}
+
+.react-flow__edge-path.edge-active.edge-error {
+  stroke: var(--color-err);
+}
+
+.flow-dot {
+  fill: var(--color-accent);
+  filter: drop-shadow(0 0 4px rgb(88 166 255 / 0.8));
+}
+
+.flow-dot-error {
+  fill: var(--color-err);
+  filter: drop-shadow(0 0 4px rgb(244 112 103 / 0.8));
+}
+
+.spinner {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes edge-flow {
+  to {
+    stroke-dashoffset: -16;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Fuera del recorrido elegido: sigue ahí, pero no compite con el camino activo. */
+.react-flow__edge-path.edge-dimmed {
+  opacity: 0.2;
+}
+
+/* El recurso del paso actual late suavemente. */
+.node-glow {
+  animation: node-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes node-pulse {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Sin movimiento: no hay punto viajando, solo la conexión resaltada. */
+@media (prefers-reduced-motion: reduce) {
+  .flow-dot {
+    display: none;
+  }
+
+  .react-flow__edge-path.edge-active,
+  .node-glow,
+  .spinner {
+    animation: none;
+  }
+}

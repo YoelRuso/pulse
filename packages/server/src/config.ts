@@ -1,0 +1,75 @@
+// Configuración del backend, leída solo de variables de entorno.
+import { z } from 'zod';
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', 'localstack']);
+
+/**
+ * Principio 2 del README: solo local, nunca contra AWS real. Devuelve el origen del endpoint
+ * (sin ruta ni usuario) o lanza un error que se puede enseñar a quien lo escribió.
+ */
+export function parseLocalEndpoint(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`"${value}" no es una URL`);
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('El endpoint tiene que ser http o https');
+  }
+  if (url.username || url.password) throw new Error('El endpoint no puede llevar usuario');
+  if (!LOCAL_HOSTS.has(url.hostname)) {
+    throw new Error(`El endpoint debe apuntar a un LocalStack local, no a "${url.hostname}"`);
+  }
+  return url.origin;
+}
+
+/**
+ * Credenciales ficticias que LocalStack acepta y documenta. No abren nada: solo se usan cuando el
+ * endpoint ya se ha validado como local y el entorno no trae otras (ADR 0006). Sin ellas el AWS
+ * SDK se niega a firmar las peticiones y la app de escritorio, que no tiene `.env`, no podría
+ * descubrir nada.
+ */
+const LOCALSTACK_DUMMY_KEY = 'test';
+
+const Env = z.object({
+  PULSE_ENDPOINT: z.url().default('http://localhost:4566'),
+  AWS_REGION: z.string().min(1).default('us-east-1'),
+  PULSE_PORT: z.coerce.number().int().positive().default(4700),
+  // Vacías cuentan como ausentes: es lo que deja la plantilla `.env.example`.
+  AWS_ACCESS_KEY_ID: z.string().optional(),
+  AWS_SECRET_ACCESS_KEY: z.string().optional(),
+});
+
+export interface Credentials {
+  accessKeyId: string;
+  secretAccessKey: string;
+}
+
+export type Config = {
+  endpoint: string;
+  region: string;
+  port: number;
+  credentials: Credentials;
+};
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = Env.parse(env);
+
+  let endpoint: string;
+  try {
+    endpoint = parseLocalEndpoint(parsed.PULSE_ENDPOINT);
+  } catch (error) {
+    throw new Error(`PULSE_ENDPOINT: ${(error as Error).message}`, { cause: error });
+  }
+
+  return {
+    endpoint,
+    region: parsed.AWS_REGION,
+    port: parsed.PULSE_PORT,
+    credentials: {
+      accessKeyId: parsed.AWS_ACCESS_KEY_ID || LOCALSTACK_DUMMY_KEY,
+      secretAccessKey: parsed.AWS_SECRET_ACCESS_KEY || LOCALSTACK_DUMMY_KEY,
+    },
+  };
+}

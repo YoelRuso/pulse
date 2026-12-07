@@ -1,0 +1,169 @@
+# Pulse
+
+Tablero visual para ver en tiempo real cómo circulan los mensajes por una arquitectura que
+corre en LocalStack. El diseño completo está en [README.md](README.md); las decisiones
+técnicas, en [docs/decisions/](docs/decisions/).
+
+## Estructura
+
+Monorepo con pnpm workspaces:
+
+- `packages/shared`: modelo de datos (`GraphNode`, `GraphEdge`, `Hop`, `Execution`) como
+  esquemas Zod. Es la fuente de verdad de los tipos: el backend y el front los importan de aquí.
+  Se consume como código fuente TypeScript, sin paso de build.
+- `packages/server`: backend Node + Fastify. Único componente que habla con LocalStack.
+  Escucha solo en `127.0.0.1:4700`.
+  - `src/discovery/`: descubrimiento de la topología (ADR 0006). Hay un descubridor por servicio
+    (`sns.ts`, `sqs.ts`, `lambda.ts`, `s3.ts`, `eventbridge.ts`, `scheduler.ts`), con un recolector que llama al SDK y un traductor puro.
+    `discover.ts` los ejecuta, une los fragmentos y anota los fallos. `clients.ts` es el único
+    sitio que crea clientes del AWS SDK. Se sirve en `GET /api/topology`.
+  - Conexión con LocalStack elegible en marcha (ADR 0007): `GET/PUT /api/connection`, y
+    `POST /api/connection/test` y `GET /api/connection/detect`, que usan `src/localstack/health.ts`.
+    `parseLocalEndpoint` (en `config.ts`) es la única puerta para un endpoint. Las peticiones que
+    cambian algo exigen un `Origin` local (contra CSRF).
+  - `src/live/`: datos en vivo (ADR 0008). `queueStats.ts` lee los contadores de las colas y
+    `hub.ts` es el vigilante: solo pregunta a LocalStack mientras alguien escucha y reparte lo
+    que cambia. Se sirve como SSE en `GET /api/events` (eventos `LiveEvent` de `shared`).
+  - `src/actions/`: acciones a petición del usuario (ADR 0009). `run.ts` busca el destino en
+    LocalStack y, solo si existe, publica en SNS, envía a SQS, invoca una Lambda, pone un evento
+    en EventBridge o sube un objeto a S3. Se sirve en `POST /api/actions/run`.
+- `packages/web`: front React + Vite + Tailwind + React Flow. Llama al backend por `/api`
+  (proxy de Vite). Organizado por funcionalidad (ver ADR 0003):
+  - `src/store/`: almacén Zustand con la traza de saltos (`flow.ts`) y los cálculos puros sobre
+    ella (`trace.ts`). El lienzo solo lee de aquí.
+  - `src/features/canvas/`: lienzo, nodo de recurso, conexión animada y disposición con ELK.
+  - `src/features/simulation/`: fuente de datos «simulación». Contiene los escenarios
+    (`fixtures/*.json`), el reproductor puro (`player.ts`), su hook con temporizadores
+    (`usePlayer.ts`) y `SimulationView.tsx`, que monta la mesa de trabajo con un fixture. Una
+    regla de ESLint impide importarla desde el resto del front: el lienzo y la mesa de trabajo no
+    saben de dónde viene el grafo.
+  - `src/features/live/`: fuente de datos «en vivo». `topologyClient.ts` pide `/api/topology`
+    y valida la respuesta; `topologyState.ts` es el reducer puro y `useTopology.ts` el hook.
+    `LiveView.tsx` monta la mesa de trabajo sin escenarios y con el panel Conexión
+    (`ConnectionPanel.tsx`). `useConnection.ts` sincroniza la conexión guardada con el backend
+    antes de descubrir. El modo activo (`dataSource`) y la conexión elegida (`savedConnection`) se
+    guardan en `store/workbench.ts`, y `App.tsx` elige la vista. Cada fuente pone sus vistas del
+    panel izquierdo con `sourceViews`. `useLiveEvents.ts` abre el `EventSource` de `/api/events`
+    y `liveEvents.ts` valida cada mensaje; los contadores entran con `setLiveStats`.
+    `ResourceActions.tsx` es el formulario de acciones de cada recurso (lógica pura en
+    `actionForm.ts`), que `LiveView` pone al pie del detalle con `nodeActions`.
+  - `src/features/workbench/`: mesa de trabajo. Contiene la barra de actividad, el panel
+    izquierdo y el panel del proyecto (Detalle, Archivos, Logs). Los paneles se pliegan y se
+    redimensionan con `react-resizable-panels` v4. Los atajos son Ctrl+B y Ctrl+Alt+B.
+  - `src/features/resources/`: lista de recursos con buscador.
+  - `src/features/files/`: pestaña Archivos. Contiene el árbol ARIA (`treeKeys.ts` es la lógica
+    pura del teclado), el visor de solo lectura y el resaltado con Shiki (`highlight.ts`, cargado
+    bajo demanda).
+  - `src/store/project.ts`: el proyecto abierto y las pestañas centrales, que se gestionan en
+    `CenterTabs.tsx`.
+  - `src/store/workbench.ts`: estado de la interfaz, guardado en localStorage. Es independiente de
+    la traza.
+  - `src/platform.ts`: `isDesktop()` mira si existe `window.pulse`, que expone el preload.
+  - `src/app/`: piezas de la página (cabecera).
+  - `e2e/`: pruebas de extremo a extremo con Playwright (`*.e2e.ts`).
+- `packages/desktop`: app de escritorio con Electron (ADR 0004). El proceso principal
+  (`src/main/`) arranca el backend dentro, en `127.0.0.1` y con puerto aleatorio, y abre la
+  ventana. El preload (`src/preload/`) solo expone `window.pulse`. La política de navegación está
+  en `security.ts`. Los E2E (`e2e/`) lanzan la app compilada.
+  - `src/main/project/`: lectura del proyecto observado por IPC (ADR 0005). Contiene `access.ts`
+    (todo queda dentro de la carpeta elegida), `secrets.ts` (oculta los valores de `.env`) e
+    `ipc.ts` (los canales).
+- `infra/localstack`: arquitectura de ejemplo (EventBridge → SNS → SQS con DLQ → Lambda, más un
+  bucket S3 y una programación de Scheduler) que se crea al arrancar LocalStack. Es lo que Pulse observa durante el desarrollo.
+
+## Entorno de desarrollo
+
+LocalStack corre en Docker (`docker-compose.yml`, versión fijada); Pulse corre en local con
+`pnpm dev` para tener recarga en caliente (ver ADR 0002). LocalStack necesita
+`LOCALSTACK_AUTH_TOKEN` en `.env`: nunca se lee, se escribe ni se muestra ese valor.
+
+## Comandos
+
+| Comando                                          | Qué hace                                                               |
+| ------------------------------------------------ | ---------------------------------------------------------------------- |
+| `pnpm infra:up`                                  | Levanta LocalStack y crea la arquitectura de ejemplo                   |
+| `pnpm infra:down` / `infra:reset` / `infra:logs` | Parar, recrear desde cero, ver logs                                    |
+| `pnpm demo:order`                                | Publica un pedido de prueba (`pnpm demo:order fail` → acaba en la DLQ) |
+| `pnpm dev`                                       | Arranca backend (4700) y front (5173) en paralelo                      |
+| `pnpm check`                                     | Formato, lint, tipos, pruebas, build y E2E: lo mismo que la CI         |
+| `pnpm test`                                      | Pruebas de todos los paquetes (Vitest)                                 |
+| `pnpm dev:desktop`                               | App de escritorio contra el Vite del front (recarga en caliente)       |
+| `pnpm desktop:dist`                              | Genera el instalador de Windows en `packages/desktop/release/`         |
+| `pnpm test:e2e`                                  | E2E del front (Chromium) y del escritorio (Electron), con Playwright   |
+| `pnpm typecheck`                                 | Comprobación de tipos de todos los paquetes                            |
+| `pnpm format`                                    | Formatea todo con Prettier                                             |
+
+Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
+
+## Reglas del proyecto (no negociables)
+
+1. **Solo local.** El backend solo habla con LocalStack local; `loadConfig` rechaza cualquier
+   endpoint que no sea local. Nunca código que apunte a AWS real.
+2. **El navegador no habla con LocalStack.** Todo pasa por el backend.
+3. **Sin credenciales en el código**, en configuración versionada ni en logs. Se leen del
+   entorno (`.env`, que no se sube; plantilla en `.env.example`). La única excepción es el par
+   ficticio `test`/`test` que LocalStack acepta, y solo cuando el endpoint es local (ADR 0006).
+4. **No invasivo.** Leer no cambia nada del proyecto observado. Lo que cree recursos en
+   LocalStack (colas espía) es opcional y se limpia al salir. Las acciones (enviar, invocar, subir)
+   solo ocurren cuando el usuario las pide, y solo sobre recursos que existen (ADR 0009).
+5. **Escritorio cerrado por defecto.** La ventana no tiene Node (`contextIsolation`, `sandbox`).
+   Cada capacidad nueva entra como un canal IPC explícito (`ipcMain.handle`). El canal comprueba
+   que el remitente es del origen de la app y valida los datos con Zod. No se navega fuera del
+   origen de la app (ADR 0004). El disco del proyecto observado solo se lee y solo dentro de la
+   carpeta elegida, y los valores de `.env` nunca llegan a la ventana (ADR 0005).
+6. **Idioma:** código e identificadores en inglés; comentarios, documentación, mensajes de
+   commit y PRs en español.
+
+## Convenciones
+
+- TypeScript estricto (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`).
+- Imports relativos con extensión `.js` (ESM).
+- Validar con Zod todo lo que entra por la red o desde ficheros.
+- Las pruebas van junto al código (`*.test.ts`) y se escriben en la misma tarea, no después.
+- Commits en formato Conventional Commits, en español: `feat(web): lienzo con React Flow`.
+- Una rama y un PR por tarea pequeña.
+
+## Ramas (Gitflow)
+
+| Rama        | Sale de   | Se fusiona en      | Para qué                                         |
+| ----------- | --------- | ------------------ | ------------------------------------------------ |
+| `main`      | —         | —                  | Solo versiones publicadas, con etiqueta `vX.Y.Z` |
+| `develop`   | `main`    | —                  | Integración: aquí llegan todas las features      |
+| `feature/*` | `develop` | `develop`          | Cualquier tarea: código, docs, configuración     |
+| `release/*` | `develop` | `main` y `develop` | Preparar una versión (`release/0.1.0`)           |
+| `hotfix/*`  | `main`    | `main` y `develop` | Arreglo urgente sobre una versión publicada      |
+
+- Nunca se hace commit directo en `main` ni en `develop`: todo entra por PR.
+- Las ramas se nombran en inglés y en kebab-case: `feature/react-flow-canvas`.
+- Los PR de `feature/*` van contra `develop`.
+
+## Flujo de trabajo
+
+1. Tarea con diseño → plan primero, y no se toca código hasta que el usuario lo aprueba.
+2. Rama `feature/*` desde `develop` → implementación con pruebas → `pnpm check`.
+3. Cambios visuales → comprobarlos en el navegador con `pnpm dev`.
+4. Revisión con `/code-review` (y `/security-review` si toca el backend o LocalStack).
+5. PR → CI → el usuario revisa y hace merge.
+6. Si sale una decisión importante, se documenta como ADR en `docs/decisions/`.
+
+## Skills útiles
+
+- `react-flow`: siempre que se toque el lienzo (nodos, conexiones, rendimiento).
+- `frontend-design`, `design:design-critique`, `design:accessibility-review`: interfaz.
+- `dataviz`: contadores, sparklines y métricas.
+- `archify`: diagramas de arquitectura para la documentación.
+- **Context7** (plugin): consultar la documentación de la versión instalada antes de usar la API
+  de una librería. Si no responde, leer las declaraciones de tipos en `node_modules`.
+- **Modern Web Guidance** (plugin): prácticas actuales de la plataforma web (CSS, accesibilidad,
+  rendimiento) al escribir front.
+
+## Notas técnicas
+
+- TypeScript fijado en 6.0: typescript-eslint aún no soporta TypeScript 7.
+- `@xyflow/react` 13: el tema se fuerza con `forceColorMode` (ya no existe `colorMode`) y
+  `onNodesChange` recibe un conjunto de cambios con `applyTo(nodes)`.
+- La primera vez, `pnpm --filter @pulse/web exec playwright install chromium` para las E2E.
+- Electron 45: el binario se descarga en el script de instalación (`allowBuilds` en
+  `pnpm-workspace.yaml`). Si falta `electron.exe`, ejecutar `node install.js` en el paquete
+  `electron` de `node_modules/.pnpm`. Las E2E del escritorio necesitan antes `pnpm build`.
+- El hook `.claude/hooks/format.mjs` formatea con Prettier cada fichero que Claude escribe.
