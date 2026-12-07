@@ -62,7 +62,13 @@ describe('discover', () => {
       NOW,
     );
     expect(topology).toEqual({
-      graph: { nodes: [{ id: TOPIC, kind: 'topic', label: 'pedidos' }], edges: [] },
+      // Sin etiquetas, el dominio sale del nombre (ADR 0011).
+      graph: {
+        nodes: [
+          { id: TOPIC, kind: 'topic', label: 'pedidos', group: 'pedidos', groupSource: 'name' },
+        ],
+        edges: [],
+      },
       issues: [],
       discoveredAt: '2026-12-06T10:00:00.000Z',
     });

@@ -6,6 +6,16 @@ cambiar la API.
 
 ## [Sin publicar]
 
+### Modo En vivo
+
+- El detalle de una cola enseña los mensajes que tiene ahora, leídos sin consumirlos y
+  refrescados cada dos segundos; el de un tópico, un bus o una Lambda, los últimos que se han
+  visto llegar en las ejecuciones. Cada mensaje se despliega con su cuerpo formateado.
+- La vista «Por dominio» ya agrupa los recursos descubiertos en LocalStack. El dominio sale de la
+  etiqueta del recurso (`pulse:domain`, `domain` o `Domain`) y, si no la tiene, se deduce de la
+  primera palabra del nombre. El detalle indica si es «por su etiqueta» o «deducido del nombre»
+  (ADR 0011).
+
 ### Lienzo
 
 - Conexiones más ordenadas: las que salen de un mismo recurso comparten tronco y se abren al

@@ -271,9 +271,9 @@ test('una ejecución antigua solo se lista y se reproduce al elegirla', async ({
   const item = list.getByRole('button', { name: /pedido-7/ });
   await expect(item).toBeVisible();
 
-  // No se anima sola: la tabla sigue vacía.
+  // No se anima sola: la tabla sigue vacía y explica cómo verla.
   const section = page.getByRole('region', { name: /Ejecución/ });
-  await expect(section).toContainText('Aún no se ha visto pasar ningún mensaje');
+  await expect(section).toContainText('Elige una ejecución en «Ejecuciones»');
   await page.waitForTimeout(1_500);
   await expect(section.getByRole('table')).toHaveCount(0);
 
@@ -281,6 +281,82 @@ test('una ejecución antigua solo se lista y se reproduce al elegirla', async ({
   const table = section.getByRole('table');
   await expect(table.getByRole('row')).toHaveCount(3, { timeout: 10_000 });
   await expect(table.getByText('(deducido)')).toHaveCount(1);
+});
+
+test('el detalle de una cola enseña sus mensajes y el de una Lambda los que le llegaron', async ({
+  page,
+}) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await goLive(page);
+  let asked = '';
+  await page.route('**/api/queues/messages?**', (route) => {
+    asked = new URL(route.request().url()).searchParams.get('id') ?? '';
+    return route.fulfill({
+      json: {
+        queue: asked,
+        total: 1,
+        messages: [
+          {
+            messageId: 'm-1',
+            body: '{"pedido":42,"estado":"nuevo"}',
+            sentAt: '2026-12-07T10:00:00.000Z',
+            receiveCount: 2,
+          },
+        ],
+      },
+    });
+  });
+  const old = new Date(Date.now() - 3_600_000).toISOString();
+  await serveTraces(page, [{ id: 'e-vieja', correlationId: 'pedido-7', hops: hopsOf(old) }]);
+
+  // Una cola: lo que tiene ahora, pedido al backend por su ARN.
+  await page.getByRole('group', { name: 'Cola SQS pedidos-cola' }).click();
+  const inQueue = page.getByRole('region', { name: 'Mensajes en la cola' });
+  await expect(inQueue).toContainText('2 recepciones');
+  expect(asked).toBe(arn('sqs', 'pedidos-cola'));
+  await inQueue.getByText('m-1').click();
+  await expect(inQueue.locator('pre')).toContainText('"pedido": 42');
+
+  // Una Lambda no guarda mensajes: los que le llegaron en las ejecuciones vistas.
+  await page.getByRole('group', { name: /procesar/ }).click();
+  const recent = page.getByRole('region', { name: 'Últimos mensajes' });
+  await expect(recent).toContainText('desde pedidos-cola · con error · deducido');
+  await expect(recent).toContainText('pedido-7');
+});
+
+test('«Mostrar todo» y Esc quitan el recorrido del lienzo y vuelve a verse todo', async ({
+  page,
+}) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await goLive(page);
+  const old = new Date(Date.now() - 3_600_000).toISOString();
+  await serveTraces(page, [{ id: 'e-vieja', correlationId: 'pedido-7', hops: hopsOf(old) }]);
+
+  const list = await openExecutions(page);
+  // La DLQ no está en el recorrido: se atenúa mientras se ve la ejecución.
+  const dlq = page.getByRole('group', { name: /pedidos-fallidos/ }).locator('> div');
+  await expect(dlq).not.toHaveClass(/opacity-45/);
+
+  await list.getByRole('button', { name: /pedido-7/ }).click();
+  await expect(dlq).toHaveClass(/opacity-45/);
+  const chip = page.getByRole('button', { name: /Mostrar todo/ });
+  await expect(page.getByText('Recorrido de')).toBeVisible();
+  await chip.click();
+  await expect(dlq).not.toHaveClass(/opacity-45/);
+  await expect(chip).toHaveCount(0);
+
+  // Otra vez, con un clic en una zona vacía del lienzo.
+  await list.getByRole('button', { name: /pedido-7/ }).click();
+  await expect(dlq).toHaveClass(/opacity-45/);
+  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } });
+  await expect(dlq).not.toHaveClass(/opacity-45/);
+
+  // Y con Esc, con el foco en el lienzo.
+  await list.getByRole('button', { name: /pedido-7/ }).click();
+  await expect(dlq).toHaveClass(/opacity-45/);
+  await page.getByRole('group', { name: /pedidos-fallidos/ }).focus();
+  await page.keyboard.press('Escape');
+  await expect(dlq).not.toHaveClass(/opacity-45/);
 });
 
 test('las colas espía se encienden desde el panel Ejecuciones', async ({ page }) => {
