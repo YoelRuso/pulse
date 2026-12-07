@@ -34,5 +34,25 @@ export default tseslint.config(
     plugins: { 'react-hooks': reactHooks },
     rules: reactHooks.configs.recommended.rules,
   },
+  {
+    // La simulación es una fuente de datos más (ADR 0003): el lienzo, la mesa de trabajo y el
+    // resto del front no dependen de ella, para que el modo en vivo funcione con cualquier
+    // proyecto. Solo la raíz elige la fuente, y las pruebas pueden usar el fixture como datos.
+    files: ['packages/web/src/**/*.{ts,tsx}'],
+    ignores: ['packages/web/src/features/simulation/**', 'packages/web/src/App.tsx', '**/*.test.*'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/simulation/*'],
+              message: 'La simulación es una fuente de datos: recibe lo que necesites por props.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   prettier,
 );

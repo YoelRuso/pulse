@@ -18,8 +18,11 @@ Monorepo con pnpm workspaces:
   - `src/store/`: almacén Zustand con la traza de saltos (`flow.ts`) y los cálculos puros sobre
     ella (`trace.ts`). El lienzo solo lee de aquí.
   - `src/features/canvas/`: lienzo, nodo de recurso, conexión animada y disposición con ELK.
-  - `src/features/simulation/`: escenarios (`fixtures/*.json`), reproductor puro (`player.ts`)
-    y su hook con temporizadores (`usePlayer.ts`).
+  - `src/features/simulation/`: fuente de datos «simulación». Contiene los escenarios
+    (`fixtures/*.json`), el reproductor puro (`player.ts`), su hook con temporizadores
+    (`usePlayer.ts`) y `SimulationView.tsx`, que monta la mesa de trabajo con un fixture. Una
+    regla de ESLint impide importarla desde el resto del front: el lienzo y la mesa de trabajo no
+    saben de dónde viene el grafo.
   - `src/features/workbench/`: mesa de trabajo. Contiene la barra de actividad, el panel
     izquierdo y el panel del proyecto (Detalle, Archivos, Logs). Los paneles se pliegan y se
     redimensionan con `react-resizable-panels` v4. Los atajos son Ctrl+B y Ctrl+Alt+B.

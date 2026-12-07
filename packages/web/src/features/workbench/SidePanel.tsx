@@ -1,25 +1,16 @@
-import type { Graph, Scenario } from '@pulse/shared';
-import type { Dispatch } from 'react';
+import type { Graph } from '@pulse/shared';
+import type { ReactNode } from 'react';
 import { useWorkbenchStore } from '../../store/workbench.js';
 import { ResourceList } from '../resources/ResourceList.js';
-import type { PlayerAction, PlayerState } from '../simulation/player.js';
-import { ScenarioList } from '../simulation/ScenarioList.js';
 import { PanelHeader } from './PanelHeader.js';
 
 const TITLES = { scenarios: 'Escenarios', resources: 'Recursos' } as const;
 
-/** Panel izquierdo: la vista elegida en la barra de actividad. */
-export function SidePanel({
-  graph,
-  scenarios,
-  state,
-  dispatch,
-}: {
-  graph: Graph;
-  scenarios: readonly Scenario[];
-  state: PlayerState;
-  dispatch: Dispatch<PlayerAction>;
-}) {
+/**
+ * Panel izquierdo: la vista elegida en la barra de actividad. Los recursos salen del grafo; la
+ * vista de escenarios la pone la fuente de datos, porque solo ella sabe qué se puede ejecutar.
+ */
+export function SidePanel({ graph, scenarioView }: { graph: Graph; scenarioView: ReactNode }) {
   const view = useWorkbenchStore((s) => s.sideView);
   const setSideOpen = useWorkbenchStore((s) => s.setSideOpen);
 
@@ -32,9 +23,7 @@ export function SidePanel({
         onCollapse={() => setSideOpen(false)}
       />
       {view === 'scenarios' ? (
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <ScenarioList scenarios={scenarios} state={state} dispatch={dispatch} />
-        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">{scenarioView}</div>
       ) : (
         <ResourceList graph={graph} />
       )}

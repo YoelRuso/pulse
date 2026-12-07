@@ -2,14 +2,8 @@
 // lienzo y tabla) y panel del proyecto. En pantalla ancha los paneles se pliegan y se
 // redimensionan (react-resizable-panels guarda los tamaños); en estrecha, solo la demo web, se
 // apilan.
-import type { Graph, Scenario } from '@pulse/shared';
-import {
-  useEffect,
-  useLayoutEffect,
-  useSyncExternalStore,
-  type Dispatch,
-  type ReactNode,
-} from 'react';
+import type { Graph } from '@pulse/shared';
+import { useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import {
   Group,
   Panel,
@@ -19,7 +13,6 @@ import {
   type PanelImperativeHandle,
 } from 'react-resizable-panels';
 import { useWorkbenchStore } from '../../store/workbench.js';
-import type { PlayerAction, PlayerState } from '../simulation/player.js';
 import { ActivityBar } from './ActivityBar.js';
 import { ProjectPanel } from './ProjectPanel.js';
 import { SidePanel } from './SidePanel.js';
@@ -55,9 +48,8 @@ function useSyncPanel(
 
 export interface WorkbenchProps {
   graph: Graph;
-  scenarios: readonly Scenario[];
-  state: PlayerState;
-  dispatch: Dispatch<PlayerAction>;
+  /** Contenido de la vista Escenarios del panel izquierdo; lo pone la fuente de datos. */
+  scenarioView: ReactNode;
   /** Zona central: controles, lienzo y tabla de ejecución. */
   children: ReactNode;
 }
@@ -70,7 +62,7 @@ export function Workbench(props: WorkbenchProps) {
 const separatorClass =
   'w-px bg-line transition-colors data-[separator=hover]:bg-accent/60 data-[separator=active]:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-accent';
 
-function WideWorkbench({ graph, scenarios, state, dispatch, children }: WorkbenchProps) {
+function WideWorkbench({ graph, scenarioView, children }: WorkbenchProps) {
   const sideOpen = useWorkbenchStore((s) => s.sideOpen);
   const projectOpen = useWorkbenchStore((s) => s.projectOpen);
   const setSideOpen = useWorkbenchStore((s) => s.setSideOpen);
@@ -114,7 +106,7 @@ function WideWorkbench({ graph, scenarios, state, dispatch, children }: Workbenc
         >
           {/* Plegado mide 0 px pero sus controles seguirían en el orden del Tab: se oculta. */}
           <div hidden={!sideOpen} className="h-full">
-            <SidePanel graph={graph} scenarios={scenarios} state={state} dispatch={dispatch} />
+            <SidePanel graph={graph} scenarioView={scenarioView} />
           </div>
         </Panel>
         <Separator aria-label="Ancho del panel izquierdo" className={separatorClass} />
@@ -142,7 +134,7 @@ function WideWorkbench({ graph, scenarios, state, dispatch, children }: Workbenc
   );
 }
 
-function NarrowWorkbench({ graph, scenarios, state, dispatch, children }: WorkbenchProps) {
+function NarrowWorkbench({ graph, scenarioView, children }: WorkbenchProps) {
   const sideOpen = useWorkbenchStore((s) => s.sideOpen);
   const setSideOpen = useWorkbenchStore((s) => s.setSideOpen);
 
@@ -160,7 +152,7 @@ function NarrowWorkbench({ graph, scenarios, state, dispatch, children }: Workbe
               if (e.key === 'Escape') setSideOpen(false);
             }}
           >
-            <SidePanel graph={graph} scenarios={scenarios} state={state} dispatch={dispatch} />
+            <SidePanel graph={graph} scenarioView={scenarioView} />
           </div>
         )}
         <main className="flex min-w-0 flex-col">{children}</main>
