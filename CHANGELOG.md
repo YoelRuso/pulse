@@ -6,21 +6,32 @@ cambiar la API.
 
 ## [Sin publicar]
 
+## [0.2.0] - 2026-12-07
+
+Cubre el nivel 4 del plan: el recorrido en vivo. Cada mensaje real que pasa por LocalStack se
+reconstruye y se anima en el lienzo, sin tocar el proyecto observado.
+
 ### Recorrido en vivo
 
 - El backend lee los mensajes de las colas sin consumirlos y reconstruye su recorrido desde los
   sobres de SNS, S3, EventBridge y los destinos de Lambda. Los envía como eventos `trace`,
-  agrupados por identificador de correlación, y marca cada salto como visto o deducido (ADR 0010).
+  agrupados por identificador de correlación, y marca cada salto como visto o deducido (ADR 0010,
+  #27).
 - El backend lee los logs de las Lambdas en CloudWatch Logs de LocalStack y añade cada invocación
   al recorrido como un salto origen → Lambda, con duración y error. Así se ve lo que una Lambda
-  consume al momento. Se lee cada segundo y solo mientras alguien escucha (ADR 0010).
+  consume al momento. Se lee cada segundo y solo mientras alguien escucha (ADR 0010, #30).
 - El modo En vivo anima en el lienzo cada mensaje real al llegar («Seguir en directo») y lista las
   ejecuciones en una vista nueva del panel izquierdo; elegir una la repite. Los saltos deducidos se
   pintan huecos y la tabla los marca como «(deducido)». Los contadores de las colas conviven con la
-  animación.
+  animación (#29).
 - Colas espía opcionales, apagadas por defecto: un interruptor en «Ejecuciones» crea una cola
   espía por cada tópico SNS y bus de EventBridge para ver lo que no se queda en ninguna cola. Se
-  etiquetan y se borran al apagar, al cambiar de conexión y al cerrar (ADR 0010).
+  etiquetan y se borran al apagar, al cambiar de conexión y al cerrar (ADR 0010, #31).
+
+### Desarrollo
+
+- Subagentes de Claude Code con Sonnet para el trabajo acotado: explorar, implementar, escribir
+  pruebas, comprobar y documentar (#28).
 
 ## [0.1.0] - 2026-12-07
 
@@ -82,4 +93,5 @@ con contadores en vivo, y acciones contra LocalStack.
 - `pnpm check` hace lo mismo que la CI: formato, lint, tipos, pruebas, build y E2E.
 - Decisiones documentadas en los ADR 0001 a 0009.
 
+[0.2.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.2.0
 [0.1.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.1.0
