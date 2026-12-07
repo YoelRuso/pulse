@@ -27,7 +27,9 @@ Monorepo con pnpm workspaces:
   - `src/trace/`: recorrido en vivo (ADR 0010). `peek.ts` lee los mensajes de las colas sin
     consumirlos (endpoint `/_aws/sqs/messages` de LocalStack), `envelope.ts` desenvuelve los sobres
     de SNS, S3, EventBridge y destinos de Lambda, y `tracer.ts` (puro) los convierte en saltos
-    agrupados por correlación. El vigilante los envía como eventos `trace`.
+    agrupados por correlación. `lambdaLogs.ts` lee los logs de las Lambdas en CloudWatch Logs
+    (`LogCursor`, `LambdaLogReader`) y `Tracer.ingestInvocations` los une al recorrido. El
+    vigilante los envía como eventos `trace`.
   - `src/actions/`: acciones a petición del usuario (ADR 0009). `run.ts` busca el destino en
     LocalStack y, solo si existe, publica en SNS, envía a SQS, invoca una Lambda, pone un evento
     en EventBridge o sube un objeto a S3. Se sirve en `POST /api/actions/run`.

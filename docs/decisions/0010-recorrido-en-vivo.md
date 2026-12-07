@@ -44,6 +44,28 @@ cola en milisegundos, y en cambio una DLQ los guarda.
     grafo. Si tiene varios, Pulse no adivina.
 - **`Hop.evidence`** dice cómo se sabe cada salto. `observed` significa que el mensaje nombra los
   dos extremos. `inferred` significa que alguno se deduce del grafo. El lienzo los pinta distinto.
+- **El lector de logs de Lambda** (`src/trace/lambdaLogs.ts`) es el segundo paso. Solo lee de
+  CloudWatch Logs de LocalStack (`DescribeLogGroups` con prefijo `/aws/lambda/` y
+  `FilterLogEvents`, con el cliente `logs` de `clients.ts`):
+  - `LogCursor` recuerda por grupo hasta dónde se leyó. Vuelve a pedir con un margen de 30 s,
+    porque LocalStack vuelca cada invocación al terminar y un evento de otro stream puede llegar
+    tarde. Descarta lo repetido por `eventId`. La primera vez lee los últimos 5 minutos.
+  - `LambdaLogReader` junta las líneas de cada `RequestId`: START, líneas de la app,
+    `[ERROR]`/`Traceback`/`Task timed out`, END y REPORT con la duración. Entiende los formatos de
+    Python y de Node. Emite cada invocación al ver su REPORT, con la función, la hora de inicio, la
+    duración, si falló, la primera línea del error y el `correlationId`/`event` que la función
+    escribió en JSON. Las que no completan en 60 s se descartan.
+- **`Tracer.ingestInvocations`** convierte cada invocación en un salto origen → Lambda:
+  - Con el `correlationId` del log se une a la ejecución del mensaje. Sin él, la ejecución es
+    `lambda:<requestId>`.
+  - El origen es visto (`observed`) si la ejecución ya pasa por uno de los orígenes de la función.
+    Si no, se deduce cuando la función tiene un único origen en el grafo. Con varios, no se adivina
+    y no hay salto.
+  - Si el mensaje llega después a ese origen, el salto pasa a visto.
+  - Un reintento que falla igual no vuelve a enviar la ejecución.
+  - El paso a la DLQ se ordena después del último intento del consumidor.
+- **El vigilante** lee los logs cada segundo, solo mientras alguien escucha, como fuente opcional
+  `invocations`.
 - **Las ejecuciones** se agrupan por identificador de correlación. Si no hay, se agrupan por el
   `MessageId` de SNS o el id del evento, que unen las copias que un tópico reparte a varias colas.
   Se recuerdan las 200 más recientes y se recorta cada mensaje a 16 KiB.
@@ -61,11 +83,16 @@ cola en milisegundos, y en cambio una DLQ los guarda.
 
 ## Consecuencias
 
-- Por ahora solo se ve lo que queda en alguna cola: lo que llega a colas sin consumidor y lo que
-  acaba en una DLQ. Lo que una Lambda consume al momento no se ve. Lo cubren los dos pasos
-  siguientes:
-  - **Logs de las Lambdas**: invocaciones, errores y duración.
-  - **Colas espía**, opcionales: todo lo que se publica en SNS y EventBridge.
+- Se ve lo que queda en alguna cola (colas sin consumidor, DLQ) y lo que una Lambda consume al
+  momento, si la Lambda tiene logs: invocaciones, errores y duración.
+- Sigue sin verse lo que se publica en SNS o EventBridge hacia destinos que lo consumen sin dejar
+  rastro. Lo cubrirán las **colas espía**, opcionales.
+- Una Lambda que no escribe el identificador de correlación da una ejecución propia por
+  invocación.
+- Comprobado contra LocalStack 2026.10.3. Con `pnpm demo:order`, el salto de la cola de pedidos a
+  la Lambda sale correcto y visto. Con `pnpm demo:order fail`, sale el error visto con su línea de
+  error, y después la DLQ.
+- Dependencia nueva: `@aws-sdk/client-cloudwatch-logs`.
 - La hora de un salto deducido solo sirve para ordenarlo: el mensaje no dice cuándo ocurrió.
 - El endpoint `/_aws/sqs/messages` es de LocalStack. Si no existe, el vigilante lo anota una vez en
   el log y lo demás sigue funcionando.
