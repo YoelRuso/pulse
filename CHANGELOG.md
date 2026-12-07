@@ -11,6 +11,10 @@ cambiar la API.
 - El backend lee los mensajes de las colas sin consumirlos y reconstruye su recorrido desde los
   sobres de SNS, S3, EventBridge y los destinos de Lambda. Los envía como eventos `trace`,
   agrupados por identificador de correlación, y marca cada salto como visto o deducido (ADR 0010).
+- El modo En vivo anima en el lienzo cada mensaje real al llegar («Seguir en directo») y lista las
+  ejecuciones en una vista nueva del panel izquierdo; elegir una la repite. Los saltos deducidos se
+  pintan huecos y la tabla los marca como «(deducido)». Los contadores de las colas conviven con la
+  animación.
 
 ## [0.1.0] - 2026-12-07
 
