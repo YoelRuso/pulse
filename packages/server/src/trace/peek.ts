@@ -5,6 +5,7 @@ import type { SQSClient } from '@aws-sdk/client-sqs';
 import { z } from 'zod';
 import { LocalStackUnreachableError } from '../discovery/discover.js';
 import { collectSqs } from '../discovery/sqs.js';
+import { isSpyName } from '../spies/naming.js';
 
 /** Un mensaje que está en una cola en el momento de mirarla. */
 export interface PeekedMessage {
@@ -63,7 +64,8 @@ export async function collectPeek(
   fetchFn: typeof fetch = fetch,
   timeoutMs = 2000,
 ): Promise<QueuePeek[]> {
-  const queues = await collectSqs(sqs, ['QueueArn']);
+  // Las colas espía las lee su gestor (y las vacía): aquí no son parte de la arquitectura.
+  const queues = (await collectSqs(sqs, ['QueueArn'])).filter(({ url }) => !isSpyName(url));
   return Promise.all(
     queues.map(async ({ url, attributes }) => {
       const params = new URLSearchParams({

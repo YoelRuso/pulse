@@ -5,6 +5,7 @@
 import type { Connection, Graph, LiveEvent, QueueStats, Topology } from '@pulse/shared';
 import { isNetworkError, LocalStackUnreachableError } from '../discovery/discover.js';
 import type { LambdaInvocation } from '../trace/lambdaLogs.js';
+import type { SpiedMessage } from '../spies/manager.js';
 import type { PeekedMessage } from '../trace/peek.js';
 import { Tracer } from '../trace/tracer.js';
 
@@ -15,6 +16,8 @@ export interface LiveSources {
   peek?: (connection: Connection) => Promise<PeekedMessage[]>;
   /** Invocaciones de Lambda que se completan desde la lectura anterior, leídas de sus logs. */
   invocations?: (connection: Connection) => Promise<LambdaInvocation[]>;
+  /** Lo que ha llegado a las colas espía, si el usuario las tiene encendidas. */
+  spied?: (connection: Connection, graph: Graph) => Promise<SpiedMessage[]>;
 }
 
 export interface LiveHubOptions {
@@ -35,7 +38,7 @@ export interface LiveHubOptions {
 const LATE_TRACES = 50;
 
 type Kind = 'health' | 'topology' | 'stats';
-type Reading = 'topology' | 'stats' | 'trace' | 'logs';
+type Reading = 'topology' | 'stats' | 'trace' | 'logs' | 'spies';
 type Listener = (event: LiveEvent) => void;
 
 const unreachable = (error: unknown) =>
@@ -73,6 +76,11 @@ export class LiveHub {
     this.tracer = new Tracer({ limit: options.traceLimit ?? 200 });
     this.onError = options.onError ?? (() => undefined);
     this.now = options.now ?? (() => new Date());
+  }
+
+  /** El último grafo descubierto, si lo hay. */
+  get currentGraph(): Graph | null {
+    return this.graph;
   }
 
   get listening(): number {
@@ -126,6 +134,9 @@ export class LiveHub {
     }
     if (this.sources.invocations) {
       this.timers.push(setInterval(() => void this.readLogs(), this.traceMs));
+    }
+    if (this.sources.spied) {
+      this.timers.push(setInterval(() => void this.readSpies(), this.traceMs));
     }
   }
 
@@ -229,5 +240,21 @@ export class LiveHub {
         this.emit(null, { type: 'trace', execution });
       }
     });
+  }
+
+  private readSpies(): Promise<void> {
+    const spied = this.sources.spied;
+    const graph = this.graph;
+    if (!spied || !graph) return Promise.resolve();
+    return this.read(
+      'spies',
+      (connection) => spied(connection, graph),
+      (found) => {
+        if (!this.graph) return;
+        for (const execution of this.tracer.ingestSpied(found, this.graph)) {
+          this.emit(null, { type: 'trace', execution });
+        }
+      },
+    );
   }
 }

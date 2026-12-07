@@ -16,6 +16,7 @@ import type { TopologyState } from './topologyState.js';
 import { useConnection } from './useConnection.js';
 import { useLiveEvents } from './useLiveEvents.js';
 import { useLivePlayback } from './useLivePlayback.js';
+import { useSpies } from './useSpies.js';
 import { ResourceActions } from './ResourceActions.js';
 import { useTopology } from './useTopology.js';
 
@@ -48,6 +49,7 @@ export function LiveView() {
   const key = connectionKey(syncing, connection);
   const state = useTopology(key);
   const { topology, loading, refresh, receive } = state;
+  const spies = useSpies(key === 'sin-backend' ? null : key);
   const playback = useLivePlayback();
   const receiveExecution = playback.receive;
 
@@ -113,6 +115,12 @@ export function LiveView() {
               follow={playback.follow}
               onSelect={playback.select}
               onFollowChange={playback.setFollow}
+              spies={{
+                status: spies.status,
+                busy: spies.busy,
+                error: spies.error,
+                onChange: (enabled) => void spies.setEnabled(enabled),
+              }}
             />
           ),
           // El formulario empieza con la conexión del backend: se rehace una sola vez, cuando

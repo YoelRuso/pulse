@@ -1,4 +1,4 @@
-import type { Execution } from '@pulse/shared';
+import type { Execution, SpyStatus } from '@pulse/shared';
 import { STATUS_LABEL } from '../execution/statusLabels.js';
 import { executionOutcome, firstHop, hasInferred, lastHop, lastHopAt } from './executions.js';
 
@@ -13,6 +13,49 @@ export interface ExecutionListProps {
   /** Repetir la ejecución en el lienzo. */
   onSelect: (id: string) => void;
   onFollowChange: (follow: boolean) => void;
+  /** Colas espía (opcionales): si no viene, no se ofrece el interruptor. */
+  spies?: SpyControl;
+}
+
+export interface SpyControl {
+  status: SpyStatus | null;
+  busy: boolean;
+  error: string | null;
+  onChange: (enabled: boolean) => void;
+}
+
+/** Interruptor de las colas espía, con lo que hace y lo que ha fallado. */
+function SpyToggle({ status, busy, error, onChange }: SpyControl) {
+  const on = status?.enabled ?? false;
+  const message = error ?? status?.error ?? null;
+  return (
+    <div className="mt-1 flex flex-col gap-1">
+      <button
+        type="button"
+        aria-pressed={on}
+        aria-busy={busy}
+        disabled={busy}
+        onClick={() => onChange(!on)}
+        className={`flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-left text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${on ? 'border-accent/60 bg-selected text-ink' : 'border-line text-soft hover:bg-surface hover:text-ink'}`}
+      >
+        <span
+          aria-hidden="true"
+          className={`h-2 w-2 shrink-0 rounded-full ${on ? 'bg-accent' : 'border border-muted'}`}
+        />
+        Colas espía
+      </button>
+      <p className="px-0.5 text-[11px] text-muted">
+        {on
+          ? `Espiando ${status?.spied ?? 0} ${status?.spied === 1 ? 'tópico o bus' : 'tópicos y buses'}.`
+          : 'Crea en LocalStack una cola por tópico SNS y por bus de EventBridge para ver todo lo que se publica. Se borran al apagarlas y al salir.'}
+      </p>
+      {message && (
+        <p role="alert" className="px-0.5 text-[11px] text-err">
+          {message}
+        </p>
+      )}
+    </div>
+  );
 }
 
 const timeFormat = new Intl.DateTimeFormat(undefined, {
@@ -36,6 +79,7 @@ export function ExecutionList({
   follow,
   onSelect,
   onFollowChange,
+  spies,
 }: ExecutionListProps) {
   return (
     <div className="flex flex-col gap-2 p-2">
@@ -53,6 +97,7 @@ export function ExecutionList({
           Seguir en directo
         </button>
         <p className="px-0.5 text-[11px] text-muted">Cada mensaje nuevo se anima al llegar.</p>
+        {spies && <SpyToggle {...spies} />}
       </div>
 
       {executions.length === 0 ? (

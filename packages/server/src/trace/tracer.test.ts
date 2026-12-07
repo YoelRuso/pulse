@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { eventBody, snsBody } from './testBodies.js';
 import type { LambdaInvocation } from './lambdaLogs.js';
 import type { PeekedMessage } from './peek.js';
+import type { SpiedMessage } from '../spies/manager.js';
 import { Tracer } from './tracer.js';
 
 const arn = (service: string, resource: string) =>
@@ -335,5 +336,102 @@ describe('Tracer: invocaciones de Lambda', () => {
     tracer.ingest([msg(ORDERS, 'm1', snsBody(ORDER))], two);
     const [execution] = tracer.ingestInvocations([invocation({ correlationId: 'corr-1' })], two);
     expect(path(execution!.hops).at(-1)).toEqual([ORDERS, FN, 'ok', 'observed']);
+  });
+});
+
+describe('Tracer.ingestSpied', () => {
+  const spied = (
+    kind: SpiedMessage['kind'],
+    source: string,
+    body: string,
+    targets: string[],
+    extra: Partial<SpiedMessage> = {},
+  ): SpiedMessage => ({ kind, source, messageId: 'spy-1', body, sentAt: SENT, targets, ...extra });
+
+  it('un mensaje de un tópico reparte saltos inferidos a cada destino, sin salto tópico → tópico', () => {
+    const tracer = new Tracer();
+    const [execution] = tracer.ingestSpied(
+      [spied('sns', TOPIC, snsBody(ORDER), [NOTIF, FN])],
+      GRAPH,
+    );
+    expect(execution).toMatchObject({ id: 'corr-1', correlationId: 'corr-1' });
+    const delivered = execution!.hops.filter((h) => h.from === TOPIC);
+    expect(delivered.map((h) => [h.to, h.status, h.evidence])).toEqual([
+      [NOTIF, 'ok', 'inferred'],
+      [FN, 'ok', 'inferred'],
+    ]);
+    expect(delivered[0]).toMatchObject({ transport: 'SNS → SQS' });
+    expect(delivered[1]).toMatchObject({ transport: 'SNS → Lambda' });
+    expect(execution!.hops.some((h) => h.from === h.to)).toBe(false);
+  });
+
+  it('un evento en el espía de un bus da el salto bus → destino, con id events:<id del evento>', () => {
+    const tracer = new Tracer();
+    const body = JSON.stringify(eventBody({ orderId: '1' }));
+    const [execution] = tracer.ingestSpied([spied('events', BUS, body, [TOPIC])], GRAPH);
+    expect(execution!.id).toBe('events:ev-1');
+    expect(path(execution!.hops)).toEqual([[BUS, TOPIC, 'ok', 'inferred']]);
+    expect(execution!.hops[0]).toMatchObject({ transport: 'EventBridge → SNS' });
+  });
+
+  it('un tópico con un evento de EventBridge dentro muestra bus → tópico antes del reparto', () => {
+    const tracer = new Tracer();
+    const body = snsBody(JSON.stringify(eventBody({ orderId: '1', correlationId: 'corr-1' })));
+    const [execution] = tracer.ingestSpied([spied('sns', TOPIC, body, [ORDERS])], GRAPH);
+    expect(path(execution!.hops)).toEqual([
+      [BUS, TOPIC, 'ok', 'inferred'],
+      [TOPIC, ORDERS, 'ok', 'inferred'],
+    ]);
+    expect(Date.parse(execution!.hops[0]!.at)).toBeLessThan(Date.parse(execution!.hops[1]!.at));
+  });
+
+  it('después, el mismo mensaje visto en la cola vuelve observado el salto tópico → cola', () => {
+    const tracer = new Tracer();
+    const body = snsBody(ORDER);
+    const [first] = tracer.ingestSpied([spied('sns', TOPIC, body, [NOTIF])], GRAPH);
+    expect(path(first!.hops.filter((h) => h.to === NOTIF))).toEqual([
+      [TOPIC, NOTIF, 'ok', 'inferred'],
+    ]);
+    const [after] = tracer.ingest([msg(NOTIF, 'm1', body)], GRAPH);
+    expect(after!.id).toBe(first!.id);
+    expect(tracer.list()).toHaveLength(1);
+    expect(path(after!.hops.filter((h) => h.to === NOTIF))).toEqual([
+      [TOPIC, NOTIF, 'ok', 'observed'],
+    ]);
+  });
+
+  it('una fuente que no está en el grafo se ignora', () => {
+    const tracer = new Tracer();
+    const other = arn('sns', 'desconocido');
+    expect(tracer.ingestSpied([spied('sns', other, snsBody(ORDER), [NOTIF])], GRAPH)).toEqual([]);
+    expect(tracer.list()).toEqual([]);
+  });
+
+  it('un destino que no está en el grafo no produce salto', () => {
+    const tracer = new Tracer();
+    const [execution] = tracer.ingestSpied(
+      [spied('sns', TOPIC, snsBody(ORDER), [arn('sqs', 'fuera'), NOTIF])],
+      GRAPH,
+    );
+    expect(execution!.hops.filter((h) => h.from === TOPIC).map((h) => h.to)).toEqual([NOTIF]);
+  });
+
+  it('el mismo mensaje espiado dos veces no cambia la ejecución', () => {
+    const tracer = new Tracer();
+    const message = spied('sns', TOPIC, snsBody(ORDER), [NOTIF]);
+    expect(tracer.ingestSpied([message], GRAPH)).toHaveLength(1);
+    expect(tracer.ingestSpied([message], GRAPH)).toEqual([]);
+  });
+
+  it('un cuerpo que no es de ningún servicio, sin destinos ni origen deducible, no produce nada', () => {
+    const tracer = new Tracer();
+    const lonely: Graph = { nodes: [node(TOPIC, 'topic')], edges: [] };
+    expect(tracer.ingestSpied([spied('sns', TOPIC, 'texto suelto', [])], lonely)).toEqual([]);
+  });
+
+  it('sin correlación ni sobre, la ejecución es spy:<origen>#<id del mensaje>', () => {
+    const tracer = new Tracer();
+    const [execution] = tracer.ingestSpied([spied('sns', TOPIC, 'texto suelto', [NOTIF])], GRAPH);
+    expect(execution!.id).toBe(`spy:${TOPIC}#spy-1`);
   });
 });
