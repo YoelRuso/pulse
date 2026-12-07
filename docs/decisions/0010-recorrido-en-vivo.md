@@ -70,3 +70,6 @@ cola en milisegundos, y en cambio una DLQ los guarda.
 - El endpoint `/_aws/sqs/messages` es de LocalStack. Si no existe, el vigilante lo anota una vez en
   el log y lo demás sigue funcionando.
 - Con alguna ventana abierta, Pulse hace cada segundo una petición por cola al LocalStack local.
+- En el front, el reproductor puro pasa de `features/simulation/` a `features/playback/` para que
+  lo usen las dos fuentes de datos sin romper la regla que aísla la simulación (ADR 0003). El modo
+  En vivo anima cada ejecución nueva al llegar y lista las anteriores en la vista «Ejecuciones».

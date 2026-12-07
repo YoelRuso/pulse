@@ -6,6 +6,7 @@ import { availableViews, type SourceViews } from './sourceViews.js';
 
 const TITLES: Record<SideView, string> = {
   scenarios: 'Escenarios',
+  executions: 'Ejecuciones',
   resources: 'Recursos',
   connection: 'Conexión',
 };

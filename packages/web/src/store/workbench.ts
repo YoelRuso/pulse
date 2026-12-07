@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { isLayoutMode, type LayoutMode } from '../features/canvas/layoutModes.js';
 
-export type SideView = 'scenarios' | 'resources' | 'connection';
+export type SideView = 'scenarios' | 'executions' | 'resources' | 'connection';
 /** De dónde sale lo que se pinta: los escenarios de ejemplo o LocalStack a través del backend. */
 export type DataSource = 'simulation' | 'live';
 const DATA_SOURCES: readonly DataSource[] = ['simulation', 'live'];

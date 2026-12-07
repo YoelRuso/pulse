@@ -36,8 +36,10 @@ Monorepo con pnpm workspaces:
   - `src/store/`: almacén Zustand con la traza de saltos (`flow.ts`) y los cálculos puros sobre
     ella (`trace.ts`). El lienzo solo lee de aquí.
   - `src/features/canvas/`: lienzo, nodo de recurso, conexión animada y disposición con ELK.
+  - `src/features/playback/`: el reproductor puro (`player.ts`) y sus tiempos (`timing.ts`), que
+    comparten la simulación y el recorrido en vivo.
   - `src/features/simulation/`: fuente de datos «simulación». Contiene los escenarios
-    (`fixtures/*.json`), el reproductor puro (`player.ts`), su hook con temporizadores
+    (`fixtures/*.json`), el hook del reproductor con temporizadores
     (`usePlayer.ts`) y `SimulationView.tsx`, que monta la mesa de trabajo con un fixture. Una
     regla de ESLint impide importarla desde el resto del front: el lienzo y la mesa de trabajo no
     saben de dónde viene el grafo.
@@ -49,7 +51,9 @@ Monorepo con pnpm workspaces:
     guardan en `store/workbench.ts`, y `App.tsx` elige la vista. Cada fuente pone sus vistas del
     panel izquierdo con `sourceViews`. `useLiveEvents.ts` abre el `EventSource` de `/api/events`
     y `liveEvents.ts` valida cada mensaje; los contadores entran con `setLiveStats`.
-    `ResourceActions.tsx` es el formulario de acciones de cada recurso (lógica pura en
+    `useLivePlayback.ts` guarda las ejecuciones que llegan (`trace`, ADR 0010) y las anima con
+    `setLiveTrace`; `ExecutionList.tsx` es la vista «Ejecuciones» del panel izquierdo (lógica pura
+    en `executions.ts`). `ResourceActions.tsx` es el formulario de acciones de cada recurso (lógica pura en
     `actionForm.ts`), que `LiveView` pone al pie del detalle con `nodeActions`.
   - `src/features/workbench/`: mesa de trabajo. Contiene la barra de actividad, el panel
     izquierdo y el panel del proyecto (Detalle, Archivos, Logs). Los paneles se pliegan y se

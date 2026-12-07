@@ -127,6 +127,18 @@ button:focus-visible {
   filter: drop-shadow(0 0 4px rgb(244 112 103 / 0.8));
 }
 
+.flow-dot-inferred {
+  /* Hueco y discontinuo: Pulse lo deduce del grafo, no lo ha visto en el mensaje. */
+  fill: var(--color-panel);
+  stroke: var(--color-accent);
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+}
+
+.flow-dot-error.flow-dot-inferred {
+  stroke: var(--color-err);
+}
+
 .spinner {
   animation: spin 0.9s linear infinite;
 }
