@@ -236,15 +236,19 @@ navegador (React + React Flow)  ⇄  SSE/WebSocket  ⇄  backend  ⇄  LocalStac
 
 ## 8. Plan por niveles
 
-1. **Simulación:** lienzo, escenarios desde ficheros, animación, panel de detalle y registro.
-   Reproduce la maqueta.
-2. **Descubrimiento:** grafo automático a partir de LocalStack (tabla de la sección 3),
-   contadores en vivo y salud de los contenedores.
-3. **Acciones:** lanzar mensajes desde el tablero y guardar escenarios.
-4. **Recorrido en vivo:** colas espía y, si es viable, registro de peticiones de LocalStack;
-   animación de cada mensaje real agrupado por identificador de correlación.
-5. **Extras:** grabar y repetir ejecuciones, OpenTelemetry, exportar un flujo como imagen o
-   vídeo para documentación.
+Estado en la versión 0.1.0 (ver [CHANGELOG.md](CHANGELOG.md)):
+
+1. **Simulación** (hecho): lienzo, escenarios desde ficheros, animación, panel de detalle y
+   registro. Reproduce la maqueta.
+2. **Descubrimiento** (hecho, salvo la salud de los contenedores): grafo automático a partir de
+   LocalStack (tabla de la sección 3) y contadores en vivo de las colas. La salud de los
+   contenedores propios llega con `pulse.config.json`.
+3. **Acciones** (hecho, salvo los escenarios guardados): publicar, enviar, invocar, poner eventos
+   y subir objetos desde el detalle de cada recurso (ADR 0009).
+4. **Recorrido en vivo** (pendiente): colas espía y, si es viable, registro de peticiones de
+   LocalStack; animación de cada mensaje real agrupado por identificador de correlación.
+5. **Extras** (pendiente): grabar y repetir ejecuciones, OpenTelemetry, exportar un flujo como
+   imagen o vídeo para documentación.
 
 ---
 
