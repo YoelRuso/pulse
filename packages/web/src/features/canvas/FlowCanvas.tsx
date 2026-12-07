@@ -10,10 +10,12 @@ import {
   type AriaLabelConfig,
   type EdgeTypes,
   type NodeTypes,
+  type FitViewOptions,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useFlowStore } from '../../store/flow.js';
+import { touchedNodes } from '../../store/trace.js';
 import { useWorkbenchStore } from '../../store/workbench.js';
 import { DomainNode, type DomainNodeType } from './DomainNode.js';
 import { findJumps, type Route } from './edgePath.js';
@@ -39,6 +41,25 @@ const ARIA_LABELS: Partial<AriaLabelConfig> = {
 };
 
 type CanvasNode = ResourceNodeType | DomainNodeType;
+type Padding = NonNullable<FitViewOptions['padding']>;
+
+/** Color del minimapa para los recursos que no ha tocado el recorrido en curso. */
+const MINIMAP_IDLE = '#3a424e';
+
+/** Alto de un elemento, al día con lo que mida (el reproductor pasa a dos filas si no cabe). */
+function useHeight(ref: React.RefObject<HTMLElement | null>): number {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setHeight(entry ? Math.ceil(entry.borderBoxSize[0]?.blockSize ?? 0) : 0);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return height;
+}
 
 function toNodes(
   graph: Graph,
@@ -81,7 +102,7 @@ function toNodes(
  * Encuadra el lienzo cuando se aplica otra forma de repartir. Si solo cambia el grafo (el modo en
  * vivo añade un recurso), el usuario conserva su zoom. Va dentro de <ReactFlow>.
  */
-function FitOnLayout({ mode }: { mode: LayoutMode | null }) {
+function FitOnLayout({ mode, padding }: { mode: LayoutMode | null; padding: Padding }) {
   const { fitView } = useReactFlow();
   const previous = useRef(mode);
   useEffect(() => {
@@ -92,14 +113,36 @@ function FitOnLayout({ mode }: { mode: LayoutMode | null }) {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Un fotograma después, cuando React Flow ya tiene las posiciones nuevas.
     const frame = requestAnimationFrame(() => {
-      void fitView({ padding: 0.08, duration: reduceMotion ? 0 : 300 });
+      void fitView({ padding, duration: reduceMotion ? 0 : 300 });
     });
     return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambiar la disposición
   }, [mode, fitView]);
   return null;
 }
 
-export function FlowCanvas({ graph }: { graph: Graph }) {
+export function FlowCanvas({
+  graph,
+  dock,
+}: {
+  graph: Graph;
+  /**
+   * Lo que flota sobre la parte baja del lienzo (el reproductor de la simulación). El minimapa y
+   * los controles suben lo que mida para no quedar debajo.
+   */
+  dock?: ReactNode;
+}) {
+  const dockRef = useRef<HTMLDivElement>(null);
+  const dockHeight = useHeight(dockRef);
+  const completed = useFlowStore((s) => s.completed);
+  const inFlight = useFlowStore((s) => s.inFlight);
+  // Con un recorrido en marcha, el minimapa enseña por dónde va y apaga el resto.
+  const touched = useMemo(() => touchedNodes(completed, inFlight), [completed, inFlight]);
+  // Al encuadrar, lo que tapa el reproductor no cuenta como sitio libre.
+  const fitPadding = useMemo<Padding>(
+    () => ({ x: 0.08, top: 0.08, bottom: dockHeight ? `${dockHeight + 24}px` : 0.08 }),
+    [dockHeight],
+  );
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>([]);
   const layoutMode = useWorkbenchStore((s) => s.layoutMode);
   // Forma de repartir que ya está en el lienzo (la elegida puede estar aún calculándose).
@@ -142,15 +185,7 @@ export function FlowCanvas({ graph }: { graph: Graph }) {
     };
   }, [graph, layoutMode, setNodes]);
 
-  if (nodes.length === 0) {
-    return (
-      <div className="grid h-full place-items-center text-sm text-muted" role="status">
-        Colocando los recursos…
-      </div>
-    );
-  }
-
-  return (
+  const canvas = (
     <ReactFlow<CanvasNode, FlowEdgeType>
       nodes={nodes}
       edges={edges}
@@ -171,7 +206,7 @@ export function FlowCanvas({ graph }: { graph: Graph }) {
       forceColorMode="dark"
       ariaLabelConfig={ARIA_LABELS}
       fitView
-      fitViewOptions={{ padding: 0.08 }}
+      fitViewOptions={{ padding: fitPadding }}
       minZoom={0.2}
     >
       <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} />
@@ -179,13 +214,39 @@ export function FlowCanvas({ graph }: { graph: Graph }) {
       <MiniMap<CanvasNode>
         pannable
         zoomable
-        nodeColor={(n) => (n.type === 'resource' ? KIND_STYLES[n.data.kind].fg : 'transparent')}
+        className="pulse-minimap"
+        nodeColor={(n) => {
+          if (n.type !== 'resource') return 'transparent';
+          return touched.size === 0 || touched.has(n.id)
+            ? KIND_STYLES[n.data.kind].fg
+            : MINIMAP_IDLE;
+        }}
         nodeStrokeColor={(n) => (n.type === 'domain' ? '#5e6977' : 'transparent')}
         nodeBorderRadius={6}
       />
       <LayoutPicker />
       <FocusNode />
-      <FitOnLayout mode={appliedMode} />
+      <FitOnLayout mode={appliedMode} padding={fitPadding} />
     </ReactFlow>
+  );
+
+  return (
+    <div
+      className="relative h-full"
+      style={{ '--canvas-dock': `${dockHeight}px` } as CSSProperties}
+    >
+      {nodes.length === 0 ? (
+        <div className="grid h-full place-items-center text-sm text-muted" role="status">
+          Colocando los recursos…
+        </div>
+      ) : (
+        canvas
+      )}
+      {dock && (
+        <div ref={dockRef} className="absolute inset-x-3 bottom-3 z-10 mx-auto max-w-4xl">
+          {dock}
+        </div>
+      )}
+    </div>
   );
 }

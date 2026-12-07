@@ -43,9 +43,8 @@ test('Ctrl+B pliega el panel izquierdo y el lienzo se ensancha', async ({ page }
   await expect.poll(() => widthOf(page, 'side')).toBeGreaterThan(0);
 });
 
-test('elegir un recurso en el lienzo abre el panel del proyecto plegado', async ({ page }) => {
+test('el panel del proyecto empieza plegado y se abre al elegir un recurso', async ({ page }) => {
   await page.goto('/');
-  await page.keyboard.press('Control+Alt+b');
   await expect.poll(() => widthOf(page, 'project')).toBe(0);
 
   await page.getByRole('group', { name: 'Cola SQS historial-dlq' }).click();
@@ -72,6 +71,8 @@ test('el separador cambia el ancho con las flechas del teclado', async ({ page }
 test('en la web, Archivos y Logs explican que necesitan la app de escritorio', async ({ page }) => {
   await page.goto('/');
   const project = page.getByRole('complementary', { name: 'Panel del proyecto' });
+  // Empieza plegado: se abre con el atajo.
+  await page.keyboard.press('Control+Alt+b');
 
   await project.getByRole('tab', { name: 'Archivos' }).click();
   await expect(project.getByRole('tabpanel')).toContainText('Disponible en la app de escritorio');

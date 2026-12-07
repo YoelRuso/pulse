@@ -1,7 +1,14 @@
 import type { Hop } from '@pulse/shared';
 import { describe, expect, it } from 'vitest';
 import { urbanMove } from '../features/simulation/fixture.js';
-import { deriveActivity, deriveEdgeStates, deriveStats, lastHopFor, toRows } from './trace.js';
+import {
+  deriveActivity,
+  deriveEdgeStates,
+  deriveStats,
+  lastHopFor,
+  toRows,
+  touchedNodes,
+} from './trace.js';
 
 const at = '2026-12-05T10:00:00.000Z';
 const hopsOf = (id: string): Hop[] => {
@@ -85,5 +92,21 @@ describe('deriveActivity', () => {
   it('mientras viaja un mensaje trabaja quien lo envía', () => {
     const hops = hopsOf('res');
     expect(deriveActivity(hops.slice(0, 1), hops[1] ?? null)).toEqual({ 'svc-res': 'running' });
+  });
+});
+
+describe('touchedNodes', () => {
+  const hops = hopsOf('res');
+
+  it('reúne origen y destino de los saltos, contando el que está en curso', () => {
+    const [first, second] = hops;
+    if (!first || !second) throw new Error('El escenario tiene al menos dos pasos');
+    expect(touchedNodes([first], second)).toEqual(
+      new Set([first.from, first.to, second.from, second.to]),
+    );
+  });
+
+  it('sin traza no hay ninguno', () => {
+    expect(touchedNodes([], null).size).toBe(0);
   });
 });

@@ -44,6 +44,26 @@ button:focus-visible {
   --xy-attribution-background-color: transparent;
 }
 
+/* Los paneles del lienzo (controles, minimapa, disposición) con aire respecto a los bordes. Lo
+   que va abajo sube además lo que mida el reproductor flotante. */
+.react-flow__panel {
+  margin: 12px;
+}
+
+.react-flow__panel.bottom {
+  margin-bottom: calc(var(--canvas-dock, 0px) + 24px);
+}
+
+/* Minimapa sobre el lienzo, no pegado a él: fondo translúcido y borde sutil. */
+.pulse-minimap.react-flow__minimap {
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: rgb(18 22 28 / 0.8);
+  backdrop-filter: blur(4px);
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.4);
+}
+
 /* Los nodos personalizados ya dibujan su propia caja. */
 .react-flow__node-resource {
   padding: 0;

@@ -16,6 +16,7 @@ import { usePlayer } from './usePlayer.js';
 export function SimulationView({ fixture }: { fixture: SimulationFixture }) {
   const { state, dispatch, scenario } = usePlayer(fixture);
   const { graph } = fixture;
+  const labelOf = (id: string) => graph.nodes.find((n) => n.id === id)?.label ?? id;
 
   return (
     <>
@@ -32,14 +33,22 @@ export function SimulationView({ fixture }: { fixture: SimulationFixture }) {
         }}
       >
         <CenterTabs>
-          <PlaybackBar scenario={scenario} state={state} dispatch={dispatch} />
-          <div className="h-[60vh] min-h-80 lg:h-auto lg:min-h-0 lg:flex-1">
-            <FlowCanvas graph={graph} />
+          <div className="h-[60vh] min-h-96 lg:h-auto lg:min-h-0 lg:flex-1">
+            <FlowCanvas
+              graph={graph}
+              dock={
+                <PlaybackBar
+                  scenario={scenario}
+                  state={state}
+                  dispatch={dispatch}
+                  labelOf={labelOf}
+                />
+              }
+            />
           </div>
+          {/* El paso y el id de correlación ya los enseña el reproductor. */}
           <ExecutionLog
             graph={graph}
-            total={scenario.steps.length}
-            correlationId={scenario.correlationId}
             summary={<StepSummary scenario={scenario} step={state.step} />}
             emptyText="Elige un flujo y pulsa «Ejecutar flujo»."
             onPickRow={(step) => dispatch({ type: 'seek', step })}

@@ -36,6 +36,13 @@ function ResourceNodeComponent({ id, data }: NodeProps<ResourceNodeType>) {
     <div
       className={`relative flex items-center gap-2.5 rounded-lg border bg-surface px-2.5 shadow-md shadow-black/40 transition-colors ${ring} ${selected ? 'outline-2 outline-offset-2 outline-soft' : ''}`}
       style={{ width: NODE_WIDTH, height: NODE_HEIGHT }}
+      // El nombre se corta para que todos los nodos midan lo mismo: completo al pasar el ratón.
+      title={
+        data.subtitle
+          ? `${data.label}
+${data.subtitle}`
+          : data.label
+      }
     >
       <Handle type="target" position={Position.Left} isConnectable={false} className="port" />
       <span

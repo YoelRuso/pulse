@@ -96,3 +96,13 @@ export function deriveEdgeStates(
   }
   return states;
 }
+
+/** Los recursos por los que ya ha pasado la traza, contando el salto en curso. */
+export function touchedNodes(completed: readonly Hop[], inFlight: Hop | null): Set<string> {
+  const ids = new Set<string>();
+  for (const hop of inFlight ? [...completed, inFlight] : completed) {
+    ids.add(hop.from);
+    ids.add(hop.to);
+  }
+  return ids;
+}

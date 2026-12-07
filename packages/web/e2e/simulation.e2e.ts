@@ -41,15 +41,31 @@ test('el inspector muestra el mensaje que llegó a la DLQ', async ({ page }) => 
 
 test('pulsar una fila de la ejecución vuelve a ese paso', async ({ page }) => {
   await runFailureScenario(page);
+  const player = page.getByRole('toolbar', { name: 'Reproducción' });
   const log = page.getByRole('region', { name: /Ejecución/ });
-  await expect(log.getByText('Paso 7 de 7')).toBeVisible({ timeout: 15_000 });
+  await expect(player.getByText('Paso 7 de 7')).toBeVisible({ timeout: 15_000 });
 
   await log.getByRole('button', { name: /App usuarios → Viajes/ }).click();
 
-  await expect(log.getByText('Paso 1 de 7')).toBeVisible();
+  await expect(player.getByText('Paso 1 de 7')).toBeVisible();
   await expect(
     page
       .getByRole('complementary', { name: 'Panel del proyecto' })
       .getByRole('heading', { name: 'Viajes' }),
   ).toBeVisible();
+});
+
+test('la línea de tiempo del reproductor salta a cualquier paso', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Fallo controlado' }).click();
+  const player = page.getByRole('toolbar', { name: 'Reproducción' });
+  await expect(player.getByText('Paso 0 de 7')).toBeVisible();
+
+  const timeline = player.getByRole('group', { name: 'Línea de tiempo' });
+  await timeline.getByRole('button', { name: /^Paso 7: historial-q → historial-dlq/ }).click();
+
+  await expect(player.getByText('Paso 7 de 7')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Cola SQS historial-dlq' })).toContainText(
+    '1 en cola',
+  );
 });
