@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useWorkbenchStore, type SideView } from '../../store/workbench.js';
+import { useEffectiveSideView, useWorkbenchStore, type SideView } from '../../store/workbench.js';
 import { ResourcesIcon, ScenariosIcon, SettingsIcon } from './icons.js';
 
 const VIEWS: readonly { id: SideView; label: string; icon: ReactNode }[] = [
@@ -11,10 +11,18 @@ const button =
   'grid h-10 w-10 place-items-center rounded-md transition-colors disabled:cursor-not-allowed';
 
 /** Barra de iconos. En vertical a la izquierda; en pantallas estrechas, en horizontal arriba. */
-export function ActivityBar({ orientation }: { orientation: 'vertical' | 'horizontal' }) {
-  const sideView = useWorkbenchStore((s) => s.sideView);
+export function ActivityBar({
+  orientation,
+  hasScenarios,
+}: {
+  orientation: 'vertical' | 'horizontal';
+  /** La fuente de datos tiene escenarios que ofrecer. */
+  hasScenarios: boolean;
+}) {
+  const sideView = useEffectiveSideView(hasScenarios);
   const sideOpen = useWorkbenchStore((s) => s.sideOpen);
   const toggleSideView = useWorkbenchStore((s) => s.toggleSideView);
+  const setSideOpen = useWorkbenchStore((s) => s.setSideOpen);
   const vertical = orientation === 'vertical';
 
   return (
@@ -22,7 +30,7 @@ export function ActivityBar({ orientation }: { orientation: 'vertical' | 'horizo
       aria-label="Herramientas"
       className={`flex shrink-0 gap-1 border-line bg-panel p-1 ${vertical ? 'w-12 flex-col items-center border-r' : 'items-center border-b'}`}
     >
-      {VIEWS.map((v) => {
+      {VIEWS.filter((v) => hasScenarios || v.id !== 'scenarios').map((v) => {
         const active = sideOpen && sideView === v.id;
         return (
           <button
@@ -31,7 +39,8 @@ export function ActivityBar({ orientation }: { orientation: 'vertical' | 'horizo
             aria-pressed={active}
             aria-label={v.label}
             title={`${v.label} (Ctrl+B pliega el panel)`}
-            onClick={() => toggleSideView(v.id)}
+            // Se decide por lo que se ve: en vivo puede verse Recursos con Escenarios guardado.
+            onClick={() => (active ? setSideOpen(false) : toggleSideView(v.id))}
             className={`${button} relative ${active ? 'text-ink' : 'text-muted hover:text-soft'}`}
           >
             {active && (

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_WORKBENCH, workbenchReducers, type WorkbenchState } from './workbench.js';
+import {
+  effectiveSideView,
+  INITIAL_WORKBENCH,
+  workbenchReducers,
+  type WorkbenchState,
+} from './workbench.js';
 
 const state = (patch: Partial<WorkbenchState> = {}): WorkbenchState => ({
   ...INITIAL_WORKBENCH,
@@ -42,6 +47,14 @@ describe('focusNode', () => {
   });
 });
 
+describe('effectiveSideView', () => {
+  it('sin escenarios se ven los recursos', () => {
+    expect(effectiveSideView('scenarios', false)).toBe('resources');
+    expect(effectiveSideView('scenarios', true)).toBe('scenarios');
+    expect(effectiveSideView('resources', false)).toBe('resources');
+  });
+});
+
 describe('restore', () => {
   it('recupera la forma de repartir guardada', () => {
     expect(workbenchReducers.restore({ layoutMode: 'domain' }, state()).layoutMode).toBe('domain');
@@ -49,5 +62,12 @@ describe('restore', () => {
 
   it('ignora una forma de repartir que no existe', () => {
     expect(workbenchReducers.restore({ layoutMode: 'circular' }, state()).layoutMode).toBe('kind');
+  });
+
+  it('recupera el modo En vivo e ignora un modo que no existe', () => {
+    expect(workbenchReducers.restore({ dataSource: 'live' }, state()).dataSource).toBe('live');
+    expect(workbenchReducers.restore({ dataSource: 'replay' }, state()).dataSource).toBe(
+      'simulation',
+    );
   });
 });

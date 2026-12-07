@@ -9,6 +9,12 @@ describe('fixture de UrbanMove', () => {
     expect(urbanMove.scenarios.map((s) => s.id)).toEqual(['res', 'exp', 'bat', 'err', 'mart']);
   });
 
+  it('marca como DLQ solo la cola de mensajes fallidos', () => {
+    expect(urbanMove.graph.nodes.filter((n) => n.dlq).map((n) => n.label)).toEqual([
+      'historial-dlq',
+    ]);
+  });
+
   it('no repite ids de nodo', () => {
     expect(ids.size).toBe(urbanMove.graph.nodes.length);
   });

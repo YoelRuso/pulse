@@ -7,9 +7,13 @@ import { persist } from 'zustand/middleware';
 import { isLayoutMode, type LayoutMode } from '../features/canvas/layoutModes.js';
 
 export type SideView = 'scenarios' | 'resources';
+/** De dónde sale lo que se pinta: los escenarios de ejemplo o LocalStack a través del backend. */
+export type DataSource = 'simulation' | 'live';
+const DATA_SOURCES: readonly DataSource[] = ['simulation', 'live'];
 export type ProjectTab = 'detail' | 'files' | 'logs';
 
 export interface WorkbenchState {
+  dataSource: DataSource;
   sideView: SideView;
   sideOpen: boolean;
   projectOpen: boolean;
@@ -24,6 +28,7 @@ export interface WorkbenchState {
 export interface WorkbenchActions {
   /** Como en VS Code: el icono de la vista abierta pliega el panel; otro icono cambia de vista. */
   toggleSideView: (view: SideView) => void;
+  setDataSource: (source: DataSource) => void;
   setSideOpen: (open: boolean) => void;
   setProjectOpen: (open: boolean) => void;
   setProjectTab: (tab: ProjectTab) => void;
@@ -34,6 +39,7 @@ export interface WorkbenchActions {
 }
 
 export const INITIAL_WORKBENCH: WorkbenchState = {
+  dataSource: 'simulation',
   sideView: 'scenarios',
   sideOpen: true,
   projectOpen: true,
@@ -42,6 +48,18 @@ export const INITIAL_WORKBENCH: WorkbenchState = {
   focusNodeId: null,
   focusSeq: 0,
 };
+
+/**
+ * La vista que se ve en el panel izquierdo. Se guarda la que eligió el usuario, pero si la fuente
+ * de datos no tiene escenarios (en vivo) se ven los recursos, sin olvidar la elección.
+ */
+export function effectiveSideView(view: SideView, hasScenarios: boolean): SideView {
+  return view === 'scenarios' && !hasScenarios ? 'resources' : view;
+}
+
+export function useEffectiveSideView(hasScenarios: boolean): SideView {
+  return useWorkbenchStore((s) => effectiveSideView(s.sideView, hasScenarios));
+}
 
 /** Las transiciones, puras, para poder probarlas sin React ni almacenamiento. */
 export const workbenchReducers = {
@@ -53,12 +71,16 @@ export const workbenchReducers = {
     focusSeq: s.focusSeq + 1,
   }),
   /**
-   * Lo guardado en localStorage puede venir de otra versión o estar tocado a mano: una forma de
-   * repartir que no existe vuelve a la de por defecto.
+   * Lo guardado en localStorage puede venir de otra versión o estar tocado a mano: un valor que
+   * no existe vuelve al de por defecto.
    */
   restore: (saved: unknown, current: WorkbenchState): WorkbenchState => {
     const merged = { ...current, ...(saved as Partial<WorkbenchState>) };
-    return isLayoutMode(merged.layoutMode) ? merged : { ...merged, layoutMode: 'kind' };
+    return {
+      ...merged,
+      layoutMode: isLayoutMode(merged.layoutMode) ? merged.layoutMode : 'kind',
+      dataSource: DATA_SOURCES.includes(merged.dataSource) ? merged.dataSource : 'simulation',
+    };
   },
 };
 
@@ -67,6 +89,7 @@ export const useWorkbenchStore = create<WorkbenchState & WorkbenchActions>()(
     (set) => ({
       ...INITIAL_WORKBENCH,
       toggleSideView: (view) => set((s) => workbenchReducers.toggleSideView(s, view)),
+      setDataSource: (dataSource) => set({ dataSource }),
       setSideOpen: (sideOpen) => set({ sideOpen }),
       setProjectOpen: (projectOpen) => set({ projectOpen }),
       setProjectTab: (projectTab) => set({ projectTab }),
@@ -78,6 +101,7 @@ export const useWorkbenchStore = create<WorkbenchState & WorkbenchActions>()(
       name: 'pulse-workbench',
       // Las preferencias de la interfaz; la petición de centrar un nodo no se guarda.
       partialize: (s) => ({
+        dataSource: s.dataSource,
         sideView: s.sideView,
         sideOpen: s.sideOpen,
         projectOpen: s.projectOpen,

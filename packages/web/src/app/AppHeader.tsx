@@ -1,4 +1,29 @@
-export function AppHeader({ projectName }: { projectName: string }) {
+import { useWorkbenchStore, type DataSource } from '../store/workbench.js';
+
+export type StatusTone = 'ok' | 'warn' | 'err' | 'muted';
+
+/** Lo que cuenta la cabecera de la fuente activa: un punto de color y una frase. */
+export interface HeaderStatus {
+  tone: StatusTone;
+  text: string;
+}
+
+const DOT: Record<StatusTone, string> = {
+  ok: 'bg-ok',
+  warn: 'bg-warn',
+  err: 'bg-err',
+  muted: 'bg-muted',
+};
+
+const SOURCES: readonly { id: DataSource; label: string }[] = [
+  { id: 'simulation', label: 'Simulación' },
+  { id: 'live', label: 'En vivo' },
+];
+
+export function AppHeader({ projectName, status }: { projectName: string; status: HeaderStatus }) {
+  const dataSource = useWorkbenchStore((s) => s.dataSource);
+  const setDataSource = useWorkbenchStore((s) => s.setDataSource);
+
   return (
     <header className="flex flex-wrap items-center gap-3.5 border-b border-line bg-panel px-5 py-3">
       <div className="flex items-center gap-2.5">
@@ -27,29 +52,25 @@ export function AppHeader({ projectName }: { projectName: string }) {
         aria-label="Origen de los datos"
         className="flex gap-1 rounded-lg border border-line bg-canvas p-[3px]"
       >
-        <button
-          type="button"
-          aria-pressed="true"
-          className="rounded-md bg-accent px-3 py-1.5 text-[13px] font-semibold text-canvas"
-        >
-          Simulación
-        </button>
-        <button
-          type="button"
-          disabled
-          aria-describedby="live-soon"
-          className="flex cursor-not-allowed items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-semibold text-muted"
-        >
-          En vivo
-          <span id="live-soon" className="rounded bg-surface px-1.5 py-px text-[10px] font-medium">
-            próximamente
-          </span>
-        </button>
+        {SOURCES.map((s) => {
+          const active = dataSource === s.id;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setDataSource(s.id)}
+              className={`rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors ${active ? 'bg-accent text-canvas' : 'text-muted hover:text-soft'}`}
+            >
+              {s.label}
+            </button>
+          );
+        })}
       </div>
 
-      <div className="flex items-center gap-2 text-xs text-soft">
-        <span className="h-2 w-2 rounded-full bg-warn" aria-hidden="true" />
-        Recorrido simulado con datos de ejemplo
+      <div role="status" className="flex items-center gap-2 text-xs text-soft">
+        <span className={`h-2 w-2 rounded-full ${DOT[status.tone]}`} aria-hidden="true" />
+        {status.text}
       </div>
     </header>
   );

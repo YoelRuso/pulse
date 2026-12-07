@@ -69,7 +69,9 @@ function toNodes(
       label: n.label,
       subtitle: n.subtitle,
       kind: n.kind,
-      dlq: /dlq/i.test(n.label),
+      // La marca la pone quien conoce la cola: el descubrimiento (por su RedrivePolicy) o el
+      // fixture. Adivinarla por el nombre fallaría con cualquier otra convención.
+      dlq: n.dlq ?? false,
     },
   }));
   return [...boxes, ...resources];
