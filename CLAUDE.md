@@ -24,6 +24,15 @@ Monorepo con pnpm workspaces:
   - `src/live/`: datos en vivo (ADR 0008). `queueStats.ts` lee los contadores de las colas y
     `hub.ts` es el vigilante: solo pregunta a LocalStack mientras alguien escucha y reparte lo
     que cambia. Se sirve como SSE en `GET /api/events` (eventos `LiveEvent` de `shared`).
+  - `src/trace/`: recorrido en vivo (ADR 0010). `peek.ts` lee los mensajes de las colas sin
+    consumirlos (endpoint `/_aws/sqs/messages` de LocalStack), `envelope.ts` desenvuelve los sobres
+    de SNS, S3, EventBridge y destinos de Lambda, y `tracer.ts` (puro) los convierte en saltos
+    agrupados por correlación. `lambdaLogs.ts` lee los logs de las Lambdas en CloudWatch Logs
+    (`LogCursor`, `LambdaLogReader`) y `Tracer.ingestInvocations` los une al recorrido. El
+    vigilante los envía como eventos `trace`.
+  - `src/spies/`: colas espía opcionales (ADR 0010). `naming.ts` define los nombres, la etiqueta
+    y la política. `manager.ts` es `SpyManager`, con puertos `SpyPorts`: crea, lee y barre las
+    espías. Se sirve en `GET/PUT /api/spies`.
   - `src/actions/`: acciones a petición del usuario (ADR 0009). `run.ts` busca el destino en
     LocalStack y, solo si existe, publica en SNS, envía a SQS, invoca una Lambda, pone un evento
     en EventBridge o sube un objeto a S3. Se sirve en `POST /api/actions/run`.
@@ -32,8 +41,10 @@ Monorepo con pnpm workspaces:
   - `src/store/`: almacén Zustand con la traza de saltos (`flow.ts`) y los cálculos puros sobre
     ella (`trace.ts`). El lienzo solo lee de aquí.
   - `src/features/canvas/`: lienzo, nodo de recurso, conexión animada y disposición con ELK.
+  - `src/features/playback/`: el reproductor puro (`player.ts`) y sus tiempos (`timing.ts`), que
+    comparten la simulación y el recorrido en vivo.
   - `src/features/simulation/`: fuente de datos «simulación». Contiene los escenarios
-    (`fixtures/*.json`), el reproductor puro (`player.ts`), su hook con temporizadores
+    (`fixtures/*.json`), el hook del reproductor con temporizadores
     (`usePlayer.ts`) y `SimulationView.tsx`, que monta la mesa de trabajo con un fixture. Una
     regla de ESLint impide importarla desde el resto del front: el lienzo y la mesa de trabajo no
     saben de dónde viene el grafo.
@@ -45,7 +56,10 @@ Monorepo con pnpm workspaces:
     guardan en `store/workbench.ts`, y `App.tsx` elige la vista. Cada fuente pone sus vistas del
     panel izquierdo con `sourceViews`. `useLiveEvents.ts` abre el `EventSource` de `/api/events`
     y `liveEvents.ts` valida cada mensaje; los contadores entran con `setLiveStats`.
-    `ResourceActions.tsx` es el formulario de acciones de cada recurso (lógica pura en
+    `useLivePlayback.ts` guarda las ejecuciones que llegan (`trace`, ADR 0010) y las anima con
+    `setLiveTrace`; `ExecutionList.tsx` es la vista «Ejecuciones» del panel izquierdo (lógica pura
+    en `executions.ts`) y lleva el interruptor «Colas espía», que usa `useSpies.ts` y
+    `spiesClient.ts`. `ResourceActions.tsx` es el formulario de acciones de cada recurso (lógica pura en
     `actionForm.ts`), que `LiveView` pone al pie del detalle con `nodeActions`.
   - `src/features/workbench/`: mesa de trabajo. Contiene la barra de actividad, el panel
     izquierdo y el panel del proyecto (Detalle, Archivos, Logs). Los paneles se pliegan y se
@@ -104,7 +118,8 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
    entorno (`.env`, que no se sube; plantilla en `.env.example`). La única excepción es el par
    ficticio `test`/`test` que LocalStack acepta, y solo cuando el endpoint es local (ADR 0006).
 4. **No invasivo.** Leer no cambia nada del proyecto observado. Lo que cree recursos en
-   LocalStack (colas espía) es opcional y se limpia al salir. Las acciones (enviar, invocar, subir)
+   LocalStack (colas espía, ADR 0010) es opcional, va etiquetado y se borra al apagarlo, al
+   cambiar de conexión y al salir. Las acciones (enviar, invocar, subir)
    solo ocurren cuando el usuario las pide, y solo sobre recursos que existen (ADR 0009).
 5. **Escritorio cerrado por defecto.** La ventana no tiene Node (`contextIsolation`, `sandbox`).
    Cada capacidad nueva entra como un canal IPC explícito (`ipcMain.handle`). El canal comprueba
@@ -145,6 +160,20 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
 4. Revisión con `/code-review` (y `/security-review` si toca el backend o LocalStack).
 5. PR → CI → el usuario revisa y hace merge.
 6. Si sale una decisión importante, se documenta como ADR en `docs/decisions/`.
+
+## Subagentes
+
+En `.claude/agents/` hay subagentes con Sonnet 5.5 para el trabajo acotado, que así no gasta el
+contexto principal:
+
+- `explorer`: busca y resume. Solo lee.
+- `implementer`: escribe una pieza con una especificación cerrada.
+- `test-writer`: solo escribe `*.test.ts`.
+- `checker`: ejecuta `pnpm check` y resume lo que falla.
+- `docs`: escribe el ADR, el CHANGELOG y las notas de `CLAUDE.md`.
+
+El diseño, las piezas delicadas, la revisión de cada diff, los commits y los PR se quedan en la
+sesión principal. Dos subagentes nunca tocan los mismos ficheros.
 
 ## Skills útiles
 

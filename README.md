@@ -117,13 +117,19 @@ Es la parte difícil del proyecto. Opciones, combinables:
 | Fuente                                                                                                                     | Qué da                             | Pros                             | Contras                                                                            |
 | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------- |
 | **Sondeo de las APIs de LocalStack** (atributos de colas, objetos en S3, métricas)                                         | Contadores y cambios de estado     | Nada que instalar en el proyecto | No sigue un mensaje concreto                                                       |
-| **Colas espía** suscritas a cada tópico (opcional, se crean y se borran)                                                   | Cada mensaje publicado, completo   | No toca el código del proyecto   | Crea recursos; solo ve publicaciones a SNS                                         |
+| **Colas espía** suscritas a cada tópico y bus (opcional, se crean y se borran)                                             | Cada mensaje publicado, completo   | No toca el código del proyecto   | Crea recursos; solo ve SNS y EventBridge                                           |
 | **Registro de peticiones de LocalStack** (logs del contenedor con el nivel de traza adecuado, o un mecanismo de extensión) | Todas las llamadas a la API de AWS | Lo ve todo sin tocar el proyecto | Por comprobar qué expone la versión de LocalStack que se use y con qué rendimiento |
 | **CloudWatch Logs** de las Lambdas y logs de contenedores                                                                  | Consumos, errores, reintentos      | Reconstruye el recorrido         | Depende de que el proyecto registre el identificador de correlación                |
 | **OpenTelemetry** (el proyecto envía trazas a un recolector que lee el tablero)                                            | Trazas completas con tiempos       | Estándar y muy preciso           | Hay que instrumentar el proyecto y propagar el contexto por los mensajes           |
 
 > Decidido para el Nivel 2 (ADR 0006): sondeo de las APIs de LocalStack. Las colas espía y el
 > registro de peticiones de LocalStack quedan para el Nivel 4, que sigue cada mensaje.
+>
+> Decidido para el Nivel 4 (ADR 0010): leer los mensajes de las colas sin consumirlos con el
+> endpoint de desarrollo de LocalStack y reconstruir el recorrido desde sus sobres, más los logs
+> de las Lambdas. Las colas espía, una por tópico SNS y por bus de EventBridge, se encienden desde
+> la vista Ejecuciones y se borran al apagarlas, al cambiar de conexión y al salir. El registro de
+> peticiones queda descartado por ahora porque necesita acceso a Docker.
 
 ---
 
@@ -236,7 +242,7 @@ navegador (React + React Flow)  ⇄  SSE/WebSocket  ⇄  backend  ⇄  LocalStac
 
 ## 8. Plan por niveles
 
-Estado en la versión 0.1.0 (ver [CHANGELOG.md](CHANGELOG.md)):
+Estado en la versión 0.2.0 (ver [CHANGELOG.md](CHANGELOG.md)):
 
 1. **Simulación** (hecho): lienzo, escenarios desde ficheros, animación, panel de detalle y
    registro. Reproduce la maqueta.
@@ -245,8 +251,9 @@ Estado en la versión 0.1.0 (ver [CHANGELOG.md](CHANGELOG.md)):
    contenedores propios llega con `pulse.config.json`.
 3. **Acciones** (hecho, salvo los escenarios guardados): publicar, enviar, invocar, poner eventos
    y subir objetos desde el detalle de cada recurso (ADR 0009).
-4. **Recorrido en vivo** (pendiente): colas espía y, si es viable, registro de peticiones de
-   LocalStack; animación de cada mensaje real agrupado por identificador de correlación.
+4. **Recorrido en vivo** (hecho, ADR 0010): mensajes leídos de las colas sin consumirlos,
+   logs de las Lambdas y colas espía opcionales; animación de cada mensaje real agrupado por
+   identificador de correlación.
 5. **Extras** (pendiente): grabar y repetir ejecuciones, OpenTelemetry, exportar un flujo como
    imagen o vídeo para documentación.
 

@@ -6,6 +6,7 @@ import {
   type SQSClient,
 } from '@aws-sdk/client-sqs';
 import { z } from 'zod';
+import { isSpyName } from '../spies/naming.js';
 import { resourceName } from './arn.js';
 import { discoveredEdge, type Discoverer, type Fragment } from './fragment.js';
 
@@ -57,6 +58,8 @@ export function translateSqs(queues: readonly QueueSnapshot[]): Fragment {
   const dlqs = new Set<string>();
 
   for (const { url, attributes } of queues) {
+    // Las colas espía las crea Pulse, no el usuario: no forman parte de su arquitectura.
+    if (isSpyName(attributes.QueueArn ?? url)) continue;
     // Sin ARN no hay forma de enlazar la cola con quien le escribe: se pinta con su URL.
     const arn = attributes.QueueArn;
     const id = arn ?? url;

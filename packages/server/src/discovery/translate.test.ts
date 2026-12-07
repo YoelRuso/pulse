@@ -1,6 +1,7 @@
 // Traductores de cada servicio, con respuestas como las de LocalStack pero sin llamarlo.
 // Cuenta y región distintas de las de LocalStack por defecto: nada debe darlas por hechas.
 import { describe, expect, it } from 'vitest';
+import { spyName } from '../spies/naming.js';
 import { translateEventBridge } from './eventbridge.js';
 import { translateLambda } from './lambda.js';
 import { bucketArn, translateS3 } from './s3.js';
@@ -44,6 +45,18 @@ describe('translateSns', () => {
     });
     expect(f.nodes[1]).toMatchObject({ id: url, kind: 'app', label: 'host.docker.internal:8081' });
     expect(f.edges).toEqual([expect.objectContaining({ source: TOPIC, target: url })]);
+  });
+
+  it('omite las suscripciones a colas espía de Pulse', () => {
+    const spy = arn('sqs', spyName('sns', TOPIC));
+    const f = translateSns({
+      topicArns: [TOPIC],
+      subscriptions: [
+        { TopicArn: TOPIC, Protocol: 'sqs', Endpoint: spy },
+        { TopicArn: TOPIC, Protocol: 'sqs', Endpoint: QUEUE },
+      ],
+    });
+    expect(f.edges.map((e) => e.target)).toEqual([QUEUE]);
   });
 
   it('ignora email, sms y suscripciones incompletas', () => {
@@ -110,6 +123,16 @@ describe('translateSqs', () => {
       { url: queueUrl('b'), attributes: { QueueArn: DLQ, RedrivePolicy: '{"otra":1}' } },
     ]);
     expect(f.edges).toEqual([]);
+  });
+
+  it('omite las colas espía de Pulse, con ARN o solo con URL', () => {
+    const spy = spyName('sns', TOPIC);
+    const f = translateSqs([
+      { url: queueUrl(spy), attributes: { QueueArn: arn('sqs', spy) } },
+      { url: queueUrl(spyName('events', TOPIC)), attributes: {} },
+      { url: queueUrl('pedidos-cola'), attributes: { QueueArn: QUEUE } },
+    ]);
+    expect(f.nodes.map((n) => n.id)).toEqual([QUEUE]);
   });
 
   it('sin ARN, usa la URL como id y su final como nombre', () => {
@@ -232,6 +255,35 @@ describe('translateEventBridge', () => {
       [BUS, QUEUE],
       [BUS, FN],
     ]);
+  });
+
+  it('omite las reglas espía de Pulse y sus destinos', () => {
+    const spy = spyName('events', BUS);
+    const f = translateEventBridge({
+      buses: [{ Name: 'pedidos', Arn: BUS }],
+      rules: [
+        {
+          rule: {
+            Name: spy,
+            Arn: arn('events', `rule/pedidos/${spy}`),
+            EventBusName: 'pedidos',
+            EventPattern: '{"source":[{"prefix":""}]}',
+            State: 'ENABLED',
+          },
+          targets: [{ Id: '1', Arn: arn('sqs', spy) }],
+        },
+        {
+          rule: {
+            Name: 'nuevos',
+            Arn: arn('events', 'rule/pedidos/nuevos'),
+            EventBusName: 'pedidos',
+            EventPattern: '{"source":["tienda"]}',
+          },
+          targets: [{ Id: '1', Arn: QUEUE }],
+        },
+      ],
+    });
+    expect(f.edges.map((e) => [e.source, e.target])).toEqual([[BUS, QUEUE]]);
   });
 
   it('pinta una regla programada como programación y el bus por defecto si se usa', () => {

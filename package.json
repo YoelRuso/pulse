@@ -1,6 +1,6 @@
 {
   "name": "pulse",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Tablero visual para ver en tiempo real cómo circulan los mensajes por una arquitectura en LocalStack",
   "license": "MIT",

@@ -42,6 +42,13 @@ export const SettingsIcon = () => (
   </svg>
 );
 
+export const DetailIcon = () => (
+  <svg {...base}>
+    <rect x="3" y="3" width="14" height="14" rx="2" />
+    <path d="M6.5 7h7M6.5 10h7M6.5 13h4" />
+  </svg>
+);
+
 export const FilesIcon = () => (
   <svg {...base}>
     <path d="M3 5.5a1.5 1.5 0 0 1 1.5-1.5h3.2l1.6 1.8h6.2A1.5 1.5 0 0 1 17 7.3v7.2a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5z" />
@@ -58,5 +65,11 @@ export const LogsIcon = () => (
 export const CollapseIcon = ({ side }: { side: 'left' | 'right' }) => (
   <svg {...base} width={16} height={16}>
     <path d={side === 'left' ? 'M12 5l-5 5 5 5' : 'M8 5l5 5-5 5'} />
+  </svg>
+);
+
+export const ExecutionsIcon = () => (
+  <svg {...base}>
+    <path d="M3 10h3l2-5 4 10 2-5h3" />
   </svg>
 );

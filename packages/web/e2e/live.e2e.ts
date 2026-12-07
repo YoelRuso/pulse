@@ -36,6 +36,7 @@ async function goLive(page: Page) {
   // Un 204 cierra el EventSource sin que vuelva a intentarlo: sin eventos, salvo en la prueba que
   // los sirve. Así un backend real que estuviera en marcha no se cuela en las pruebas.
   await page.route('/api/events', (route) => route.fulfill({ status: 204 }));
+  await page.route('/api/spies', (route) => route.fulfill({ json: { enabled: false, spied: 0 } }));
   await page.goto('/');
   await page
     .getByRole('group', { name: 'Origen de los datos' })
@@ -201,6 +202,107 @@ test('los contadores de las colas llegan en vivo y la DLQ con mensajes se pone e
   const facts = page.getByRole('region', { name: 'Contadores en vivo' });
   await expect(facts).toContainText('Mensajes visibles3');
   await expect(facts).toContainText('En proceso1');
+});
+
+/** Sirve las ejecuciones por SSE y recarga para que la vista las reciba al abrir el canal. */
+async function serveTraces(page: Page, executions: unknown[]) {
+  const body = executions
+    .map((execution) => `data: ${JSON.stringify({ type: 'trace', execution })}\n\n`)
+    .join('');
+  await page.route('/api/events', (route) =>
+    route.fulfill({ headers: { 'Content-Type': 'text/event-stream' }, body }),
+  );
+  await page.reload();
+}
+
+const hopsOf = (at: string) => [
+  {
+    from: arn('sns', 'pedidos'),
+    to: arn('sqs', 'pedidos-cola'),
+    transport: 'sns',
+    status: 'ok',
+    at,
+    evidence: 'observed',
+  },
+  {
+    from: arn('sqs', 'pedidos-cola'),
+    to: arn('lambda', 'function:procesar'),
+    transport: 'sqs',
+    status: 'error',
+    at,
+    evidence: 'inferred',
+  },
+];
+
+async function openExecutions(page: Page) {
+  await page
+    .getByRole('navigation', { name: 'Herramientas' })
+    .getByRole('button', { name: 'Ejecuciones' })
+    .click();
+  return page.getByRole('list', { name: 'Ejecuciones' });
+}
+
+test('una ejecución reciente se lista y se anima sola en la tabla', async ({ page }) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await goLive(page);
+  await serveTraces(page, [
+    { id: 'e-nueva', correlationId: 'pedido-42', hops: hopsOf(new Date().toISOString()) },
+  ]);
+
+  const list = await openExecutions(page);
+  const item = list.getByRole('button', { name: /pedido-42/ });
+  await expect(item).toContainText('2 saltos');
+  await expect(item).toContainText('incluye saltos deducidos');
+
+  // Cada salto tarda ~1,2 s: la tabla acaba con las dos filas, la segunda deducida.
+  const table = page.getByRole('region', { name: /Ejecución/ }).getByRole('table');
+  await expect(table.getByRole('row')).toHaveCount(3, { timeout: 10_000 });
+  await expect(table.getByText('(deducido)')).toHaveCount(1);
+  await expect(table.getByRole('row').nth(2)).toContainText('(deducido)');
+});
+
+test('una ejecución antigua solo se lista y se reproduce al elegirla', async ({ page }) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await goLive(page);
+  const old = new Date(Date.now() - 3_600_000).toISOString();
+  await serveTraces(page, [{ id: 'e-vieja', correlationId: 'pedido-7', hops: hopsOf(old) }]);
+
+  const list = await openExecutions(page);
+  const item = list.getByRole('button', { name: /pedido-7/ });
+  await expect(item).toBeVisible();
+
+  // No se anima sola: la tabla sigue vacía.
+  const section = page.getByRole('region', { name: /Ejecución/ });
+  await expect(section).toContainText('Aún no se ha visto pasar ningún mensaje');
+  await page.waitForTimeout(1_500);
+  await expect(section.getByRole('table')).toHaveCount(0);
+
+  await item.click();
+  const table = section.getByRole('table');
+  await expect(table.getByRole('row')).toHaveCount(3, { timeout: 10_000 });
+  await expect(table.getByText('(deducido)')).toHaveCount(1);
+});
+
+test('las colas espía se encienden desde el panel Ejecuciones', async ({ page }) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await goLive(page);
+  const puts: unknown[] = [];
+  await page.route('/api/spies', (route) => {
+    if (route.request().method() !== 'PUT') {
+      return route.fulfill({ json: { enabled: false, spied: 0 } });
+    }
+    puts.push(route.request().postDataJSON());
+    return route.fulfill({ json: { enabled: true, spied: 2 } });
+  });
+  await page.reload();
+  await openExecutions(page);
+
+  const toggle = page.getByRole('button', { name: 'Colas espía' });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Espiando 2 tópicos y buses')).toBeVisible();
+  expect(puts).toEqual([{ enabled: true }]);
 });
 
 test('envía un mensaje a la cola elegida y explica un fallo del backend', async ({ page }) => {

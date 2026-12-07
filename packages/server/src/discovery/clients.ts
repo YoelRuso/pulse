@@ -1,5 +1,6 @@
 // Clientes del AWS SDK contra el LocalStack de la configuración. Es el único sitio que los crea,
 // así el endpoint validado por `loadConfig` es el único destino posible.
+import { CloudWatchLogsClient } from '@aws-sdk/client-cloudwatch-logs';
 import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import { LambdaClient } from '@aws-sdk/client-lambda';
 import { S3Client } from '@aws-sdk/client-s3';
@@ -17,6 +18,8 @@ export interface AwsClients {
   s3: S3Client;
   events: EventBridgeClient;
   scheduler: SchedulerClient;
+  /** Solo lectura: los logs de las Lambdas, para saber qué invocación procesó cada mensaje. */
+  logs: CloudWatchLogsClient;
 }
 
 export function createClients(config: Config): AwsClients {
@@ -44,5 +47,6 @@ export function createClients(config: Config): AwsClients {
     s3: new S3Client({ ...common, forcePathStyle: true }),
     events: new EventBridgeClient(common),
     scheduler: new SchedulerClient(common),
+    logs: new CloudWatchLogsClient(common),
   };
 }

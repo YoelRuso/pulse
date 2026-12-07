@@ -6,6 +6,7 @@ import {
   type Subscription,
 } from '@aws-sdk/client-sns';
 import type { GraphNode } from '@pulse/shared';
+import { isSpyName } from '../spies/naming.js';
 import { parseArn, resourceName, unqualifiedFunctionArn } from './arn.js';
 import { discoveredEdge, type Discoverer, type Fragment } from './fragment.js';
 
@@ -49,6 +50,8 @@ export function translateSns({ topicArns, subscriptions }: SnsSnapshot): Fragmen
   for (const sub of subscriptions) {
     const { TopicArn: topic, Endpoint: endpoint, Protocol: protocol } = sub;
     if (!topic || !endpoint) continue;
+    // La suscripción de una cola espía la crea Pulse: no es parte de la arquitectura del usuario.
+    if (protocol === 'sqs' && isSpyName(endpoint)) continue;
     if (protocol === 'http' || protocol === 'https') {
       const node = httpNode(endpoint);
       if (!node) continue;

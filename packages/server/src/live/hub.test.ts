@@ -1,6 +1,8 @@
 import type { Connection, LiveEvent, QueueStats, Topology } from '@pulse/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalStackUnreachableError } from '../discovery/discover.js';
+import type { LambdaInvocation } from '../trace/lambdaLogs.js';
+import type { PeekedMessage } from '../trace/peek.js';
 import { LiveHub, type LiveSources } from './hub.js';
 
 const A: Connection = { endpoint: 'http://localhost:4566', region: 'us-east-1' };
@@ -176,5 +178,207 @@ describe('LiveHub', () => {
       { type: 'health', reachable: true, endpoint: A.endpoint },
     ]);
     hub.stop();
+  });
+});
+
+describe('LiveHub: recorrido en vivo', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const TOPIC = 'arn:aws:sns:us-east-1:0:t';
+  const QUEUE = 'arn:aws:sqs:us-east-1:0:q';
+  const GRAPHED: Topology = {
+    graph: {
+      nodes: [
+        { id: TOPIC, kind: 'topic', label: 't' },
+        { id: QUEUE, kind: 'queue', label: 'q' },
+      ],
+      edges: [{ id: 'e', source: TOPIC, target: QUEUE, origin: 'discovered' }],
+    },
+    issues: [],
+    discoveredAt: AT.toISOString(),
+  };
+  const message = (id: string): PeekedMessage => ({
+    queue: QUEUE,
+    messageId: id,
+    body: JSON.stringify({
+      Type: 'Notification',
+      MessageId: `sns-${id}`,
+      TopicArn: TOPIC,
+      Message: JSON.stringify({ correlationId: `corr-${id}` }),
+    }),
+    sentAt: AT.toISOString(),
+    receiveCount: 0,
+  });
+
+  function setup() {
+    const state = { messages: [] as PeekedMessage[], peeks: 0 };
+    let connection = A;
+    const hub = new LiveHub(
+      {
+        topology: async () => GRAPHED,
+        queueStats: async () => ({}),
+        peek: async () => {
+          state.peeks += 1;
+          return state.messages;
+        },
+      },
+      () => connection,
+      { statsMs: 2000, topologyMs: 15_000, traceMs: 1000, now: () => AT },
+    );
+    const traces: LiveEvent[] = [];
+    hub.subscribe((e) => {
+      if (e.type === 'trace') traces.push(e);
+    });
+    return {
+      state,
+      hub,
+      traces,
+      use: (next: Connection) => {
+        connection = next;
+      },
+    };
+  }
+
+  it('envía cada ejecución nueva una vez, aunque el mensaje siga en la cola', async () => {
+    const { state, traces } = setup();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(traces).toEqual([]);
+
+    state.messages = [message('1')];
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(traces).toHaveLength(1);
+    expect(traces[0]).toMatchObject({
+      type: 'trace',
+      execution: { id: 'corr-1', hops: [{ from: TOPIC, to: QUEUE, evidence: 'observed' }] },
+    });
+
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(traces).toHaveLength(1);
+  });
+
+  it('quien llega tarde recibe las ejecuciones recientes', async () => {
+    const { state, hub } = setup();
+    state.messages = [message('1'), message('2')];
+    await vi.advanceTimersByTimeAsync(1000);
+
+    const late: LiveEvent[] = [];
+    hub.subscribe((e) => late.push(e));
+    expect(late.filter((e) => e.type === 'trace')).toHaveLength(2);
+  });
+
+  it('al cambiar de conexión olvida lo observado en la anterior', async () => {
+    const { state, hub, traces, use } = setup();
+    state.messages = [message('1')];
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(traces).toHaveLength(1);
+
+    use(B);
+    hub.reset();
+    const late: LiveEvent[] = [];
+    hub.subscribe((e) => late.push(e));
+    expect(late.filter((e) => e.type === 'trace')).toEqual([]);
+  });
+
+  it('sin nadie escuchando deja de mirar las colas', async () => {
+    const state = { peeks: 0 };
+    const hub = new LiveHub(
+      {
+        topology: async () => GRAPHED,
+        queueStats: async () => ({}),
+        peek: async () => {
+          state.peeks += 1;
+          return [];
+        },
+      },
+      () => A,
+      { traceMs: 1000 },
+    );
+    const stop = hub.subscribe(() => undefined);
+    await vi.advanceTimersByTimeAsync(2000);
+    const seen = state.peeks;
+    expect(seen).toBeGreaterThan(0);
+    stop();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(state.peeks).toBe(seen);
+  });
+});
+
+describe('LiveHub: logs de Lambda', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const QUEUE = 'arn:aws:sqs:us-east-1:0:q';
+  const FN = 'arn:aws:lambda:us-east-1:0:function:f';
+  const GRAPHED: Topology = {
+    graph: {
+      nodes: [
+        { id: QUEUE, kind: 'queue', label: 'q' },
+        { id: FN, kind: 'lambda', label: 'f' },
+      ],
+      edges: [{ id: 'e', source: QUEUE, target: FN, origin: 'discovered' }],
+    },
+    issues: [],
+    discoveredAt: AT.toISOString(),
+  };
+  const invocation: LambdaInvocation = {
+    functionName: 'f',
+    requestId: 'req-1',
+    startedAt: AT.toISOString(),
+    failed: false,
+    correlationId: 'corr-1',
+  };
+
+  function build(calls: { n: number }) {
+    return new LiveHub(
+      {
+        topology: async () => GRAPHED,
+        queueStats: async () => ({}),
+        invocations: async () => {
+          calls.n += 1;
+          return calls.n === 1 ? [invocation] : [];
+        },
+      },
+      () => A,
+      { traceMs: 1000, now: () => AT },
+    );
+  }
+
+  it('emite un trace con la invocación leída tras el primer descubrimiento', async () => {
+    const calls = { n: 0 };
+    const hub = build(calls);
+    const traces: LiveEvent[] = [];
+    hub.subscribe((e) => {
+      if (e.type === 'trace') traces.push(e);
+    });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(traces).toHaveLength(1);
+    expect(traces[0]).toMatchObject({
+      type: 'trace',
+      execution: { id: 'corr-1', hops: [{ from: QUEUE, to: FN, evidence: 'inferred' }] },
+    });
+    hub.stop();
+  });
+
+  it('sin nadie escuchando no consulta los logs', async () => {
+    const calls = { n: 0 };
+    const hub = build(calls);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(calls.n).toBe(0);
+    const stop = hub.subscribe(() => undefined);
+    await vi.advanceTimersByTimeAsync(2000);
+    const seen = calls.n;
+    expect(seen).toBeGreaterThan(0);
+    stop();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(calls.n).toBe(seen);
   });
 });

@@ -127,6 +127,18 @@ button:focus-visible {
   filter: drop-shadow(0 0 4px rgb(244 112 103 / 0.8));
 }
 
+.flow-dot-inferred {
+  /* Hueco y discontinuo: Pulse lo deduce del grafo, no lo ha visto en el mensaje. */
+  fill: var(--color-panel);
+  stroke: var(--color-accent);
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+}
+
+.flow-dot-error.flow-dot-inferred {
+  stroke: var(--color-err);
+}
+
 .spinner {
   animation: spin 0.9s linear infinite;
 }
@@ -175,4 +187,17 @@ button:focus-visible {
   .spinner {
     animation: none;
   }
+}
+
+/*
+ * Barra de título propia de la app de escritorio en Windows (ver `hasCustomTitleBar`): la
+ * cabecera mueve la ventana al arrastrarla, y lo interactivo de dentro sigue recibiendo clics.
+ */
+.titlebar {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }

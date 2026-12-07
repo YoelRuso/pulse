@@ -9,6 +9,7 @@ import {
   type Rule,
   type Target,
 } from '@aws-sdk/client-eventbridge';
+import { isSpyName } from '../spies/naming.js';
 import { unqualifiedFunctionArn } from './arn.js';
 import { discoveredEdge, type Discoverer, type Fragment } from './fragment.js';
 
@@ -71,6 +72,8 @@ export function translateEventBridge({ buses, rules }: EventBridgeSnapshot): Fra
   for (const { rule, targets } of rules) {
     // Una regla desactivada no entrega nada: no se pinta como conexión.
     if (rule.State === 'DISABLED' || !rule.Arn) continue;
+    // Las reglas espía las crea Pulse: ni ellas ni sus destinos son del usuario.
+    if (isSpyName(rule.Name ?? rule.Arn)) continue;
     let source: string | undefined;
     if (rule.ScheduleExpression) {
       source = rule.Arn;

@@ -1,5 +1,5 @@
-// Almacén de lo que pasa en el lienzo. Cualquier fuente de eventos (hoy el reproductor de
-// escenarios; en el futuro la conexión en vivo) escribe aquí la traza, y el lienzo solo la lee.
+// Almacén de lo que pasa en el lienzo. Cualquier fuente de eventos (el reproductor de escenarios
+// o el recorrido en vivo) escribe aquí la traza, y el lienzo solo la lee.
 // Cada nodo y cada conexión se suscriben a su propio trozo, así un salto no re-renderiza todo.
 import type { Hop, QueueStats } from '@pulse/shared';
 import { create } from 'zustand';
@@ -17,6 +17,12 @@ export interface TracePath {
   nodes: ReadonlySet<string>;
   /** Claves `edgeKey(origen, destino)`. */
   edges: ReadonlySet<string>;
+}
+
+export interface TraceInput {
+  completed: readonly Hop[];
+  inFlight: Hop | null;
+  hopDurationMs: number;
 }
 
 export interface FlowState {
@@ -41,15 +47,36 @@ export interface FlowState {
    * (en vivo, solo colas). El detalle enseña unos datos u otros según esto.
    */
   statsSource: 'trace' | 'live';
-  /** Contadores leídos de LocalStack. No hay traza: se borra la que hubiera. */
+  /**
+   * Contadores leídos de LocalStack. Una traza de la simulación que quedara se borra; la del
+   * recorrido en vivo convive con ellos.
+   */
   setLiveStats: (queues: Record<string, QueueStats>) => void;
-  setTrace: (trace: {
-    completed: readonly Hop[];
-    inFlight: Hop | null;
-    hopDurationMs: number;
-  }) => void;
+  /** Traza de la simulación: los contadores salen de los saltos. */
+  setTrace: (trace: TraceInput) => void;
+  /**
+   * Traza del recorrido en vivo (ADR 0010): anima los saltos sin tocar los contadores, que en
+   * vivo vienen de LocalStack.
+   */
+  setLiveTrace: (trace: TraceInput) => void;
   clear: () => void;
   selectNode: (id: string | null) => void;
+}
+
+/** Lo que cambia con una traza nueva, salvo los contadores. */
+function traceChange(prev: FlowState, { completed, inFlight, hopDurationMs }: TraceInput) {
+  // Un salto nuevo, o el mismo con otra duración (cambio de velocidad): la animación se
+  // reinicia a la vez que el temporizador del reproductor.
+  const newHop =
+    inFlight !== null && (inFlight !== prev.inFlight || hopDurationMs !== prev.hopDurationMs);
+  return {
+    completed,
+    inFlight,
+    hopDurationMs,
+    inFlightSeq: newHop ? prev.inFlightSeq + 1 : prev.inFlightSeq,
+    activity: deriveActivity(completed, inFlight),
+    edgeStates: deriveEdgeStates(completed, inFlight),
+  };
 }
 
 const sameStats = (a: NodeStats, b: NodeStats) =>
@@ -94,30 +121,28 @@ export const useFlowStore = create<FlowState>()((set, get) => ({
   statsSource: 'trace',
   setLiveStats: (queues) =>
     set((prev) => ({
-      completed: [],
-      inFlight: null,
-      activity: {},
-      edgeStates: {},
+      ...(prev.statsSource === 'trace'
+        ? { completed: [], inFlight: null, activity: {}, edgeStates: {} }
+        : {}),
       stats: keepUnchanged(prev.stats, liveStats(queues)),
+      statsSource: 'live',
+    })),
+  setLiveTrace: (trace) =>
+    set((prev) => ({
+      ...traceChange(prev, trace),
+      // Los contadores de la simulación no valen en vivo: hasta que lleguen los de LocalStack,
+      // ninguno.
+      ...(prev.statsSource === 'trace' ? { stats: {} } : {}),
       statsSource: 'live',
     })),
   path: null,
   setPath: (path) => set({ path }),
-  setTrace: ({ completed, inFlight, hopDurationMs }) => {
+  setTrace: (trace) => {
     const prev = get();
-    // Un salto nuevo, o el mismo con otra duración (cambio de velocidad): la animación se
-    // reinicia a la vez que el temporizador del reproductor.
-    const newHop =
-      inFlight !== null && (inFlight !== prev.inFlight || hopDurationMs !== prev.hopDurationMs);
     set({
-      completed,
-      inFlight,
-      hopDurationMs,
-      inFlightSeq: newHop ? prev.inFlightSeq + 1 : prev.inFlightSeq,
+      ...traceChange(prev, trace),
       statsSource: 'trace',
-      stats: keepUnchanged(prev.stats, deriveStats(completed)),
-      activity: deriveActivity(completed, inFlight),
-      edgeStates: deriveEdgeStates(completed, inFlight),
+      stats: keepUnchanged(prev.stats, deriveStats(trace.completed)),
     });
   },
   clear: () =>

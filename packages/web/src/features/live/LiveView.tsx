@@ -1,18 +1,22 @@
 // Fuente de datos «en vivo»: la arquitectura que el backend descubre en LocalStack (ADR 0006). La
-// mesa de trabajo y el lienzo son los mismos que en la simulación; aquí no hay escenarios ni
-// registro de pasos: seguir cada mensaje llega en el Nivel 4.
+// mesa de trabajo y el lienzo son los mismos que en la simulación. En vez de escenarios, las
+// ejecuciones que se observan en LocalStack (ADR 0010), que se animan al llegar.
 import type { Connection, DiscoveryIssue, Graph, LiveEvent } from '@pulse/shared';
 import { useCallback, useEffect } from 'react';
 import { AppHeader, type HeaderStatus } from '../../app/AppHeader.js';
 import { useFlowStore } from '../../store/flow.js';
 import { FlowCanvas } from '../canvas/FlowCanvas.js';
+import { ExecutionLog } from '../execution/ExecutionLog.js';
 import { CenterTabs } from '../workbench/CenterTabs.js';
 import { Workbench } from '../workbench/Workbench.js';
 import { sameConnection } from './connectionClient.js';
 import { ConnectionPanel } from './ConnectionPanel.js';
+import { ExecutionList } from './ExecutionList.js';
 import type { TopologyState } from './topologyState.js';
 import { useConnection } from './useConnection.js';
 import { useLiveEvents } from './useLiveEvents.js';
+import { useLivePlayback } from './useLivePlayback.js';
+import { useSpies } from './useSpies.js';
 import { ResourceActions } from './ResourceActions.js';
 import { useTopology } from './useTopology.js';
 
@@ -45,6 +49,9 @@ export function LiveView() {
   const key = connectionKey(syncing, connection);
   const state = useTopology(key);
   const { topology, loading, refresh, receive } = state;
+  const spies = useSpies(key === 'sin-backend' ? null : key);
+  const playback = useLivePlayback();
+  const receiveExecution = playback.receive;
 
   // Lo que cambia mientras se mira (ADR 0008): contadores de las colas, recursos nuevos o
   // borrados, y si LocalStack deja de responder o vuelve.
@@ -52,6 +59,7 @@ export function LiveView() {
     (event: LiveEvent) => {
       if (event.type === 'stats') useFlowStore.getState().setLiveStats(event.queues);
       else if (event.type === 'topology') receive({ kind: 'ok', topology: event.topology });
+      else if (event.type === 'trace') receiveExecution(event.execution);
       else if (!event.reachable) {
         receive({
           kind: 'unreachable',
@@ -59,7 +67,7 @@ export function LiveView() {
         });
       }
     },
-    [receive],
+    [receive, receiveExecution],
   );
   // Sin backend (la demo publicada) no hay canal que abrir.
   useLiveEvents(key === 'sin-backend' ? null : key, onLiveEvent);
@@ -75,6 +83,8 @@ export function LiveView() {
     [apply, connection, refresh],
   );
   const graph = topology?.graph ?? EMPTY_GRAPH;
+  const labelOf = (id: string) => graph.nodes.find((n) => n.id === id)?.label ?? id;
+  const current = playback.executions.find((e) => e.id === playback.currentId);
 
   // Lo que dejó la simulación (traza y recurso elegido) no existe aquí. Al salir se suelta la
   // selección; la traza la vuelve a escribir el reproductor al montar.
@@ -97,6 +107,22 @@ export function LiveView() {
         graph={graph}
         nodeActions={(node) => <ResourceActions node={node} />}
         sourceViews={{
+          executions: (
+            <ExecutionList
+              executions={playback.executions}
+              labelOf={labelOf}
+              selectedId={playback.currentId}
+              follow={playback.follow}
+              onSelect={playback.select}
+              onFollowChange={playback.setFollow}
+              spies={{
+                status: spies.status,
+                busy: spies.busy,
+                error: spies.error,
+                onChange: (enabled) => void spies.setEnabled(enabled),
+              }}
+            />
+          ),
           // El formulario empieza con la conexión del backend: se rehace una sola vez, cuando
           // llega. Después conserva lo escrito y el mensaje de «Conectar».
           connection: (
@@ -138,6 +164,13 @@ export function LiveView() {
           <div className="h-[60vh] min-h-80 lg:h-auto lg:min-h-0 lg:flex-1">
             {graph.nodes.length > 0 ? <FlowCanvas graph={graph} /> : <LiveMessage state={state} />}
           </div>
+          {graph.nodes.length > 0 && (
+            <ExecutionLog
+              graph={graph}
+              {...(current?.correlationId ? { correlationId: current.correlationId } : {})}
+              emptyText="Aún no se ha visto pasar ningún mensaje. Envía uno desde el detalle de un recurso o con «pnpm demo:order»."
+            />
+          )}
         </CenterTabs>
       </Workbench>
     </>

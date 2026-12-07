@@ -18,4 +18,31 @@ describe('LiveEvent', () => {
     ).toBe(false);
     expect(LiveEvent.safeParse({ type: 'otro' }).success).toBe(false);
   });
+
+  it('acepta una ejecución con saltos observados y deducidos', () => {
+    const hop = {
+      from: 'arn:aws:sns:us-east-1:0:t',
+      to: 'arn:aws:sqs:us-east-1:0:q',
+      transport: 'SNS → SQS',
+      status: 'ok',
+      at: '2026-12-07T10:00:00.000Z',
+    };
+    const event = {
+      type: 'trace',
+      execution: {
+        id: 'corr-1',
+        correlationId: 'corr-1',
+        hops: [
+          { ...hop, evidence: 'observed' },
+          { ...hop, evidence: 'inferred' },
+        ],
+      },
+    };
+    expect(LiveEvent.parse(event)).toEqual(event);
+    const bad = {
+      ...event,
+      execution: { ...event.execution, hops: [{ ...hop, evidence: 'quizá' }] },
+    };
+    expect(LiveEvent.safeParse(bad).success).toBe(false);
+  });
 });

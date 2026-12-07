@@ -5,6 +5,8 @@ import {
   type LocalStackHealth,
   type QueueStats,
   ActionRequest,
+  SpyRequest,
+  type SpyStatus,
   type ActionResult,
   type Topology,
 } from '@pulse/shared';
@@ -29,6 +31,14 @@ import {
 import { LiveHub, type LiveHubOptions } from './live/hub.js';
 import { collectQueueStats, translateQueueStats } from './live/queueStats.js';
 import { detectLocalStacks, probeLocalStack, type Probe } from './localstack/health.js';
+import {
+  collectLambdaLogs,
+  LambdaLogReader,
+  LogCursor,
+  type LambdaInvocation,
+} from './trace/lambdaLogs.js';
+import { awsSpyPorts, SpyManager } from './spies/manager.js';
+import { collectPeek, translatePeek, type PeekedMessage } from './trace/peek.js';
 
 export interface AppOptions {
   /** Carpeta con el front compilado. La usa la app de escritorio para servirlo todo desde aquí. */
@@ -41,11 +51,22 @@ export interface AppOptions {
   probe?: Probe;
   /** Contadores de las colas para el modo En vivo. Por defecto, los atributos de SQS. */
   queueStats?: (connection: Connection) => Promise<Record<string, QueueStats>>;
+  /** Mensajes de las colas para el recorrido en vivo (ADR 0010). Por defecto, sin consumirlos. */
+  peek?: (connection: Connection) => Promise<PeekedMessage[]>;
+  /** Invocaciones de Lambda leídas de sus logs (ADR 0010). Por defecto, de CloudWatch Logs. */
+  invocations?: (connection: Connection) => Promise<LambdaInvocation[]>;
   /** Acción a petición del usuario (ADR 0009). Por defecto, contra LocalStack. */
   runAction?: (connection: Connection, request: ActionRequest) => Promise<ActionResult>;
+  /** Colas espía de una conexión (ADR 0010). Por defecto, en su LocalStack. */
+  spies?: (connection: Connection) => Spies;
   /** Ritmo del vigilante del modo En vivo (las pruebas lo aceleran). */
-  live?: Pick<LiveHubOptions, 'statsMs' | 'topologyMs'>;
+  live?: Pick<LiveHubOptions, 'statsMs' | 'topologyMs' | 'traceMs'>;
 }
+
+export type Spies = Pick<SpyManager, 'status' | 'enable' | 'disable' | 'poll'>;
+
+/** Lo que espera el cierre a que se borren las colas espía: la app de escritorio da 3 s. */
+const SPY_CLEANUP_MS = 2500;
 
 /** Ventanas que pueden escuchar `/api/events` a la vez. Pulse es de un usuario: sobra. */
 export const MAX_EVENT_STREAMS = 8;
@@ -61,6 +82,8 @@ function defaultSources(config: Config) {
     key: string;
     topology: () => Promise<Topology>;
     queueStats: () => Promise<Record<string, QueueStats>>;
+    peek: () => Promise<PeekedMessage[]>;
+    invocations: () => Promise<LambdaInvocation[]>;
     runAction: (request: ActionRequest) => Promise<ActionResult>;
   } | null = null;
   const forConnection = (connection: Connection) => {
@@ -72,6 +95,13 @@ function defaultSources(config: Config) {
         key,
         topology: () => discover(discoverers),
         queueStats: async () => translateQueueStats(await collectQueueStats(clients.sqs)),
+        peek: async () => translatePeek(await collectPeek(clients.sqs, connection.endpoint)),
+        // Dónde se quedó la lectura y las invocaciones a medias: viven lo que viva la conexión.
+        invocations: (() => {
+          const cursor = new LogCursor();
+          const reader = new LambdaLogReader();
+          return async () => reader.read(await collectLambdaLogs(clients.logs, cursor));
+        })(),
         runAction: (request) => runAction(awsActionPorts(clients), request),
       };
     }
@@ -80,6 +110,8 @@ function defaultSources(config: Config) {
   return {
     topology: (connection: Connection) => forConnection(connection).topology(),
     queueStats: (connection: Connection) => forConnection(connection).queueStats(),
+    peek: (connection: Connection) => forConnection(connection).peek(),
+    invocations: (connection: Connection) => forConnection(connection).invocations(),
     runAction: (connection: Connection, request: ActionRequest) =>
       forConnection(connection).runAction(request),
   };
@@ -189,6 +221,18 @@ export function buildApp(config: Config, options: AppOptions = {}) {
   // A qué LocalStack se mira. Empieza con la configuración y cambia en marcha (ADR 0007).
   let connection: Connection = { endpoint: config.endpoint, region: config.region };
   const probe = options.probe ?? ((endpoint: string) => probeLocalStack(endpoint));
+  // Las colas espía son de una conexión: al cambiarla se borran las del LocalStack anterior.
+  const makeSpies =
+    options.spies ??
+    ((c: Connection) => new SpyManager(awsSpyPorts(createClients({ ...config, ...c }))));
+  let spies = makeSpies(connection);
+  const dropSpies = (old: Spies) => {
+    if (!old.status().enabled) return Promise.resolve();
+    return old.disable().then(
+      () => undefined,
+      (error: unknown) => app.log.warn({ err: error }, 'No se pudieron borrar las colas espía'),
+    );
+  };
 
   app.get('/api/health', async () => ({ status: 'ok', endpoint: connection.endpoint }));
 
@@ -210,6 +254,8 @@ export function buildApp(config: Config, options: AppOptions = {}) {
       return undefined;
     }
     request.log.info({ endpoint: connection.endpoint, region: connection.region }, 'Conexión');
+    void dropSpies(spies);
+    spies = makeSpies(connection);
     // Quien escucha en vivo pasa a ver el LocalStack nuevo sin reconectar.
     hub.reset();
     return connection;
@@ -253,7 +299,13 @@ export function buildApp(config: Config, options: AppOptions = {}) {
   // Modo En vivo (ADR 0008): un solo vigilante para todas las ventanas, que solo pregunta a
   // LocalStack mientras alguna escucha. Solo lee: ni recibe ni borra mensajes.
   const hub = new LiveHub(
-    { topology: discoverTopology, queueStats: options.queueStats ?? defaults.queueStats },
+    {
+      topology: discoverTopology,
+      queueStats: options.queueStats ?? defaults.queueStats,
+      peek: options.peek ?? defaults.peek,
+      invocations: options.invocations ?? defaults.invocations,
+      spied: (_connection, graph) => spies.poll(graph),
+    },
     () => connection,
     { ...options.live, onError: (error) => app.log.warn({ err: error }, 'Lectura en vivo') },
   );
@@ -284,6 +336,46 @@ export function buildApp(config: Config, options: AppOptions = {}) {
       unsubscribe();
       streams.delete(res);
     });
+  });
+
+  // Colas espía (ADR 0010): crean recursos en LocalStack, así que solo cuando el usuario las
+  // enciende. El hook `onRequest` ya exige `Host` y `Origin` locales.
+  app.get('/api/spies', async (): Promise<SpyStatus> => spies.status());
+
+  app.put('/api/spies', async (request, reply): Promise<SpyStatus | undefined> => {
+    const parsed = SpyRequest.safeParse(request.body);
+    if (!parsed.success) {
+      await reply
+        .code(400)
+        .send({ error: parsed.error.issues[0]?.message ?? 'Petición no válida' });
+      return undefined;
+    }
+    const current = spies;
+    try {
+      if (!parsed.data.enabled) return await current.disable();
+      const graph = hub.currentGraph ?? (await discoverTopology(connection)).graph;
+      const status = await current.enable(graph);
+      // La conexión cambió mientras se creaban: no se dejan en el LocalStack anterior.
+      if (current !== spies) {
+        await dropSpies(current);
+        return spies.status();
+      }
+      request.log.info({ spied: status.spied }, 'Colas espía encendidas');
+      return status;
+    } catch (error) {
+      if (error instanceof LocalStackUnreachableError || isNetworkError(error)) {
+        await reply
+          .code(503)
+          .send({ error: `No se puede conectar con LocalStack en ${connection.endpoint}` });
+        return undefined;
+      }
+      const rejected = rejectedBy(error);
+      if (rejected) {
+        await reply.code(400).send({ error: `LocalStack ha rechazado la petición (${rejected})` });
+        return undefined;
+      }
+      throw error;
+    }
   });
 
   // Acciones (ADR 0009): solo cuando el usuario pulsa el botón, y solo sobre lo que existe. El hook
@@ -345,6 +437,12 @@ export function buildApp(config: Config, options: AppOptions = {}) {
   app.addHook('preClose', async () => {
     hub.stop();
     for (const res of streams) res.end();
+    // Lo que Pulse creó no se queda en LocalStack. Sin esperar de más: si no responde, la próxima
+    // vez que se enciendan se barre lo que quedara.
+    await Promise.race([
+      dropSpies(spies),
+      new Promise((resolve) => setTimeout(resolve, SPY_CLEANUP_MS).unref()),
+    ]);
   });
 
   if (options.staticDir) {
