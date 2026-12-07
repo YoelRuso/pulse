@@ -37,7 +37,7 @@ function ResourceNodeComponent({ id, data }: NodeProps<ResourceNodeType>) {
 
   return (
     <div
-      className={`relative flex items-center gap-2.5 overflow-visible rounded-lg border bg-surface py-0 pr-2.5 pl-3.5 shadow-md shadow-black/40 transition-[border-color,opacity] duration-300 ${ring} ${dimmed ? 'opacity-30' : ''} ${selected ? 'outline-2 outline-offset-2 outline-soft' : ''}`}
+      className={`relative flex items-center gap-2.5 overflow-visible rounded-lg border bg-surface py-0 pr-2.5 pl-3.5 shadow-md shadow-black/40 transition-[border-color,opacity] duration-300 ${ring} ${dimmed ? 'opacity-45' : ''} ${selected ? 'outline-2 outline-offset-2 outline-soft' : ''}`}
       style={{ width: NODE_WIDTH, height: NODE_HEIGHT }}
       // El nombre se corta para que todos los nodos midan lo mismo: completo al pasar el ratón.
       title={

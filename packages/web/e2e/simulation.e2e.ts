@@ -78,7 +78,7 @@ test('al ejecutar un flujo se atenúa lo que no participa', async ({ page }) => 
 
   await page.getByRole('button', { name: 'Paso a paso' }).click();
 
-  await expect(outside).toHaveCSS('opacity', '0.3');
+  await expect(outside).toHaveCSS('opacity', '0.45');
   await expect(inside).toHaveCSS('opacity', '1');
 });
 

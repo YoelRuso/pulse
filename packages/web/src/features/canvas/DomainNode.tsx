@@ -9,9 +9,9 @@ export type DomainNodeType = Node<{ label: string; count: number }, 'domain'>;
 
 function DomainNodeComponent({ data }: NodeProps<DomainNodeType>) {
   return (
-    <div className="h-full w-full rounded-xl border border-[#3d4654] bg-soft/[0.035]">
+    <div className="h-full w-full rounded-xl border border-[#525c69] bg-soft/[0.035]">
       <div
-        className="flex items-center gap-2 rounded-t-xl border-b border-[#3d4654]/70 bg-soft/[0.06] px-4"
+        className="flex items-center gap-2 rounded-t-xl border-b border-[#525c69]/70 bg-soft/[0.06] px-4"
         style={{ height: GROUP_LABEL_SPACE - 12 }}
       >
         <p className="truncate text-xs font-semibold tracking-wide text-soft uppercase">
