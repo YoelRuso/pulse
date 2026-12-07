@@ -29,6 +29,12 @@ import {
 import { LiveHub, type LiveHubOptions } from './live/hub.js';
 import { collectQueueStats, translateQueueStats } from './live/queueStats.js';
 import { detectLocalStacks, probeLocalStack, type Probe } from './localstack/health.js';
+import {
+  collectLambdaLogs,
+  LambdaLogReader,
+  LogCursor,
+  type LambdaInvocation,
+} from './trace/lambdaLogs.js';
 import { collectPeek, translatePeek, type PeekedMessage } from './trace/peek.js';
 
 export interface AppOptions {
@@ -44,6 +50,8 @@ export interface AppOptions {
   queueStats?: (connection: Connection) => Promise<Record<string, QueueStats>>;
   /** Mensajes de las colas para el recorrido en vivo (ADR 0010). Por defecto, sin consumirlos. */
   peek?: (connection: Connection) => Promise<PeekedMessage[]>;
+  /** Invocaciones de Lambda leídas de sus logs (ADR 0010). Por defecto, de CloudWatch Logs. */
+  invocations?: (connection: Connection) => Promise<LambdaInvocation[]>;
   /** Acción a petición del usuario (ADR 0009). Por defecto, contra LocalStack. */
   runAction?: (connection: Connection, request: ActionRequest) => Promise<ActionResult>;
   /** Ritmo del vigilante del modo En vivo (las pruebas lo aceleran). */
@@ -65,6 +73,7 @@ function defaultSources(config: Config) {
     topology: () => Promise<Topology>;
     queueStats: () => Promise<Record<string, QueueStats>>;
     peek: () => Promise<PeekedMessage[]>;
+    invocations: () => Promise<LambdaInvocation[]>;
     runAction: (request: ActionRequest) => Promise<ActionResult>;
   } | null = null;
   const forConnection = (connection: Connection) => {
@@ -77,6 +86,12 @@ function defaultSources(config: Config) {
         topology: () => discover(discoverers),
         queueStats: async () => translateQueueStats(await collectQueueStats(clients.sqs)),
         peek: async () => translatePeek(await collectPeek(clients.sqs, connection.endpoint)),
+        // Dónde se quedó la lectura y las invocaciones a medias: viven lo que viva la conexión.
+        invocations: (() => {
+          const cursor = new LogCursor();
+          const reader = new LambdaLogReader();
+          return async () => reader.read(await collectLambdaLogs(clients.logs, cursor));
+        })(),
         runAction: (request) => runAction(awsActionPorts(clients), request),
       };
     }
@@ -86,6 +101,7 @@ function defaultSources(config: Config) {
     topology: (connection: Connection) => forConnection(connection).topology(),
     queueStats: (connection: Connection) => forConnection(connection).queueStats(),
     peek: (connection: Connection) => forConnection(connection).peek(),
+    invocations: (connection: Connection) => forConnection(connection).invocations(),
     runAction: (connection: Connection, request: ActionRequest) =>
       forConnection(connection).runAction(request),
   };
@@ -263,6 +279,7 @@ export function buildApp(config: Config, options: AppOptions = {}) {
       topology: discoverTopology,
       queueStats: options.queueStats ?? defaults.queueStats,
       peek: options.peek ?? defaults.peek,
+      invocations: options.invocations ?? defaults.invocations,
     },
     () => connection,
     { ...options.live, onError: (error) => app.log.warn({ err: error }, 'Lectura en vivo') },

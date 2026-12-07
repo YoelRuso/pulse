@@ -3,6 +3,7 @@
 import type { Graph, Hop } from '@pulse/shared';
 import { describe, expect, it } from 'vitest';
 import { eventBody, snsBody } from './testBodies.js';
+import type { LambdaInvocation } from './lambdaLogs.js';
 import type { PeekedMessage } from './peek.js';
 import { Tracer } from './tracer.js';
 
@@ -201,5 +202,138 @@ describe('Tracer', () => {
     const message = execution!.hops[0]!.message as string;
     expect(message).toHaveLength(11);
     expect(message.endsWith('…')).toBe(true);
+  });
+});
+
+describe('Tracer: invocaciones de Lambda', () => {
+  // Los logs nombran la función por su nombre, no por su ARN: el grafo de prueba la etiqueta.
+  const NAMED: Graph = {
+    nodes: GRAPH.nodes.map((n) => (n.id === FN ? { ...n, label: 'procesar' } : n)),
+    edges: GRAPH.edges,
+  };
+  const invocation = (extra: Partial<LambdaInvocation> = {}): LambdaInvocation => ({
+    functionName: 'procesar',
+    requestId: 'req-1',
+    startedAt: '2026-12-07T10:00:01.000Z',
+    failed: false,
+    ...extra,
+  });
+
+  it('sin ejecución previa crea la ejecución con un salto deducido desde su único origen', () => {
+    const [execution] = new Tracer().ingestInvocations(
+      [invocation({ correlationId: 'corr-1', durationMs: 2.6, event: 'OrderCreated' })],
+      NAMED,
+    );
+    expect(execution).toMatchObject({ id: 'corr-1', correlationId: 'corr-1' });
+    expect(path(execution!.hops)).toEqual([[ORDERS, FN, 'ok', 'inferred']]);
+    expect(execution!.hops[0]).toMatchObject({
+      transport: 'SQS → Lambda (3 ms)',
+      at: '2026-12-07T10:00:01.000Z',
+      event: 'OrderCreated',
+      message: { requestId: 'req-1', durationMs: 2.6 },
+    });
+  });
+
+  it('un reintento que falla igual no vuelve a enviar la ejecución', () => {
+    const tracer = new Tracer();
+    const failed = (requestId: string) =>
+      invocation({ requestId, correlationId: 'corr-1', failed: true, error: 'boom' });
+    expect(tracer.ingestInvocations([failed('r1')], NAMED)).toHaveLength(1);
+    expect(tracer.ingestInvocations([failed('r2'), failed('r3')], NAMED)).toEqual([]);
+  });
+
+  it('si el log del fallo llega antes que la DLQ, el salto a la Lambda acaba visto y la DLQ va al final', () => {
+    const tracer = new Tracer();
+    tracer.ingestInvocations(
+      [
+        invocation({
+          correlationId: 'corr-1',
+          failed: true,
+          startedAt: '2026-12-07T10:00:05.000Z',
+        }),
+      ],
+      NAMED,
+    );
+    const [execution] = tracer.ingest(
+      [msg(DLQ, 'd1', snsBody(ORDER), { deadLetterSource: ORDERS, receiveCount: 3 })],
+      NAMED,
+    );
+    expect(path(execution!.hops)).toEqual([
+      [TOPIC, ORDERS, 'ok', 'observed'],
+      [ORDERS, FN, 'error', 'observed'],
+      [ORDERS, DLQ, 'dlq', 'observed'],
+    ]);
+    // El envío original es de las 10:00:00; la DLQ llega después del último intento.
+    expect(execution!.hops[2]!.at).toBe('2026-12-07T10:00:05.001Z');
+  });
+
+  it('sin duración el transporte no la menciona', () => {
+    const [execution] = new Tracer().ingestInvocations([invocation()], NAMED);
+    expect(execution!.hops[0]!.transport).toBe('SQS → Lambda');
+  });
+
+  it('si la ejecución ya pasó por el origen, el salto es visto', () => {
+    const tracer = new Tracer();
+    tracer.ingest([msg(ORDERS, 'm1', snsBody(ORDER))], NAMED);
+    const [execution] = tracer.ingestInvocations([invocation({ correlationId: 'corr-1' })], NAMED);
+    expect(path(execution!.hops)).toEqual([
+      [TOPIC, ORDERS, 'ok', 'observed'],
+      [ORDERS, FN, 'ok', 'observed'],
+    ]);
+  });
+
+  it('una invocación fallida es un salto de error con su mensaje', () => {
+    const [execution] = new Tracer().ingestInvocations(
+      [invocation({ correlationId: 'corr-1', failed: true, error: 'boom' })],
+      NAMED,
+    );
+    expect(path(execution!.hops)).toEqual([[ORDERS, FN, 'error', 'inferred']]);
+    expect(execution!.hops[0]!.message).toMatchObject({ error: 'boom' });
+  });
+
+  it('el fallo visto en los logs gana a la deducción de la DLQ y no se duplica', () => {
+    const body = snsBody(JSON.stringify(eventBody({ orderId: '1', correlationId: 'corr-1' })));
+    const dlq = msg(DLQ, 'd1', body, { deadLetterSource: ORDERS, receiveCount: 3 });
+    const failed = invocation({ correlationId: 'corr-1', failed: true, error: 'boom' });
+    const errors = (hops: readonly Hop[]) =>
+      path(hops.filter((h) => h.from === ORDERS && h.to === FN && h.status === 'error'));
+
+    const a = new Tracer();
+    a.ingest([dlq], NAMED);
+    const [afterLogs] = a.ingestInvocations([failed], NAMED);
+    expect(errors(afterLogs!.hops)).toEqual([[ORDERS, FN, 'error', 'observed']]);
+
+    const b = new Tracer();
+    b.ingestInvocations([failed], NAMED);
+    const [afterDlq] = b.ingest([dlq], NAMED);
+    // Con los logs primero el origen aún no estaba visto: queda uno solo, aunque deducido.
+    expect(errors(afterDlq!.hops)).toHaveLength(1);
+  });
+
+  it('sin correlación la ejecución es lambda:<requestId>', () => {
+    const [execution] = new Tracer().ingestInvocations([invocation()], NAMED);
+    expect(execution!.id).toBe('lambda:req-1');
+    expect(execution).not.toHaveProperty('correlationId');
+  });
+
+  it('una función que no está en el grafo no produce ejecución', () => {
+    const tracer = new Tracer();
+    expect(tracer.ingestInvocations([invocation({ functionName: 'otra' })], NAMED)).toEqual([]);
+    expect(tracer.list()).toEqual([]);
+  });
+
+  it('con varios orígenes posibles y sin ejecución previa que los distinga no la produce', () => {
+    const other = arn('sqs', 'otra-cola');
+    const two: Graph = {
+      nodes: [...NAMED.nodes, node(other, 'queue')],
+      edges: [...NAMED.edges, edge(other, FN)],
+    };
+    const tracer = new Tracer();
+    expect(tracer.ingestInvocations([invocation({ correlationId: 'corr-1' })], two)).toEqual([]);
+    expect(tracer.list()).toEqual([]);
+    // Si la ejecución ya pasó por uno de los dos, ese es el origen.
+    tracer.ingest([msg(ORDERS, 'm1', snsBody(ORDER))], two);
+    const [execution] = tracer.ingestInvocations([invocation({ correlationId: 'corr-1' })], two);
+    expect(path(execution!.hops).at(-1)).toEqual([ORDERS, FN, 'ok', 'observed']);
   });
 });

@@ -33,6 +33,7 @@ async function start(visible: () => number = () => 2) {
     discoverTopology: async () => TOPOLOGY,
     queueStats: async () => ({ q: { visible: visible(), inFlight: 0, delayed: 0 } }),
     peek: async () => [],
+    invocations: async () => [],
     live: { statsMs: 50, topologyMs: 1000 },
   });
   await app.listen({ port: 0, host: '127.0.0.1' });
