@@ -109,6 +109,11 @@ function findKey(value: unknown, keys: readonly string[], deep: boolean): string
   return undefined;
 }
 
+/** Identificador de correlación de un valor ya leído, con los mismos nombres que el resto de Pulse. */
+export function findCorrelationId(value: unknown): string | undefined {
+  return findKey(value, CORRELATION_KEYS, true);
+}
+
 /** Quita el alias o la versión: `…:function:f:$LATEST` es el mismo nodo que `…:function:f`. */
 export function functionBaseArn(arn: string): string {
   const parts = arn.split(':');

@@ -4,6 +4,7 @@
 // Sin nadie escuchando no hace ninguna petición.
 import type { Connection, Graph, LiveEvent, QueueStats, Topology } from '@pulse/shared';
 import { isNetworkError, LocalStackUnreachableError } from '../discovery/discover.js';
+import type { LambdaInvocation } from '../trace/lambdaLogs.js';
 import type { PeekedMessage } from '../trace/peek.js';
 import { Tracer } from '../trace/tracer.js';
 
@@ -12,6 +13,8 @@ export interface LiveSources {
   topology: (connection: Connection) => Promise<Topology>;
   /** Mensajes de cada cola, leídos sin consumirlos. Sin esta fuente no hay recorrido en vivo. */
   peek?: (connection: Connection) => Promise<PeekedMessage[]>;
+  /** Invocaciones de Lambda que se completan desde la lectura anterior, leídas de sus logs. */
+  invocations?: (connection: Connection) => Promise<LambdaInvocation[]>;
 }
 
 export interface LiveHubOptions {
@@ -32,7 +35,7 @@ export interface LiveHubOptions {
 const LATE_TRACES = 50;
 
 type Kind = 'health' | 'topology' | 'stats';
-type Reading = 'topology' | 'stats' | 'trace';
+type Reading = 'topology' | 'stats' | 'trace' | 'logs';
 type Listener = (event: LiveEvent) => void;
 
 const unreachable = (error: unknown) =>
@@ -120,6 +123,9 @@ export class LiveHub {
     ];
     if (this.sources.peek) {
       this.timers.push(setInterval(() => void this.readTrace(), this.traceMs));
+    }
+    if (this.sources.invocations) {
+      this.timers.push(setInterval(() => void this.readLogs(), this.traceMs));
     }
   }
 
@@ -209,6 +215,17 @@ export class LiveHub {
     return this.read('trace', peek, (messages) => {
       if (!this.graph) return;
       for (const execution of this.tracer.ingest(messages, this.graph)) {
+        this.emit(null, { type: 'trace', execution });
+      }
+    });
+  }
+
+  private readLogs(): Promise<void> {
+    const invocations = this.sources.invocations;
+    if (!invocations || !this.graph) return Promise.resolve();
+    return this.read('logs', invocations, (found) => {
+      if (!this.graph) return;
+      for (const execution of this.tracer.ingestInvocations(found, this.graph)) {
         this.emit(null, { type: 'trace', execution });
       }
     });
