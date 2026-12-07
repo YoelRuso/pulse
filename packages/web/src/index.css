@@ -176,3 +176,16 @@ button:focus-visible {
     animation: none;
   }
 }
+
+/*
+ * Barra de título propia de la app de escritorio en Windows (ver `hasCustomTitleBar`): la
+ * cabecera mueve la ventana al arrastrarla, y lo interactivo de dentro sigue recibiendo clics.
+ */
+.titlebar {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}

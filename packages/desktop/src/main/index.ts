@@ -11,6 +11,13 @@ import { ALLOWED_PERMISSIONS, isAllowedNavigation, isExternalLink } from './secu
 /** En desarrollo la ventana carga el Vite del front para tener recarga en caliente. */
 const DEV = process.argv.includes('--dev');
 const DEV_URL = 'http://localhost:5173';
+/** Barra de título propia: solo en Windows, que es donde se distribuye la app. */
+const CUSTOM_TITLE_BAR = process.platform === 'win32';
+/**
+ * Alto de los botones del sistema: la cabecera del front mide 56 px (`h-14` en AppHeader) y se
+ * deja fuera su borde inferior, que si no quedaría tapado bajo los botones.
+ */
+const TITLE_BAR_HEIGHT = 55;
 
 let mainWindow: BrowserWindow | null = null;
 let server: ReturnType<typeof buildApp> | null = null;
@@ -80,6 +87,18 @@ async function createWindow(appOrigin: string) {
     title: 'Pulse',
     backgroundColor: '#0E1116', // sin destello blanco al abrir
     autoHideMenuBar: true,
+    // En Windows, la cabecera de Pulse hace de barra de título: sin la franja del sistema (que
+    // toma el color de acento de Windows) y con los botones de la ventana sobre la cabecera.
+    ...(CUSTOM_TITLE_BAR
+      ? {
+          titleBarStyle: 'hidden' as const,
+          titleBarOverlay: {
+            color: '#12161C', // --color-panel, el fondo de la cabecera
+            symbolColor: '#C5CED8', // --color-soft
+            height: TITLE_BAR_HEIGHT,
+          },
+        }
+      : {}),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -110,6 +129,11 @@ async function loadWithRetry(win: BrowserWindow, url: string) {
     }
   }
 }
+
+// La versión sin empaquetar (desarrollo y E2E) usa su propia carpeta de datos: si no, el bloqueo
+// de instancia única la cerraría al arrancar con la Pulse instalada abierta, y las dos
+// compartirían preferencias y proyecto recordado.
+if (!app.isPackaged) app.setPath('userData', `${app.getPath('userData')}-desarrollo`);
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();

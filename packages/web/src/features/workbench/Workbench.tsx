@@ -16,6 +16,7 @@ import { useWorkbenchStore } from '../../store/workbench.js';
 import { availableViews, type SourceViews } from './sourceViews.js';
 import { ActivityBar } from './ActivityBar.js';
 import { ProjectPanel } from './ProjectPanel.js';
+import { ProjectRail } from './ProjectRail.js';
 import { SidePanel } from './SidePanel.js';
 import { useWorkbenchShortcuts } from './useShortcuts.js';
 
@@ -136,6 +137,7 @@ function WideWorkbench({ graph, sourceViews = {}, nodeActions, children }: Workb
           </div>
         </Panel>
       </Group>
+      <ProjectRail />
     </div>
   );
 }

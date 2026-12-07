@@ -26,6 +26,15 @@ export function isDesktop(): boolean {
 }
 
 /**
+ * La app de escritorio en Windows no tiene barra de título del sistema: la cabecera hace de barra
+ * (se arrastra para mover la ventana) y los botones de la ventana se dibujan sobre ella, a la
+ * derecha. Ver `CUSTOM_TITLE_BAR` en el proceso principal.
+ */
+export function hasCustomTitleBar(): boolean {
+  return isDesktop() && window.pulse?.platform === 'win32';
+}
+
+/**
  * Acceso al proyecto abierto en la app de escritorio, con las respuestas validadas: lo que llega
  * por IPC se trata como cualquier entrada externa. `null` en el navegador.
  */
