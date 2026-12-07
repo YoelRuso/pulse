@@ -6,6 +6,13 @@ cambiar la API.
 
 ## [Sin publicar]
 
+### Lienzo
+
+- Conexiones más ordenadas: las que salen de un mismo recurso comparten tronco y se abren al
+  llegar, y «Por recorrido» y las cajas de «Por dominio» ya no se cortan en filas, así que ninguna
+  conexión vuelve hacia atrás. Las conexiones entre dos dominios van por un solo cable. Con
+  UrbanMove, «Por dominio» pasa de 72 a 56 quiebres y «Por recorrido» de 32 a 16.
+
 ## [0.2.0] - 2026-12-07
 
 Cubre el nivel 4 del plan: el recorrido en vivo. Cada mensaje real que pasa por LocalStack se
