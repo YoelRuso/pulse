@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../config.js';
 import { createClients } from '../discovery/clients.js';
 import { collectSqs } from '../discovery/sqs.js';
-import { collectQueueStats, translateQueueStats } from '../live/queueStats.js';
+import { collectPeek, translatePeek } from '../trace/peek.js';
 import { awsActionPorts, runAction, TargetNotFoundError } from './run.js';
 
 const config = loadConfig({});
@@ -37,9 +37,13 @@ describe.runIf(up)('acciones contra LocalStack', () => {
       .find((a) => a?.endsWith(':demo-notifications-queue'));
     if (!arn) throw new Error('Falta demo-notifications-queue: pnpm infra:reset');
     const account = arn.split(':')[4] ?? '';
-    const visible = async () =>
-      translateQueueStats(await collectQueueStats(clients.sqs))[arn]?.visible ?? 0;
-    return { arn, account, visible };
+    // Otras pruebas (el recorrido en vivo) escriben en esta cola a la vez: no se cuentan los
+    // mensajes, se busca el propio. Se lee sin consumir, así que no molesta a nadie.
+    const has = async (match: (m: { messageId: string; body: string }) => boolean) =>
+      translatePeek(await collectPeek(clients.sqs, config.endpoint)).some(
+        (m) => m.queue === arn && match(m),
+      );
+    return { arn, account, has };
   }
 
   async function eventually(check: () => Promise<boolean>, ms = 5000) {
@@ -51,30 +55,30 @@ describe.runIf(up)('acciones contra LocalStack', () => {
     return false;
   }
 
-  it('un mensaje enviado a una cola sube su contador', async () => {
-    const { arn, visible } = await notifications();
-    const before = await visible();
+  it('un mensaje enviado a una cola llega a ella', async () => {
+    const { arn, has } = await notifications();
     const { id } = await runAction(ports, {
       action: 'sqs-send',
       target: arn,
       body: '{"prueba":"pulse"}',
     });
     expect(id).not.toBe('');
-    expect(await visible()).toBe(before + 1);
+    expect(await eventually(() => has((m) => m.messageId === id))).toBe(true);
   });
 
   it('subir un objeto al bucket dispara su notificación a la cola', async () => {
-    const { visible } = await notifications();
-    const before = await visible();
+    const { has } = await notifications();
+    // Una clave por ejecución: la notificación que se busca es la de este objeto y no otra.
+    const key = `pulse-pruebas/integracion-${Date.now()}.json`;
     const { id } = await runAction(ports, {
       action: 's3-put',
       target: 'arn:aws:s3:::demo-receipts',
-      key: 'pulse-pruebas/integracion.json',
+      key,
       body: '{"prueba":"pulse"}',
       contentType: 'application/json',
     });
     expect(id).not.toBe('');
-    expect(await eventually(async () => (await visible()) > before)).toBe(true);
+    expect(await eventually(() => has((m) => m.body.includes(key)))).toBe(true);
   });
 
   it('invoca la Lambda y devuelve su respuesta y su log', async () => {

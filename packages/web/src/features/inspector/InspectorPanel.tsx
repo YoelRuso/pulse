@@ -19,6 +19,9 @@ const TABS: readonly TabItem<TabId>[] = [
   { id: 'resource', label: 'Recurso' },
 ];
 
+/** De dónde sale el dominio de un recurso en vivo (ADR 0011). */
+const GROUP_SOURCE = { tag: 'por su etiqueta', name: 'deducido del nombre' } as const;
+
 type NodeActions = ((node: GraphNode) => ReactNode) | undefined;
 
 export function InspectorPanel({
@@ -73,16 +76,19 @@ function NodeDetail({
         {node.resource && (
           <p className="mt-1.5 font-mono text-[11px] break-all text-muted">{node.resource}</p>
         )}
+        {node.group && (
+          <p className="mt-1.5 text-xs text-muted">
+            Dominio <span className="font-semibold text-soft">{node.group}</span>
+            {node.groupSource && <> · {GROUP_SOURCE[node.groupSource]}</>}
+          </p>
+        )}
       </header>
 
       {source === 'live' ? (
         // En vivo no hay saltos: Entrada y Salida dirían siempre que no hay mensajes.
         <section aria-label="Contadores en vivo" className="flex flex-col gap-3 px-4 py-3.5">
           <ResourceFacts facts={resourceFacts(node.kind, stats, source)} />
-          <p className="text-[11px] text-muted">
-            Leídos de LocalStack cada dos segundos. El contenido de cada mensaje aún no se ve en
-            vivo.
-          </p>
+          <p className="text-[11px] text-muted">Leídos de LocalStack cada dos segundos.</p>
         </section>
       ) : (
         <Tabs label="Vista del recurso" items={TABS} active={tab} onChange={onTabChange}>

@@ -5,3 +5,4 @@ export * from './connection.js';
 export * from './live.js';
 export * from './actions.js';
 export * from './spies.js';
+export * from './messages.js';

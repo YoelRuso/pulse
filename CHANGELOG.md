@@ -6,6 +6,31 @@ cambiar la API.
 
 ## [Sin publicar]
 
+## [0.3.0] - 2026-12-07
+
+Mejoras de uso tras probar Pulse con una arquitectura real (UrbanMove): ver de nuevo toda la
+arquitectura después de una ejecución, dominios en vivo, el contenido de cada recurso y un lienzo
+más ordenado.
+
+### Modo En vivo
+
+- Después de ver una ejecución se vuelve a ver toda la arquitectura con «Mostrar todo», con Esc o
+  con un clic en una zona vacía del lienzo (#35).
+- La vista «Por dominio» ya agrupa los recursos descubiertos en LocalStack. El dominio sale de la
+  etiqueta del recurso (`pulse:domain`, `domain` o `Domain`) y, si no la tiene, se deduce de la
+  primera palabra del nombre. El detalle indica si es «por su etiqueta» o «deducido del nombre»
+  (ADR 0011, #36).
+- El detalle de una cola enseña los mensajes que tiene ahora, leídos sin consumirlos y
+  refrescados cada dos segundos; el de un tópico, un bus o una Lambda, los últimos que se han
+  visto llegar en las ejecuciones. Cada mensaje se despliega con su cuerpo formateado (#37).
+
+### Lienzo
+
+- Conexiones más ordenadas: las que salen de un mismo recurso comparten tronco y se abren al
+  llegar, y «Por recorrido» y las cajas de «Por dominio» ya no se cortan en filas, así que ninguna
+  conexión vuelve hacia atrás. Las conexiones entre dos dominios van por un solo cable. Con
+  UrbanMove, «Por dominio» pasa de 72 a 56 quiebres y «Por recorrido» de 32 a 16 (#38).
+
 ## [0.2.0] - 2026-12-07
 
 Cubre el nivel 4 del plan: el recorrido en vivo. Cada mensaje real que pasa por LocalStack se
@@ -93,5 +118,6 @@ con contadores en vivo, y acciones contra LocalStack.
 - `pnpm check` hace lo mismo que la CI: formato, lint, tipos, pruebas, build y E2E.
 - Decisiones documentadas en los ADR 0001 a 0009.
 
+[0.3.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.3.0
 [0.2.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.2.0
 [0.1.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.1.0

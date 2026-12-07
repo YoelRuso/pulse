@@ -1,14 +1,7 @@
 import ElkBundled from 'elkjs/lib/elk.bundled.js';
 import { describe, expect, it } from 'vitest';
 import { urbanMove } from '../simulation/fixture.js';
-import {
-  NO_DOMAIN,
-  buildElkGraph,
-  gridLayout,
-  longestChain,
-  readLayout,
-  routeOf,
-} from './layout.js';
+import { NO_DOMAIN, buildElkGraph, gridLayout, readLayout, routeOf } from './layout.js';
 import type { LayoutMode } from './layoutModes.js';
 import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 
@@ -96,6 +89,23 @@ describe('layoutGraph por modo', () => {
     expect(flow.groups).toEqual([]);
   });
 
+  // Ningún tramo de la ruta va hacia la izquierda: el grafo no se corta en filas.
+  const goesBack = (route: { x: number }[] = []) =>
+    route.some((p, i) => i > 0 && p.x < (route[i - 1]?.x ?? 0) - 0.5);
+
+  it('por recorrido: ninguna conexión vuelve hacia atrás', async () => {
+    const { routes } = await layout('flow');
+    for (const e of graph.edges) expect(goesBack(routes[e.id]), e.id).toBe(false);
+  });
+
+  it('por dominio: dentro de una caja ninguna conexión vuelve hacia atrás', async () => {
+    const { routes } = await layout('domain');
+    const group = new Map(graph.nodes.map((n) => [n.id, n.group ?? NO_DOMAIN]));
+    const inner = graph.edges.filter((e) => group.get(e.source) === group.get(e.target));
+    expect(inner.length).toBeGreaterThan(0);
+    for (const e of inner) expect(goesBack(routes[e.id]), e.id).toBe(false);
+  });
+
   it('por dominio: una caja por grupo que contiene a sus recursos', async () => {
     const { positions, groups } = await layout('domain');
     const domainOf = (n: (typeof graph.nodes)[number]) => n.group ?? NO_DOMAIN;
@@ -130,19 +140,6 @@ describe('layoutGraph por modo', () => {
   });
 });
 
-describe('longestChain', () => {
-  const edge = (source: string, target: string) => ({ source, target });
-
-  it('cuenta los recursos de la cadena más larga', () => {
-    const ids = new Set(['a', 'b', 'c', 'd']);
-    expect(longestChain(ids, [edge('a', 'b'), edge('b', 'c'), edge('a', 'd')])).toBe(3);
-  });
-
-  it('no se queda dando vueltas en un ciclo', () => {
-    expect(longestChain(new Set(['a', 'b']), [edge('a', 'b'), edge('b', 'a')])).toBe(2);
-  });
-});
-
 describe('casos límite de la disposición', () => {
   const node = (id: string, group?: string) => ({
     id,
@@ -170,6 +167,21 @@ describe('casos límite de la disposición', () => {
     const result = readLayout(await elk.layout(buildElkGraph(tricky, 'kind')), tricky);
     expect(Object.keys(result.positions).sort()).toEqual(['b', 'group:x']);
     expect(result.groups).toEqual([]);
+  });
+
+  it('las conexiones entre los mismos dos dominios comparten un solo cable', async () => {
+    const g = {
+      nodes: [node('a1', 'A'), node('a2', 'A'), node('b1', 'B'), node('b2', 'B')],
+      edges: [edge('a1', 'b1'), edge('a2', 'b2')],
+    };
+    const elkGraph = buildElkGraph(g, 'domain');
+    expect(elkGraph.edges).toHaveLength(1);
+    const { routes } = readLayout(await elk.layout(elkGraph), g);
+    const key = (p: { x: number; y: number }) => `${p.x},${p.y}`;
+    const first = new Set((routes['a1>b1'] ?? []).map(key));
+    const shared = (routes['a2>b2'] ?? []).filter((p) => first.has(key(p)));
+    // Como mínimo, los dos extremos del cable: la salida de A y la entrada de B.
+    expect(shared.length).toBeGreaterThanOrEqual(2);
   });
 
   it('un grupo vacío va a «Sin dominio»', async () => {
