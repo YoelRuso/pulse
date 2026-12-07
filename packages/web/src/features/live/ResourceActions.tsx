@@ -1,64 +1,60 @@
-// Sección «Enviar mensaje» del detalle en vivo (ADR 0009): publica en el tópico o envía a la cola
-// elegida a través del backend. Solo se envía al pulsar el botón; el resultado se ve en los
-// contadores en vivo.
-import { isFifo, type GraphNode } from '@pulse/shared';
+// Acciones del detalle en vivo (ADR 0009): publicar, enviar, invocar, poner un evento o subir un
+// objeto al recurso elegido, a través del backend. Solo se lanza al pulsar el botón; el resultado
+// se ve aquí y en los contadores en vivo.
+import type { ActionResult, GraphNode } from '@pulse/shared';
 import { useId, useState, type FormEvent } from 'react';
-import { actionFor, bodyKind, buildRequest, loadDraft, saveDraft, sendApi } from './sendDraft.js';
+import {
+  buildAction,
+  formFor,
+  jsonHint,
+  loadDraft,
+  runActionApi,
+  saveDraft,
+  type FieldSpec,
+  type FormSpec,
+  type Values,
+} from './actionForm.js';
 
 const input =
   'w-full min-w-0 rounded-md border border-line bg-canvas px-2.5 py-1.5 font-mono text-[12px] text-ink placeholder:text-muted focus-visible:border-accent';
 const primary =
   'min-h-9 rounded-lg bg-accent px-3 py-1.5 text-[13px] font-semibold text-canvas transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50';
+const output =
+  'max-h-60 overflow-auto rounded-lg border border-line bg-canvas p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-soft';
 
-type Feedback = { tone: 'ok' | 'err'; text: string } | null;
+type Feedback = { tone: 'ok' | 'err'; text: string; result?: ActionResult } | null;
 
-const BODY_HINT = {
-  empty: 'Escribe el mensaje.',
-  json: 'JSON válido.',
-  text: 'No es JSON: se enviará tal cual, como texto.',
-} as const;
-
-export function SendMessage({ node }: { node: GraphNode }) {
-  const action = actionFor(node.kind);
-  // Cada recurso tiene su formulario: al cambiar de recurso se rehace con su último mensaje.
-  return action ? <SendForm key={node.id} node={node} action={action} /> : null;
+export function ResourceActions({ node }: { node: GraphNode }) {
+  const spec = formFor(node);
+  // Cada recurso tiene su formulario: al cambiar de recurso se rehace con lo último escrito.
+  return spec ? <ActionForm key={node.id} node={node} spec={spec} /> : null;
 }
 
-function SendForm({
-  node,
-  action,
-}: {
-  node: GraphNode;
-  action: NonNullable<ReturnType<typeof actionFor>>;
-}) {
+function ActionForm({ node, spec }: { node: GraphNode; spec: FormSpec }) {
   const id = useId();
-  const [body, setBody] = useState(() => loadDraft(node.id));
-  const [groupId, setGroupId] = useState('');
+  const [values, setValues] = useState<Values>(() => loadDraft(node.id, spec));
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
-  const fifo = isFifo(node.id);
-  const verb = action === 'sns-publish' ? 'Publicar' : 'Enviar';
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const built = buildRequest(action, node.id, body, groupId);
+    const built = buildAction(spec, node.id, values);
     if (!built.ok) {
       setFeedback({ tone: 'err', text: built.message });
       return;
     }
-    saveDraft(node.id, body);
+    saveDraft(node.id, values);
     setBusy(true);
     setFeedback(null);
-    const res = await sendApi(built.request);
+    const res = await runActionApi(built.request);
     setBusy(false);
-    setFeedback(
-      res.ok
-        ? {
-            tone: 'ok',
-            text: `${verb === 'Publicar' ? 'Publicado' : 'Enviado'}: ${res.value.messageId}`,
-          }
-        : { tone: 'err', text: res.message },
-    );
+    if (!res.ok) {
+      setFeedback({ tone: 'err', text: res.message });
+    } else if (res.value.failed) {
+      setFeedback({ tone: 'err', text: 'La función ha fallado.', result: res.value });
+    } else {
+      setFeedback({ tone: 'ok', text: `${spec.done}: ${res.value.id}`, result: res.value });
+    }
   }
 
   return (
@@ -67,56 +63,98 @@ function SendForm({
       className="flex flex-col gap-2.5 border-t border-line px-4 py-3.5"
     >
       <h3 id={`${id}-title`} className="text-[13px] font-semibold">
-        {action === 'sns-publish' ? 'Publicar un mensaje' : 'Enviar un mensaje'}
+        {spec.title}
       </h3>
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-2.5" aria-busy={busy}>
-        <div className="flex flex-col gap-1">
-          <label htmlFor={`${id}-body`} className="text-xs text-muted">
-            Mensaje
-          </label>
-          <textarea
-            id={`${id}-body`}
-            rows={7}
-            spellCheck={false}
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            aria-describedby={`${id}-body-hint`}
-            className={`${input} resize-y leading-relaxed`}
+        {spec.fields.map((field) => (
+          <Field
+            key={field.name}
+            id={`${id}-${field.name}`}
+            field={field}
+            value={values[field.name] ?? ''}
+            onChange={(value) => setValues((prev) => ({ ...prev, [field.name]: value }))}
           />
-          <p id={`${id}-body-hint`} className="text-xs text-muted">
-            {BODY_HINT[bodyKind(body)]}
-          </p>
-        </div>
-        {fifo && (
-          <div className="flex flex-col gap-1">
-            <label htmlFor={`${id}-group`} className="text-xs text-muted">
-              Grupo de mensajes (FIFO)
-            </label>
-            <input
-              id={`${id}-group`}
-              required
-              spellCheck={false}
-              autoComplete="off"
-              value={groupId}
-              onChange={(e) => setGroupId(e.target.value)}
-              className={input}
-            />
-          </div>
-        )}
+        ))}
         <div>
           <button type="submit" className={primary} disabled={busy}>
-            {verb}
+            {spec.verb}
           </button>
         </div>
       </form>
-      <div role="status" aria-live="polite" className="text-[13px] break-all">
+      <div role="status" aria-live="polite" className="flex flex-col gap-2 text-[13px]">
         {feedback && (
-          <p className={feedback.tone === 'ok' ? 'text-ok' : 'text-err'}>{feedback.text}</p>
+          <>
+            <p className={`break-all ${feedback.tone === 'ok' ? 'text-ok' : 'text-err'}`}>
+              {feedback.text}
+            </p>
+            {feedback.result?.output !== undefined && (
+              <Output label="Respuesta" text={feedback.result.output} />
+            )}
+            {feedback.result?.logs !== undefined && (
+              <Output label="Log" text={feedback.result.logs} />
+            )}
+          </>
         )}
       </div>
       <p className="text-[11px] text-muted">
         Llega a LocalStack de verdad: lo procesará quien esté suscrito o escuchando.
       </p>
     </section>
+  );
+}
+
+function Field({
+  id,
+  field,
+  value,
+  onChange,
+}: {
+  id: string;
+  field: FieldSpec;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const hintId = field.json ? `${id}-hint` : undefined;
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-xs text-muted">
+        {field.label}
+      </label>
+      {field.multiline ? (
+        <textarea
+          id={id}
+          rows={6}
+          spellCheck={false}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-describedby={hintId}
+          className={`${input} resize-y leading-relaxed`}
+        />
+      ) : (
+        <input
+          id={id}
+          required
+          spellCheck={false}
+          autoComplete="off"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className={input}
+        />
+      )}
+      {field.json && (
+        <p id={hintId} className="text-xs text-muted">
+          {jsonHint(value, field.json)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Output({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-xs text-muted">{label}</p>
+      <pre className={output}>{text}</pre>
+    </div>
   );
 }

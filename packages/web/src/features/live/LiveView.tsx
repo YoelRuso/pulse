@@ -13,7 +13,7 @@ import { ConnectionPanel } from './ConnectionPanel.js';
 import type { TopologyState } from './topologyState.js';
 import { useConnection } from './useConnection.js';
 import { useLiveEvents } from './useLiveEvents.js';
-import { SendMessage } from './SendMessage.js';
+import { ResourceActions } from './ResourceActions.js';
 import { useTopology } from './useTopology.js';
 
 const EMPTY_GRAPH: Graph = { nodes: [], edges: [] };
@@ -95,7 +95,7 @@ export function LiveView() {
       <AppHeader projectName="LocalStack" status={headerStatus(state, connection)} />
       <Workbench
         graph={graph}
-        nodeActions={(node) => <SendMessage node={node} />}
+        nodeActions={(node) => <ResourceActions node={node} />}
         sourceViews={{
           // El formulario empieza con la conexión del backend: se rehace una sola vez, cuando
           // llega. Después conserva lo escrito y el mensaje de «Conectar».
