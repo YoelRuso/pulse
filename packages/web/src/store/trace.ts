@@ -8,13 +8,24 @@ export interface NodeStats {
   errors: number;
   /** Mensajes que han entrado y aún no han salido. Solo tiene sentido en las colas. */
   queued: number;
+  /** Mensajes que un consumidor tiene entre manos. Solo lo sabe el modo En vivo (SQS). */
+  inFlight: number;
+  /** Mensajes enviados con retraso que aún no se pueden recibir. Solo en vivo. */
+  delayed: number;
 }
 
 export type NodeActivity = 'idle' | 'running' | 'error';
 
 export type EdgeState = 'idle' | 'active' | 'active-error' | 'done' | 'error';
 
-export const EMPTY_STATS: NodeStats = { received: 0, sent: 0, errors: 0, queued: 0 };
+export const EMPTY_STATS: NodeStats = {
+  received: 0,
+  sent: 0,
+  errors: 0,
+  queued: 0,
+  inFlight: 0,
+  delayed: 0,
+};
 
 export const edgeKey = (from: string, to: string) => `${from}>${to}`;
 

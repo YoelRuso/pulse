@@ -2,7 +2,7 @@
 // nuevo. Una petición nueva cancela la anterior, así una respuesta lenta (de un LocalStack que ya
 // no es el elegido) nunca pisa a una más reciente.
 import { useCallback, useEffect, useReducer, useRef } from 'react';
-import { fetchTopology } from './topologyClient.js';
+import { fetchTopology, type TopologyResult } from './topologyClient.js';
 import { INITIAL_TOPOLOGY, topologyReducer } from './topologyState.js';
 
 /**
@@ -34,5 +34,12 @@ export function useTopology(connectionKey: string | null) {
     return () => current.current?.abort();
   }, [refresh, connectionKey]);
 
-  return { ...state, refresh };
+  /** Una topología o un fallo que llega por el canal en vivo, sin haberla pedido. */
+  const receive = useCallback((result: TopologyResult) => {
+    // Lo que llega por el canal es más reciente que una petición que aún no ha vuelto.
+    current.current?.abort();
+    dispatch({ type: 'done', result });
+  }, []);
+
+  return { ...state, refresh, receive };
 }

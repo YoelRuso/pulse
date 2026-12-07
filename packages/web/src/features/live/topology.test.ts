@@ -1,6 +1,7 @@
 import type { Topology } from '@pulse/shared';
 import { describe, expect, it } from 'vitest';
 import { BACKEND_MISSING, fetchTopology } from './topologyClient.js';
+import { parseLiveEvent } from './liveEvents.js';
 import { INITIAL_TOPOLOGY, topologyReducer } from './topologyState.js';
 
 const TOPOLOGY: Topology = {
@@ -93,5 +94,14 @@ describe('topologyReducer', () => {
       loading: false,
       error: { kind: 'unreachable', message: 'caído' },
     });
+  });
+});
+
+describe('parseLiveEvent', () => {
+  it('acepta un evento válido y descarta lo que no se entiende', () => {
+    const stats = { type: 'stats', at: '2026-12-07T10:00:00.000Z', queues: {} };
+    expect(parseLiveEvent(JSON.stringify(stats))).toEqual(stats);
+    expect(parseLiveEvent('{roto')).toBeNull();
+    expect(parseLiveEvent(JSON.stringify({ type: 'stats', queues: 3 }))).toBeNull();
   });
 });
