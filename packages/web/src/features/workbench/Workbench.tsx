@@ -13,6 +13,7 @@ import {
   type PanelImperativeHandle,
 } from 'react-resizable-panels';
 import { useWorkbenchStore } from '../../store/workbench.js';
+import { availableViews, type SourceViews } from './sourceViews.js';
 import { ActivityBar } from './ActivityBar.js';
 import { ProjectPanel } from './ProjectPanel.js';
 import { SidePanel } from './SidePanel.js';
@@ -49,10 +50,10 @@ function useSyncPanel(
 export interface WorkbenchProps {
   graph: Graph;
   /**
-   * Contenido de la vista Escenarios del panel izquierdo; lo pone la fuente de datos. Sin él (en
-   * vivo no hay escenarios) la vista desaparece de la barra de actividad.
+   * Vistas del panel izquierdo que pone la fuente de datos: escenarios en la simulación, conexión
+   * en vivo. Una vista que no se da desaparece de la barra de actividad.
    */
-  scenarioView?: ReactNode;
+  sourceViews?: SourceViews;
   /** Zona central: controles, lienzo y tabla de ejecución. */
   children: ReactNode;
 }
@@ -65,7 +66,7 @@ export function Workbench(props: WorkbenchProps) {
 const separatorClass =
   'w-px bg-line transition-colors data-[separator=hover]:bg-accent/60 data-[separator=active]:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-accent';
 
-function WideWorkbench({ graph, scenarioView, children }: WorkbenchProps) {
+function WideWorkbench({ graph, sourceViews = {}, children }: WorkbenchProps) {
   const sideOpen = useWorkbenchStore((s) => s.sideOpen);
   const projectOpen = useWorkbenchStore((s) => s.projectOpen);
   const setSideOpen = useWorkbenchStore((s) => s.setSideOpen);
@@ -85,7 +86,7 @@ function WideWorkbench({ graph, scenarioView, children }: WorkbenchProps) {
 
   return (
     <div className="flex min-h-0 flex-1">
-      <ActivityBar orientation="vertical" hasScenarios={scenarioView !== undefined} />
+      <ActivityBar orientation="vertical" available={availableViews(sourceViews)} />
       <Group
         id="pulse-workbench"
         orientation="horizontal"
@@ -109,7 +110,7 @@ function WideWorkbench({ graph, scenarioView, children }: WorkbenchProps) {
         >
           {/* Plegado mide 0 px pero sus controles seguirían en el orden del Tab: se oculta. */}
           <div hidden={!sideOpen} className="h-full">
-            <SidePanel graph={graph} scenarioView={scenarioView} />
+            <SidePanel graph={graph} sourceViews={sourceViews} />
           </div>
         </Panel>
         <Separator aria-label="Ancho del panel izquierdo" className={separatorClass} />
@@ -137,7 +138,7 @@ function WideWorkbench({ graph, scenarioView, children }: WorkbenchProps) {
   );
 }
 
-function NarrowWorkbench({ graph, scenarioView, children }: WorkbenchProps) {
+function NarrowWorkbench({ graph, sourceViews = {}, children }: WorkbenchProps) {
   const sideOpen = useWorkbenchStore((s) => s.sideOpen);
   const setSideOpen = useWorkbenchStore((s) => s.setSideOpen);
 
@@ -146,7 +147,7 @@ function NarrowWorkbench({ graph, scenarioView, children }: WorkbenchProps) {
 
   return (
     <div className="flex flex-col">
-      <ActivityBar orientation="horizontal" hasScenarios={scenarioView !== undefined} />
+      <ActivityBar orientation="horizontal" available={availableViews(sourceViews)} />
       <div className="relative">
         {sideOpen && (
           <div
@@ -155,7 +156,7 @@ function NarrowWorkbench({ graph, scenarioView, children }: WorkbenchProps) {
               if (e.key === 'Escape') setSideOpen(false);
             }}
           >
-            <SidePanel graph={graph} scenarioView={scenarioView} />
+            <SidePanel graph={graph} sourceViews={sourceViews} />
           </div>
         )}
         <main className="flex min-w-0 flex-col">{children}</main>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadConfig } from './config.js';
+import { loadConfig, parseLocalEndpoint } from './config.js';
 
 describe('loadConfig', () => {
   it('usa valores por defecto locales', () => {
@@ -25,5 +25,21 @@ describe('loadConfig', () => {
   it('trata las credenciales vacías de la plantilla como ausentes', () => {
     const config = loadConfig({ AWS_ACCESS_KEY_ID: '', AWS_SECRET_ACCESS_KEY: '' });
     expect(config.credentials).toEqual({ accessKeyId: 'test', secretAccessKey: 'test' });
+  });
+});
+
+describe('parseLocalEndpoint', () => {
+  it('devuelve el origen, sin ruta', () => {
+    expect(parseLocalEndpoint('http://127.0.0.1:4567/algo?x=1')).toBe('http://127.0.0.1:4567');
+  });
+
+  it.each([
+    ['https://sqs.us-east-1.amazonaws.com', /local/],
+    ['http://usuario:clave@localhost:4566', /usuario/],
+    ['file:///etc/passwd', /http/],
+    ['no es una url', /URL/],
+    ['http://localhost.evil.com:4566', /local/],
+  ])('rechaza %s', (value, message) => {
+    expect(() => parseLocalEndpoint(value)).toThrow(message);
   });
 });

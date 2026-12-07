@@ -48,10 +48,11 @@ describe('focusNode', () => {
 });
 
 describe('effectiveSideView', () => {
-  it('sin escenarios se ven los recursos', () => {
-    expect(effectiveSideView('scenarios', false)).toBe('resources');
-    expect(effectiveSideView('scenarios', true)).toBe('scenarios');
-    expect(effectiveSideView('resources', false)).toBe('resources');
+  it('una vista que la fuente no ofrece deja ver los recursos', () => {
+    expect(effectiveSideView('scenarios', ['connection'])).toBe('resources');
+    expect(effectiveSideView('scenarios', ['scenarios'])).toBe('scenarios');
+    expect(effectiveSideView('connection', ['scenarios'])).toBe('resources');
+    expect(effectiveSideView('resources', [])).toBe('resources');
   });
 });
 
@@ -62,6 +63,14 @@ describe('restore', () => {
 
   it('ignora una forma de repartir que no existe', () => {
     expect(workbenchReducers.restore({ layoutMode: 'circular' }, state()).layoutMode).toBe('kind');
+  });
+
+  it('recupera la conexión guardada e ignora una que no es válida', () => {
+    const c = { endpoint: 'http://localhost:4567', region: 'eu-south-2' };
+    expect(workbenchReducers.restore({ savedConnection: c }, state()).savedConnection).toEqual(c);
+    expect(
+      workbenchReducers.restore({ savedConnection: { endpoint: 'x' } }, state()).savedConnection,
+    ).toBeNull();
   });
 
   it('recupera el modo En vivo e ignora un modo que no existe', () => {

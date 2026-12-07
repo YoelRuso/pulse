@@ -17,6 +17,10 @@ Monorepo con pnpm workspaces:
     (`sns.ts`, `sqs.ts`, `lambda.ts`), con un recolector que llama al SDK y un traductor puro.
     `discover.ts` los ejecuta, une los fragmentos y anota los fallos. `clients.ts` es el único
     sitio que crea clientes del AWS SDK. Se sirve en `GET /api/topology`.
+  - Conexión con LocalStack elegible en marcha (ADR 0007): `GET/PUT /api/connection`, y
+    `POST /api/connection/test` y `GET /api/connection/detect`, que usan `src/localstack/health.ts`.
+    `parseLocalEndpoint` (en `config.ts`) es la única puerta para un endpoint. Las peticiones que
+    cambian algo exigen un `Origin` local (contra CSRF).
 - `packages/web`: front React + Vite + Tailwind + React Flow. Llama al backend por `/api`
   (proxy de Vite). Organizado por funcionalidad (ver ADR 0003):
   - `src/store/`: almacén Zustand con la traza de saltos (`flow.ts`) y los cálculos puros sobre
@@ -29,8 +33,11 @@ Monorepo con pnpm workspaces:
     saben de dónde viene el grafo.
   - `src/features/live/`: fuente de datos «en vivo». `topologyClient.ts` pide `/api/topology`
     y valida la respuesta; `topologyState.ts` es el reducer puro y `useTopology.ts` el hook.
-    `LiveView.tsx` monta la mesa de trabajo sin escenarios. El modo activo (`dataSource`) se
-    guarda en `store/workbench.ts` y lo elige `App.tsx`.
+    `LiveView.tsx` monta la mesa de trabajo sin escenarios y con el panel Conexión
+    (`ConnectionPanel.tsx`). `useConnection.ts` sincroniza la conexión guardada con el backend
+    antes de descubrir. El modo activo (`dataSource`) y la conexión elegida (`savedConnection`) se
+    guardan en `store/workbench.ts`, y `App.tsx` elige la vista. Cada fuente pone sus vistas del
+    panel izquierdo con `sourceViews`.
   - `src/features/workbench/`: mesa de trabajo. Contiene la barra de actividad, el panel
     izquierdo y el panel del proyecto (Detalle, Archivos, Logs). Los paneles se pliegan y se
     redimensionan con `react-resizable-panels` v4. Los atajos son Ctrl+B y Ctrl+Alt+B.

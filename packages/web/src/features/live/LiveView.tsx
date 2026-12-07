@@ -1,14 +1,17 @@
 // Fuente de datos «en vivo»: la arquitectura que el backend descubre en LocalStack (ADR 0006). La
 // mesa de trabajo y el lienzo son los mismos que en la simulación; aquí no hay escenarios ni
 // registro de pasos: seguir cada mensaje llega en el Nivel 4.
-import type { DiscoveryIssue, Graph } from '@pulse/shared';
-import { useEffect } from 'react';
+import type { Connection, DiscoveryIssue, Graph } from '@pulse/shared';
+import { useCallback, useEffect } from 'react';
 import { AppHeader, type HeaderStatus } from '../../app/AppHeader.js';
 import { useFlowStore } from '../../store/flow.js';
 import { FlowCanvas } from '../canvas/FlowCanvas.js';
 import { CenterTabs } from '../workbench/CenterTabs.js';
 import { Workbench } from '../workbench/Workbench.js';
+import { sameConnection } from './connectionClient.js';
+import { ConnectionPanel } from './ConnectionPanel.js';
 import type { TopologyState } from './topologyState.js';
+import { useConnection } from './useConnection.js';
 import { useTopology } from './useTopology.js';
 
 const EMPTY_GRAPH: Graph = { nodes: [], edges: [] };
@@ -18,16 +21,39 @@ const secondary =
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('es-ES');
 
-function headerStatus({ topology, loading, error }: TopologyState): HeaderStatus {
-  if (error?.kind === 'unreachable') return { tone: 'err', text: 'LocalStack no responde' };
+function headerStatus(
+  { topology, loading, error }: TopologyState,
+  connection: Connection | null,
+): HeaderStatus {
+  const where = connection ? new URL(connection.endpoint).host : 'LocalStack';
+  if (error?.kind === 'unreachable') return { tone: 'err', text: `${where} no responde` };
   if (error) return { tone: 'err', text: 'Sin conexión con el backend' };
-  if (topology) return { tone: 'ok', text: 'Arquitectura descubierta en LocalStack' };
+  if (topology) return { tone: 'ok', text: `Arquitectura descubierta en ${where}` };
   return { tone: 'muted', text: loading ? 'Descubriendo…' : 'Sin datos' };
 }
 
+/** Identifica la conexión para volver a descubrir al cambiarla; `null` mientras se sincroniza. */
+function connectionKey(loading: boolean, connection: Connection | null): string | null {
+  if (loading) return null;
+  return connection ? `${connection.endpoint}|${connection.region}` : 'sin-backend';
+}
+
 export function LiveView() {
-  const state = useTopology();
+  const { loading: syncing, connection, apply } = useConnection();
+  const key = connectionKey(syncing, connection);
+  const state = useTopology(key);
   const { topology, loading, refresh } = state;
+
+  // Cambiar a otro LocalStack vuelve a descubrir solo (cambia la clave). Confirmar el mismo
+  // también: quien pulsa «Conectar» espera ver el estado de ahora.
+  const onApply = useCallback(
+    async (next: Connection) => {
+      const result = await apply(next);
+      if (result.ok && connection && sameConnection(connection, result.value)) refresh();
+      return result;
+    },
+    [apply, connection, refresh],
+  );
   const graph = topology?.graph ?? EMPTY_GRAPH;
 
   // Lo que dejó la simulación (traza y recurso elegido) no existe aquí. Al salir se suelta la
@@ -41,8 +67,21 @@ export function LiveView() {
 
   return (
     <>
-      <AppHeader projectName="LocalStack" status={headerStatus(state)} />
-      <Workbench graph={graph}>
+      <AppHeader projectName="LocalStack" status={headerStatus(state, connection)} />
+      <Workbench
+        graph={graph}
+        sourceViews={{
+          // El formulario empieza con la conexión del backend: se rehace una sola vez, cuando
+          // llega. Después conserva lo escrito y el mensaje de «Conectar».
+          connection: (
+            <ConnectionPanel
+              key={syncing ? 'sync' : 'ready'}
+              connection={connection}
+              onApply={onApply}
+            />
+          ),
+        }}
+      >
         <CenterTabs>
           <div
             role="group"
@@ -103,7 +142,7 @@ function LiveMessage({ state }: { state: TopologyState }) {
   let text: string;
   if (error?.kind === 'unreachable') {
     title = 'LocalStack no responde';
-    text = `${error.message}. Comprueba que está en marcha y vuelve a descubrir.`;
+    text = `${error.message}. Comprueba que está en marcha, o elige otro en el panel Conexión.`;
   } else if (error) {
     title = 'Sin conexión con el backend';
     text = `${error.message} El modo En vivo lo necesita: arranca Pulse con «pnpm dev» o usa la app de escritorio.`;
