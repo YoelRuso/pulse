@@ -72,6 +72,47 @@ cola en milisegundos, y en cambio una DLQ los guarda.
 - **Un evento SSE nuevo, `trace`,** lleva la ejecución entera cada vez que cambia. Quien llega tarde
   recibe las 50 más recientes al suscribirse. Al cambiar de conexión se olvida todo.
 
+## Colas espía
+
+Leer sin consumir solo ve lo que se queda en una cola. Lo que entra a un tópico SNS o a un bus de
+EventBridge y va directo a una Lambda, o lo que se consume enseguida, no se ve. Una cola espía
+recibe una copia.
+
+- **Opcional y apagado por defecto.** El usuario lo enciende con el interruptor «Colas espía» de la
+  vista Ejecuciones (`PUT /api/spies` con `{enabled}`; `GET /api/spies` da el estado). Es lo único
+  de Pulse que crea recursos en LocalStack (regla 4 de `CLAUDE.md`).
+- **Qué crea** (`src/spies/naming.ts` y `src/spies/manager.ts`):
+  - Por cada tópico estándar, una cola `pulse-spy-sns-<nombre>-<hash>` y una suscripción sin
+    entrega en bruto. La política de la cola solo deja enviar a `sns.amazonaws.com` desde ese
+    tópico. Los tópicos FIFO no tienen espía: solo entregan a colas FIFO.
+  - Por cada bus, una cola `pulse-spy-events-…` y una regla del mismo nombre con el patrón
+    `{"source":[{"prefix":""}]}`, que coincide con todo (comprobado en LocalStack).
+  - El hash es FNV-1a del ARN y el nombre no pasa de 64 caracteres.
+  - Todo lleva la etiqueta `pulse:spy=true`. Las colas tienen retención de 300 s por si Pulse se
+    cae.
+- **Limpieza.** Solo se borra lo que lleva el nombre y la etiqueta de Pulse:
+  - Al encender, se barre antes lo que quedara. Las suscripciones no tienen etiquetas: se
+    reconocen por el nombre de la cola destino.
+  - Al apagar.
+  - Al cambiar de conexión, en el LocalStack anterior.
+  - Al cerrar el backend (`preClose`), como mucho en 2,5 s, dentro de los 3 s que da el escritorio.
+- **No se pintan.** El descubrimiento, los contadores y la lectura sin consumir ignoran las colas,
+  suscripciones y reglas espía.
+- **Lectura.** El vigilante lee con el mismo ritmo que el recorrido (1 s) y solo mientras alguien
+  escucha. Recibe y borra los mensajes de las espías: son de Pulse y nadie más las lee. En cada
+  lectura ajusta las espías al grafo: tópico nuevo, espía nueva; recurso que desaparece, se
+  desmonta. Las operaciones se serializan.
+- **A quién entrega** (`Tracer.ingestSpied`):
+  - Un tópico, a sus suscripciones sin `FilterPolicy`. Con filtro, Pulse no adivina y no pinta el
+    salto.
+  - Un bus, a los destinos de las reglas activas cuyo patrón coincide según el propio EventBridge
+    (`TestEventPattern`).
+  - Esos saltos de reparto son deducidos (`inferred`). Si después la cola destino lo muestra o la
+    Lambda lo registra en sus logs, pasan a vistos en la misma ejecución.
+- **Correlación.** Misma clave que el resto: `correlationId` y, si no, el id del mensaje en su
+  origen. Así lo que ve la espía y lo que se ve en las colas se une en una sola ejecución.
+- **Límite conocido.** El salto bus → tópico sale como deducido aunque ambos espías lo vean.
+
 ## Alternativas descartadas
 
 - **Recibir los mensajes** (`ReceiveMessage`): cambia su visibilidad y su contador de recepciones,
@@ -85,8 +126,8 @@ cola en milisegundos, y en cambio una DLQ los guarda.
 
 - Se ve lo que queda en alguna cola (colas sin consumidor, DLQ) y lo que una Lambda consume al
   momento, si la Lambda tiene logs: invocaciones, errores y duración.
-- Sigue sin verse lo que se publica en SNS o EventBridge hacia destinos que lo consumen sin dejar
-  rastro. Lo cubrirán las **colas espía**, opcionales.
+- Lo que se publica en SNS o EventBridge hacia destinos que lo consumen sin dejar rastro solo se
+  ve con las **colas espía** encendidas. Apagadas, sigue sin verse.
 - Una Lambda que no escribe el identificador de correlación da una ejecución propia por
   invocación.
 - Comprobado contra LocalStack 2026.10.3. Con `pnpm demo:order`, el salto de la cola de pedidos a

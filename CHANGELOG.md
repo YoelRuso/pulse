@@ -18,6 +18,9 @@ cambiar la API.
 - El backend lee los logs de las Lambdas en CloudWatch Logs de LocalStack y añade cada invocación
   al recorrido como un salto origen → Lambda, con duración y error. Así se ve lo que una Lambda
   consume al momento. Se lee cada segundo y solo mientras alguien escucha (ADR 0010).
+- Colas espía opcionales, apagadas por defecto: un interruptor en «Ejecuciones» crea una cola
+  espía por cada tópico SNS y bus de EventBridge para ver lo que no se queda en ninguna cola. Se
+  etiquetan y se borran al apagar, al cambiar de conexión y al cerrar (ADR 0010).
 
 ## [0.1.0] - 2026-12-07
 

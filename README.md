@@ -117,7 +117,7 @@ Es la parte difícil del proyecto. Opciones, combinables:
 | Fuente                                                                                                                     | Qué da                             | Pros                             | Contras                                                                            |
 | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------- |
 | **Sondeo de las APIs de LocalStack** (atributos de colas, objetos en S3, métricas)                                         | Contadores y cambios de estado     | Nada que instalar en el proyecto | No sigue un mensaje concreto                                                       |
-| **Colas espía** suscritas a cada tópico (opcional, se crean y se borran)                                                   | Cada mensaje publicado, completo   | No toca el código del proyecto   | Crea recursos; solo ve publicaciones a SNS                                         |
+| **Colas espía** suscritas a cada tópico y bus (opcional, se crean y se borran)                                             | Cada mensaje publicado, completo   | No toca el código del proyecto   | Crea recursos; solo ve SNS y EventBridge                                           |
 | **Registro de peticiones de LocalStack** (logs del contenedor con el nivel de traza adecuado, o un mecanismo de extensión) | Todas las llamadas a la API de AWS | Lo ve todo sin tocar el proyecto | Por comprobar qué expone la versión de LocalStack que se use y con qué rendimiento |
 | **CloudWatch Logs** de las Lambdas y logs de contenedores                                                                  | Consumos, errores, reintentos      | Reconstruye el recorrido         | Depende de que el proyecto registre el identificador de correlación                |
 | **OpenTelemetry** (el proyecto envía trazas a un recolector que lee el tablero)                                            | Trazas completas con tiempos       | Estándar y muy preciso           | Hay que instrumentar el proyecto y propagar el contexto por los mensajes           |
@@ -126,9 +126,10 @@ Es la parte difícil del proyecto. Opciones, combinables:
 > registro de peticiones de LocalStack quedan para el Nivel 4, que sigue cada mensaje.
 >
 > Decidido para el Nivel 4 (ADR 0010): leer los mensajes de las colas sin consumirlos con el
-> endpoint de desarrollo de LocalStack y reconstruir el recorrido desde sus sobres. Le siguen los
-> logs de las Lambdas y las colas espía, opcionales. El registro de peticiones queda descartado
-> por ahora porque necesita acceso a Docker.
+> endpoint de desarrollo de LocalStack y reconstruir el recorrido desde sus sobres, más los logs
+> de las Lambdas. Las colas espía, una por tópico SNS y por bus de EventBridge, se encienden desde
+> la vista Ejecuciones y se borran al apagarlas, al cambiar de conexión y al salir. El registro de
+> peticiones queda descartado por ahora porque necesita acceso a Docker.
 
 ---
 
