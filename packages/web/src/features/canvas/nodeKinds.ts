@@ -25,3 +25,14 @@ export const KIND_STYLES: Record<NodeKind, KindStyle> = {
 
 export const NODE_WIDTH = 210;
 export const NODE_HEIGHT = 58;
+
+/**
+ * Tipos cuyo nombre es el identificador del recurso en AWS (`reservas-events`, `historial-q`) y
+ * no un nombre puesto para personas: se escriben en monoespaciada, como los ARN y los mensajes.
+ */
+const HUMAN_NAMED: ReadonlySet<NodeKind> = new Set(['app', 'container']);
+
+/** Clase de tipografía para el nombre de un recurso según su tipo. */
+export function labelClass(kind: NodeKind): string {
+  return HUMAN_NAMED.has(kind) ? '' : 'font-mono';
+}

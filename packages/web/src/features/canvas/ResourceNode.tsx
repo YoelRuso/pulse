@@ -3,7 +3,7 @@ import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { memo } from 'react';
 import { useFlowStore, useNodeActivity, useNodeDimmed, useNodeStats } from '../../store/flow.js';
 import { KindIcon } from './KindIcon.js';
-import { KIND_STYLES, NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
+import { KIND_STYLES, labelClass, NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 
 export type ResourceNodeData = {
   label: string;
@@ -68,7 +68,13 @@ ${data.subtitle}`
         <KindIcon kind={data.kind} size={20} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-semibold text-ink">{data.label}</span>
+        {/* Los identificadores (colas, tópicos…) en monoespaciada y un punto más pequeños, para
+            que quepan igual que los nombres de servicio. */}
+        <span
+          className={`block truncate font-semibold text-ink ${labelClass(data.kind) ? 'font-mono text-xs' : 'text-[13px]'}`}
+        >
+          {data.label}
+        </span>
         <span className="block truncate text-[11px] text-muted">{data.subtitle ?? kind.name}</span>
       </span>
       <Badge activity={activity} count={count} errors={stats.errors} />
