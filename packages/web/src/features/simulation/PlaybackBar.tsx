@@ -11,7 +11,16 @@ const TONE_CLASS: Record<StepTone, string> = {
   done: 'bg-ok',
   current: 'bg-accent',
   failed: 'bg-err',
-  pending: 'bg-line group-hover:bg-soft/40',
+  // Gris con 3,3:1 sobre el reproductor (WCAG 1.4.11), como las conexiones en reposo.
+  pending: 'bg-[#5e6977] group-hover:bg-soft/60',
+};
+
+/** El estado también se dice con palabras: el color solo no basta (WCAG 1.4.1). */
+const TONE_TEXT: Record<StepTone, string> = {
+  done: 'hecho',
+  current: 'en curso',
+  failed: 'con fallo',
+  pending: 'pendiente',
 };
 
 function toneOf(state: PlayerState, index: number, failed: boolean): StepTone {
@@ -99,10 +108,10 @@ export function PlaybackBar({
               <button
                 key={i}
                 type="button"
-                aria-label={`Paso ${i + 1}: ${labelOf(step.from)} → ${labelOf(step.to)}`}
+                aria-label={`Paso ${i + 1}: ${labelOf(step.from)} → ${labelOf(step.to)}, ${TONE_TEXT[tone]}`}
                 aria-current={i === state.step ? 'step' : undefined}
                 title={`${i + 1}. ${labelOf(step.from)} → ${labelOf(step.to)}`}
-                className="group flex h-5 min-w-3 flex-1 items-center"
+                className="group flex h-6 min-w-3 flex-1 items-center"
                 onClick={() => dispatch({ type: 'seek', step: i })}
               >
                 <span

@@ -39,12 +39,12 @@ export function FlowSummary({ graph }: { graph: Graph }) {
   return (
     <div className="flex flex-col gap-4 p-4 text-[13px]">
       <section aria-labelledby="summary-title">
-        <h2
+        <h3
           id="summary-title"
           className="text-xs font-semibold tracking-wider text-muted uppercase"
         >
           Recorrido actual
-        </h2>
+        </h3>
         <dl className="mt-2 grid grid-cols-3 gap-2">
           {[
             { label: 'Pasos', value: summary.steps },
@@ -65,12 +65,12 @@ export function FlowSummary({ graph }: { graph: Graph }) {
 
       {failure && (
         <section aria-labelledby="failure-title">
-          <h2
+          <h3
             id="failure-title"
             className="text-xs font-semibold tracking-wider text-muted uppercase"
           >
             Último fallo
-          </h2>
+          </h3>
           <button
             type="button"
             onClick={() => go(failure.to)}
@@ -90,12 +90,12 @@ export function FlowSummary({ graph }: { graph: Graph }) {
       )}
 
       <section aria-labelledby="resources-title">
-        <h2
+        <h3
           id="resources-title"
           className="text-xs font-semibold tracking-wider text-muted uppercase"
         >
           Recursos implicados
-        </h2>
+        </h3>
         <ul className="mt-1.5">
           {summary.resources.map((id) => {
             const node = nodeOf(id);

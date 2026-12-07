@@ -46,19 +46,23 @@ type Padding = NonNullable<FitViewOptions['padding']>;
 /** Color del minimapa para los recursos que no ha tocado el recorrido en curso. */
 const MINIMAP_IDLE = '#3a424e';
 
-/** Alto de un elemento, al día con lo que mida (el reproductor pasa a dos filas si no cabe). */
-function useHeight(ref: React.RefObject<HTMLElement | null>): number {
-  const [height, setHeight] = useState(0);
+/** Por debajo de este ancho el minimapa taparía casi todo el lienzo: no se pinta. */
+const MINIMAP_MIN_WIDTH = 640;
+
+/** Tamaño de un elemento, al día con lo que mida (el reproductor pasa a dos filas si no cabe). */
+function useSize(ref: React.RefObject<HTMLElement | null>): { width: number; height: number } {
+  const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const observer = new ResizeObserver(([entry]) => {
-      setHeight(entry ? Math.ceil(entry.borderBoxSize[0]?.blockSize ?? 0) : 0);
+      const box = entry?.borderBoxSize[0];
+      setSize({ width: Math.ceil(box?.inlineSize ?? 0), height: Math.ceil(box?.blockSize ?? 0) });
     });
     observer.observe(el);
     return () => observer.disconnect();
   }, [ref]);
-  return height;
+  return size;
 }
 
 function toNodes(
@@ -133,14 +137,17 @@ export function FlowCanvas({
   dock?: ReactNode;
 }) {
   const dockRef = useRef<HTMLDivElement>(null);
-  const dockHeight = useHeight(dockRef);
+  const dockHeight = useSize(dockRef).height;
+  const frameRef = useRef<HTMLDivElement>(null);
+  const frameWidth = useSize(frameRef).width;
   const completed = useFlowStore((s) => s.completed);
   const inFlight = useFlowStore((s) => s.inFlight);
   // Con un recorrido en marcha, el minimapa enseña por dónde va y apaga el resto.
   const touched = useMemo(() => touchedNodes(completed, inFlight), [completed, inFlight]);
   // Al encuadrar, lo que tapa el reproductor no cuenta como sitio libre.
   const fitPadding = useMemo<Padding>(
-    () => ({ x: 0.08, top: 0.08, bottom: dockHeight ? `${dockHeight + 24}px` : 0.08 }),
+    // En forma de objeto, un número son píxeles: la proporción va como porcentaje.
+    () => ({ x: '6%', top: '6%', bottom: dockHeight ? `${dockHeight + 24}px` : '6%' }),
     [dockHeight],
   );
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>([]);
@@ -211,19 +218,21 @@ export function FlowCanvas({
     >
       <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} />
       <Controls showInteractive={false} />
-      <MiniMap<CanvasNode>
-        pannable
-        zoomable
-        className="pulse-minimap"
-        nodeColor={(n) => {
-          if (n.type !== 'resource') return 'transparent';
-          return touched.size === 0 || touched.has(n.id)
-            ? KIND_STYLES[n.data.kind].fg
-            : MINIMAP_IDLE;
-        }}
-        nodeStrokeColor={(n) => (n.type === 'domain' ? '#5e6977' : 'transparent')}
-        nodeBorderRadius={6}
-      />
+      {frameWidth >= MINIMAP_MIN_WIDTH && (
+        <MiniMap<CanvasNode>
+          pannable
+          zoomable
+          className="pulse-minimap"
+          nodeColor={(n) => {
+            if (n.type !== 'resource') return 'transparent';
+            return touched.size === 0 || touched.has(n.id)
+              ? KIND_STYLES[n.data.kind].fg
+              : MINIMAP_IDLE;
+          }}
+          nodeStrokeColor={(n) => (n.type === 'domain' ? '#5e6977' : 'transparent')}
+          nodeBorderRadius={6}
+        />
+      )}
       <LayoutPicker />
       <FocusNode />
       <FitOnLayout mode={appliedMode} padding={fitPadding} />
@@ -232,6 +241,7 @@ export function FlowCanvas({
 
   return (
     <div
+      ref={frameRef}
       className="relative h-full"
       style={{ '--canvas-dock': `${dockHeight}px` } as CSSProperties}
     >
