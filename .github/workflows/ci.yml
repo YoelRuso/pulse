@@ -23,7 +23,21 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Navegador para las pruebas de extremo a extremo (Playwright).
-      - run: pnpm --filter @pulse/web exec playwright install --with-deps chromium
+      # Navegador para las pruebas de extremo a extremo (Playwright). Sin `--with-deps`: la imagen
+      # del runner ya trae las librerías de Chromium, y el apt de esa opción (fuentes CJK y poco
+      # más) era lo que a veces tardaba minutos por el espejo de Ubuntu. El navegador se guarda en
+      # caché por versión de Playwright.
+      - name: Versión de Playwright
+        id: playwright
+        working-directory: packages/web
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: playwright-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 5
+        run: pnpm --filter @pulse/web exec playwright install chromium
       # Electron necesita una pantalla: xvfb hace de pantalla virtual en Linux.
       - run: xvfb-run -a pnpm check
