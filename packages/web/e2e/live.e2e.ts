@@ -271,9 +271,9 @@ test('una ejecución antigua solo se lista y se reproduce al elegirla', async ({
   const item = list.getByRole('button', { name: /pedido-7/ });
   await expect(item).toBeVisible();
 
-  // No se anima sola: la tabla sigue vacía.
+  // No se anima sola: la tabla sigue vacía y explica cómo verla.
   const section = page.getByRole('region', { name: /Ejecución/ });
-  await expect(section).toContainText('Aún no se ha visto pasar ningún mensaje');
+  await expect(section).toContainText('Elige una ejecución en «Ejecuciones»');
   await page.waitForTimeout(1_500);
   await expect(section.getByRole('table')).toHaveCount(0);
 
@@ -281,6 +281,41 @@ test('una ejecución antigua solo se lista y se reproduce al elegirla', async ({
   const table = section.getByRole('table');
   await expect(table.getByRole('row')).toHaveCount(3, { timeout: 10_000 });
   await expect(table.getByText('(deducido)')).toHaveCount(1);
+});
+
+test('«Mostrar todo» y Esc quitan el recorrido del lienzo y vuelve a verse todo', async ({
+  page,
+}) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await goLive(page);
+  const old = new Date(Date.now() - 3_600_000).toISOString();
+  await serveTraces(page, [{ id: 'e-vieja', correlationId: 'pedido-7', hops: hopsOf(old) }]);
+
+  const list = await openExecutions(page);
+  // La DLQ no está en el recorrido: se atenúa mientras se ve la ejecución.
+  const dlq = page.getByRole('group', { name: /pedidos-fallidos/ }).locator('> div');
+  await expect(dlq).not.toHaveClass(/opacity-45/);
+
+  await list.getByRole('button', { name: /pedido-7/ }).click();
+  await expect(dlq).toHaveClass(/opacity-45/);
+  const chip = page.getByRole('button', { name: /Mostrar todo/ });
+  await expect(page.getByText('Recorrido de')).toBeVisible();
+  await chip.click();
+  await expect(dlq).not.toHaveClass(/opacity-45/);
+  await expect(chip).toHaveCount(0);
+
+  // Otra vez, con un clic en una zona vacía del lienzo.
+  await list.getByRole('button', { name: /pedido-7/ }).click();
+  await expect(dlq).toHaveClass(/opacity-45/);
+  await page.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } });
+  await expect(dlq).not.toHaveClass(/opacity-45/);
+
+  // Y con Esc, con el foco en el lienzo.
+  await list.getByRole('button', { name: /pedido-7/ }).click();
+  await expect(dlq).toHaveClass(/opacity-45/);
+  await page.getByRole('group', { name: /pedidos-fallidos/ }).focus();
+  await page.keyboard.press('Escape');
+  await expect(dlq).not.toHaveClass(/opacity-45/);
 });
 
 test('las colas espía se encienden desde el panel Ejecuciones', async ({ page }) => {

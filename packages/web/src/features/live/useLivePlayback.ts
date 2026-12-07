@@ -117,8 +117,20 @@ export function useLivePlayback() {
     });
   }, [current, state, setLiveTrace]);
 
+  /**
+   * Quita la ejecución del lienzo y vuelve a verse toda la arquitectura. Con «Seguir en directo»,
+   * la siguiente que llegue se anima igual.
+   */
+  const dismiss = useCallback(() => {
+    queue.current = [];
+    setCurrent(null);
+    dispatch({ type: 'select', scenarioId: '', stepCount: 0 });
+    setLiveTrace({ completed: [], inFlight: null, hopDurationMs: HOP_MS });
+  }, [setLiveTrace]);
+
   return {
     executions,
+    dismiss,
     follow,
     setFollow,
     receive,
