@@ -33,6 +33,9 @@ const DEFAULT_CONNECTION = { endpoint: 'http://localhost:4566', region: 'us-east
 async function goLive(page: Page) {
   // Sin esto, Vite intentaría reenviar /api/connection a un backend que no existe.
   await page.route('/api/connection', (route) => route.fulfill({ json: DEFAULT_CONNECTION }));
+  // Un 204 cierra el EventSource sin que vuelva a intentarlo: sin eventos, salvo en la prueba que
+  // los sirve. Así un backend real que estuviera en marcha no se cuela en las pruebas.
+  await page.route('/api/events', (route) => route.fulfill({ status: 204 }));
   await page.goto('/');
   await page
     .getByRole('group', { name: 'Origen de los datos' })
@@ -165,4 +168,37 @@ test('el panel Conexión cambia de LocalStack y vuelve a descubrir', async ({ pa
   connection = DEFAULT_CONNECTION;
   await page.reload();
   await expect.poll(() => connection.endpoint).toBe('http://localhost:4567');
+});
+
+test('los contadores de las colas llegan en vivo y la DLQ con mensajes se pone en rojo', async ({
+  page,
+}) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await goLive(page);
+  const stats = {
+    type: 'stats',
+    at: '2026-12-07T10:00:05.000Z',
+    queues: {
+      [arn('sqs', 'pedidos-cola')]: { visible: 3, inFlight: 1, delayed: 0 },
+      [arn('sqs', 'pedidos-fallidos')]: { visible: 2, inFlight: 0, delayed: 0 },
+    },
+  };
+  await page.route('/api/events', (route) =>
+    route.fulfill({
+      headers: { 'Content-Type': 'text/event-stream' },
+      body: `data: ${JSON.stringify(stats)}\n\n`,
+    }),
+  );
+  await page.reload();
+
+  const queue = page.getByRole('group', { name: 'Cola SQS pedidos-cola' });
+  await expect(queue).toContainText('3 en cola · 1 en proceso');
+  const dlq = page.getByRole('group', { name: 'Cola SQS pedidos-fallidos' });
+  await expect(dlq.getByText('2 en cola')).toHaveClass(/text-err/);
+
+  // El detalle de una cola enseña lo que dice SQS.
+  await queue.click();
+  const facts = page.getByRole('region', { name: 'Contadores en vivo' });
+  await expect(facts).toContainText('Mensajes visibles3');
+  await expect(facts).toContainText('En proceso1');
 });

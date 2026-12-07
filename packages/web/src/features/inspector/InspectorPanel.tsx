@@ -7,7 +7,7 @@ import { useFlowStore, useNodeStats } from '../../store/flow.js';
 import { lastHopFor } from '../../store/trace.js';
 import { KIND_STYLES, labelClass } from '../canvas/nodeKinds.js';
 import { STATUS_LABEL } from '../execution/statusLabels.js';
-import { resourceFacts } from './facts.js';
+import { resourceFacts, type Fact } from './facts.js';
 import { FlowSummary } from './FlowSummary.js';
 import { Tabs, type TabItem } from './Tabs.js';
 
@@ -49,6 +49,7 @@ function NodeDetail({
 }) {
   const completed = useFlowStore((s) => s.completed);
   const stats = useNodeStats(node.id);
+  const source = useFlowStore((s) => s.statsSource);
   const label = (id: string) => graph.nodes.find((n) => n.id === id)?.label ?? id;
 
   return (
@@ -63,24 +64,49 @@ function NodeDetail({
         )}
       </header>
 
-      <Tabs label="Vista del recurso" items={TABS} active={tab} onChange={onTabChange}>
-        {tab === 'resource' ? (
-          <dl className="text-[13px]">
-            {resourceFacts(node.kind, stats).map((f) => (
-              <div
-                key={f.label}
-                className="flex justify-between gap-2 border-t border-line/60 py-2 first:border-t-0"
-              >
-                <dt className="text-muted">{f.label}</dt>
-                <dd className="font-mono">{f.value}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
-          <HopDetail hop={lastHopFor(completed, node.id, tab)} direction={tab} label={label} />
-        )}
-      </Tabs>
+      {source === 'live' ? (
+        // En vivo no hay saltos: Entrada y Salida dirían siempre que no hay mensajes.
+        <section aria-label="Contadores en vivo" className="flex flex-col gap-3 px-4 py-3.5">
+          <ResourceFacts facts={resourceFacts(node.kind, stats, source)} />
+          <p className="text-[11px] text-muted">
+            Leídos de LocalStack cada dos segundos. El contenido de cada mensaje aún no se ve en
+            vivo.
+          </p>
+        </section>
+      ) : (
+        <Tabs label="Vista del recurso" items={TABS} active={tab} onChange={onTabChange}>
+          {tab === 'resource' ? (
+            <ResourceFacts facts={resourceFacts(node.kind, stats, source)} />
+          ) : (
+            <HopDetail hop={lastHopFor(completed, node.id, tab)} direction={tab} label={label} />
+          )}
+        </Tabs>
+      )}
     </>
+  );
+}
+
+function ResourceFacts({ facts }: { facts: readonly Fact[] }) {
+  if (facts.length === 0) {
+    return (
+      <p className="text-[13px] text-muted">
+        En vivo, por ahora solo las colas tienen contadores. Los de Lambda y SNS llegarán con
+        CloudWatch.
+      </p>
+    );
+  }
+  return (
+    <dl className="text-[13px]">
+      {facts.map((f) => (
+        <div
+          key={f.label}
+          className="flex justify-between gap-2 border-t border-line/60 py-2 first:border-t-0"
+        >
+          <dt className="text-muted">{f.label}</dt>
+          <dd className="font-mono">{f.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

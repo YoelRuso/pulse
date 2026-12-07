@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../config.js';
 import { createClients } from './clients.js';
+import { collectQueueStats, translateQueueStats } from '../live/queueStats.js';
 import { createDiscoverers, discover } from './discover.js';
 
 const config = loadConfig({});
@@ -48,5 +49,14 @@ describe.runIf(up)('descubrimiento contra LocalStack', () => {
         `${id('demo-nightly-report')} -> ${id('demo-notifications-queue')}`,
       ]),
     );
+  });
+
+  it('lee los contadores de las colas con el mismo id que sus nodos', async () => {
+    const clients = createClients(config);
+    const { graph } = await discover(createDiscoverers(clients));
+    const stats = translateQueueStats(await collectQueueStats(clients.sqs));
+    const queues = graph.nodes.filter((n) => n.kind === 'queue').map((n) => n.id);
+    expect(Object.keys(stats).sort()).toEqual(queues.sort());
+    for (const s of Object.values(stats)) expect(s.visible).toBeGreaterThanOrEqual(0);
   });
 });

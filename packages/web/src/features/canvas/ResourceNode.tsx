@@ -83,6 +83,7 @@ ${data.subtitle}`
           className={`absolute -bottom-2.5 right-2 rounded-full border bg-canvas px-2 py-px font-mono text-[10px] ${dlqAlert ? 'border-err text-err' : 'border-line text-muted'}`}
         >
           {stats.queued} en cola
+          {stats.inFlight > 0 && ` · ${stats.inFlight} en proceso`}
         </span>
       )}
       <Handle type="source" position={Position.Right} isConnectable={false} className="port" />

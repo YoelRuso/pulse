@@ -1,6 +1,6 @@
 import type { Hop } from '@pulse/shared';
 import { describe, expect, it } from 'vitest';
-import { edgeDimmed, nodeDimmed } from './flow.js';
+import { edgeDimmed, nodeDimmed, useFlowStore } from './flow.js';
 import { edgeKey, pathOf } from './trace.js';
 
 const hop = (from: string, to: string): Hop => ({
@@ -31,5 +31,20 @@ describe('atenuación del recorrido', () => {
   it('sin recorrido conocido (en vivo) no se atenúa nada', () => {
     const s = { path: null, completed: [hop('a', 'b')], inFlight: null };
     expect(nodeDimmed(s, 'x')).toBe(false);
+  });
+});
+
+describe('setLiveStats', () => {
+  it('pone los contadores de las colas y borra la traza que hubiera', () => {
+    useFlowStore
+      .getState()
+      .setTrace({ completed: [hop('a', 'b')], inFlight: null, hopDurationMs: 0 });
+    useFlowStore.getState().setLiveStats({ q: { visible: 4, inFlight: 1, delayed: 0 } });
+    const s = useFlowStore.getState();
+    expect(s.completed).toEqual([]);
+    expect(s.statsSource).toBe('live');
+    expect(s.stats).toEqual({
+      q: { received: 0, sent: 0, errors: 0, queued: 4, inFlight: 1, delayed: 0 },
+    });
   });
 });

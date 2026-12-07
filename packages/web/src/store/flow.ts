@@ -1,7 +1,7 @@
 // Almacén de lo que pasa en el lienzo. Cualquier fuente de eventos (hoy el reproductor de
 // escenarios; en el futuro la conexión en vivo) escribe aquí la traza, y el lienzo solo la lee.
 // Cada nodo y cada conexión se suscriben a su propio trozo, así un salto no re-renderiza todo.
-import type { Hop } from '@pulse/shared';
+import type { Hop, QueueStats } from '@pulse/shared';
 import { create } from 'zustand';
 import {
   EMPTY_STATS,
@@ -36,6 +36,13 @@ export interface FlowState {
    */
   path: TracePath | null;
   setPath: (path: TracePath | null) => void;
+  /**
+   * De dónde salen los contadores: de la traza de saltos (simulación) o de lo que dice LocalStack
+   * (en vivo, solo colas). El detalle enseña unos datos u otros según esto.
+   */
+  statsSource: 'trace' | 'live';
+  /** Contadores leídos de LocalStack. No hay traza: se borra la que hubiera. */
+  setLiveStats: (queues: Record<string, QueueStats>) => void;
   setTrace: (trace: {
     completed: readonly Hop[];
     inFlight: Hop | null;
@@ -46,7 +53,21 @@ export interface FlowState {
 }
 
 const sameStats = (a: NodeStats, b: NodeStats) =>
-  a.received === b.received && a.sent === b.sent && a.errors === b.errors && a.queued === b.queued;
+  a.received === b.received &&
+  a.sent === b.sent &&
+  a.errors === b.errors &&
+  a.queued === b.queued &&
+  a.inFlight === b.inFlight &&
+  a.delayed === b.delayed;
+
+/** Los contadores de cola de LocalStack como contadores de nodo. */
+export function liveStats(queues: Record<string, QueueStats>): Record<string, NodeStats> {
+  const out: Record<string, NodeStats> = {};
+  for (const [id, q] of Object.entries(queues)) {
+    out[id] = { ...EMPTY_STATS, queued: q.visible, inFlight: q.inFlight, delayed: q.delayed };
+  }
+  return out;
+}
 
 /** Conserva el objeto anterior de cada nodo si no cambia, para que su selector no dispare. */
 function keepUnchanged(
@@ -70,6 +91,16 @@ export const useFlowStore = create<FlowState>()((set, get) => ({
   activity: {},
   edgeStates: {},
   selectedNodeId: null,
+  statsSource: 'trace',
+  setLiveStats: (queues) =>
+    set((prev) => ({
+      completed: [],
+      inFlight: null,
+      activity: {},
+      edgeStates: {},
+      stats: keepUnchanged(prev.stats, liveStats(queues)),
+      statsSource: 'live',
+    })),
   path: null,
   setPath: (path) => set({ path }),
   setTrace: ({ completed, inFlight, hopDurationMs }) => {
@@ -83,12 +114,21 @@ export const useFlowStore = create<FlowState>()((set, get) => ({
       inFlight,
       hopDurationMs,
       inFlightSeq: newHop ? prev.inFlightSeq + 1 : prev.inFlightSeq,
+      statsSource: 'trace',
       stats: keepUnchanged(prev.stats, deriveStats(completed)),
       activity: deriveActivity(completed, inFlight),
       edgeStates: deriveEdgeStates(completed, inFlight),
     });
   },
-  clear: () => set({ completed: [], inFlight: null, stats: {}, activity: {}, edgeStates: {} }),
+  clear: () =>
+    set({
+      completed: [],
+      inFlight: null,
+      stats: {},
+      activity: {},
+      edgeStates: {},
+      statsSource: 'trace',
+    }),
   selectNode: (id) => set({ selectedNodeId: id }),
 }));
 

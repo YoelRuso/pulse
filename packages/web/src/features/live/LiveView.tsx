@@ -1,7 +1,7 @@
 // Fuente de datos «en vivo»: la arquitectura que el backend descubre en LocalStack (ADR 0006). La
 // mesa de trabajo y el lienzo son los mismos que en la simulación; aquí no hay escenarios ni
 // registro de pasos: seguir cada mensaje llega en el Nivel 4.
-import type { Connection, DiscoveryIssue, Graph } from '@pulse/shared';
+import type { Connection, DiscoveryIssue, Graph, LiveEvent } from '@pulse/shared';
 import { useCallback, useEffect } from 'react';
 import { AppHeader, type HeaderStatus } from '../../app/AppHeader.js';
 import { useFlowStore } from '../../store/flow.js';
@@ -12,6 +12,7 @@ import { sameConnection } from './connectionClient.js';
 import { ConnectionPanel } from './ConnectionPanel.js';
 import type { TopologyState } from './topologyState.js';
 import { useConnection } from './useConnection.js';
+import { useLiveEvents } from './useLiveEvents.js';
 import { useTopology } from './useTopology.js';
 
 const EMPTY_GRAPH: Graph = { nodes: [], edges: [] };
@@ -42,7 +43,25 @@ export function LiveView() {
   const { loading: syncing, connection, apply } = useConnection();
   const key = connectionKey(syncing, connection);
   const state = useTopology(key);
-  const { topology, loading, refresh } = state;
+  const { topology, loading, refresh, receive } = state;
+
+  // Lo que cambia mientras se mira (ADR 0008): contadores de las colas, recursos nuevos o
+  // borrados, y si LocalStack deja de responder o vuelve.
+  const onLiveEvent = useCallback(
+    (event: LiveEvent) => {
+      if (event.type === 'stats') useFlowStore.getState().setLiveStats(event.queues);
+      else if (event.type === 'topology') receive({ kind: 'ok', topology: event.topology });
+      else if (!event.reachable) {
+        receive({
+          kind: 'unreachable',
+          message: `No se puede conectar con LocalStack en ${event.endpoint}`,
+        });
+      }
+    },
+    [receive],
+  );
+  // Sin backend (la demo publicada) no hay canal que abrir.
+  useLiveEvents(key === 'sin-backend' ? null : key, onLiveEvent);
 
   // Cambiar a otro LocalStack vuelve a descubrir solo (cambia la clave). Confirmar el mismo
   // también: quien pulsa «Conectar» espera ver el estado de ahora.
@@ -62,7 +81,12 @@ export function LiveView() {
     const flow = useFlowStore.getState();
     flow.clear();
     flow.selectNode(null);
-    return () => useFlowStore.getState().selectNode(null);
+    return () => {
+      // Los contadores de LocalStack no tienen sentido en la simulación.
+      const flow = useFlowStore.getState();
+      flow.clear();
+      flow.selectNode(null);
+    };
   }, []);
 
   return (
@@ -148,7 +172,8 @@ function LiveMessage({ state }: { state: TopologyState }) {
     text = `${error.message} El modo En vivo lo necesita: arranca Pulse con «pnpm dev» o usa la app de escritorio.`;
   } else if (topology) {
     title = 'No hay recursos que mostrar';
-    text = 'LocalStack responde, pero no tiene tópicos SNS, colas SQS ni funciones Lambda.';
+    text =
+      'LocalStack responde, pero no tiene recursos que Pulse sepa descubrir: tópicos SNS, colas SQS, funciones Lambda, buckets S3, reglas de EventBridge ni programaciones de Scheduler.';
   } else {
     title = loading ? 'Descubriendo la arquitectura…' : 'Sin datos';
     text = 'Pulse está preguntando a LocalStack qué recursos existen.';
