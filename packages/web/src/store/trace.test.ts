@@ -6,6 +6,7 @@ import {
   deriveEdgeStates,
   deriveStats,
   lastHopFor,
+  summarizeTrace,
   toRows,
   touchedNodes,
 } from './trace.js';
@@ -108,5 +109,26 @@ describe('touchedNodes', () => {
 
   it('sin traza no hay ninguno', () => {
     expect(touchedNodes([], null).size).toBe(0);
+  });
+});
+
+describe('summarizeTrace', () => {
+  it('cuenta pasos, recursos en orden y el último fallo', () => {
+    const hops = hopsOf('err');
+    const summary = summarizeTrace(hops, null);
+    expect(summary.steps).toBe(hops.length);
+    expect(summary.resources[0]).toBe(hops[0]?.from);
+    expect(new Set(summary.resources).size).toBe(summary.resources.length);
+    expect(summary.failures).toBe(hops.filter((h) => h.status !== 'ok').length);
+    expect(summary.lastFailure).toBe(hops.at(-1));
+  });
+
+  it('el salto en curso cuenta como paso, pero no como fallo', () => {
+    const [first, second] = hopsOf('res');
+    if (!first || !second) throw new Error('El escenario tiene al menos dos pasos');
+    const summary = summarizeTrace([first], { ...second, status: 'error' });
+    expect(summary.steps).toBe(2);
+    expect(summary.failures).toBe(0);
+    expect(summary.lastFailure).toBeNull();
   });
 });

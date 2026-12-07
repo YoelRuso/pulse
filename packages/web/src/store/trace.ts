@@ -121,3 +121,31 @@ export function pathOf(hops: readonly Pick<Hop, 'from' | 'to'>[]): {
   }
   return { nodes, edges };
 }
+
+export interface TraceSummary {
+  /** Saltos dados, contando el que está en curso. */
+  steps: number;
+  /** Recursos por los que ha pasado, en el orden en que aparecen. */
+  resources: string[];
+  /** Saltos terminados que no fueron bien (error o DLQ). */
+  failures: number;
+  /** El último de ellos, para ir directo a lo que falló. */
+  lastFailure: Hop | null;
+}
+
+/** Resumen de la traza para cuando no hay nada elegido. */
+export function summarizeTrace(completed: readonly Hop[], inFlight: Hop | null): TraceSummary {
+  const all = inFlight ? [...completed, inFlight] : completed;
+  const resources = new Set<string>();
+  for (const hop of all) {
+    resources.add(hop.from);
+    resources.add(hop.to);
+  }
+  const failed = completed.filter((hop) => hop.status !== 'ok');
+  return {
+    steps: all.length,
+    resources: [...resources],
+    failures: failed.length,
+    lastFailure: failed.at(-1) ?? null,
+  };
+}

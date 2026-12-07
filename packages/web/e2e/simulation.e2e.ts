@@ -81,3 +81,23 @@ test('al ejecutar un flujo se atenúa lo que no participa', async ({ page }) => 
   await expect(outside).toHaveCSS('opacity', '0.3');
   await expect(inside).toHaveCSS('opacity', '1');
 });
+
+test('sin nada elegido, el panel del proyecto resume el recorrido', async ({ page }) => {
+  await runFailureScenario(page);
+  await expect(page.getByRole('toolbar', { name: 'Reproducción' })).toContainText('Paso 7 de 7', {
+    timeout: 15_000,
+  });
+  await page.keyboard.press('Control+Alt+b');
+
+  const project = page.getByRole('complementary', { name: 'Panel del proyecto' });
+  await expect(project.getByRole('heading', { name: 'Recorrido actual' })).toBeVisible();
+  await expect(project.getByRole('region', { name: 'Último fallo' })).toContainText(
+    'historial-q → historial-dlq',
+  );
+
+  await project
+    .getByRole('region', { name: 'Recursos implicados' })
+    .getByRole('button', { name: 'Viajes', exact: true })
+    .click();
+  await expect(project.getByRole('heading', { name: 'Viajes' })).toBeVisible();
+});

@@ -5,9 +5,10 @@ import type { Graph, GraphNode, Hop } from '@pulse/shared';
 import { useEffect, useState } from 'react';
 import { useFlowStore, useNodeStats } from '../../store/flow.js';
 import { lastHopFor } from '../../store/trace.js';
-import { KIND_STYLES } from '../canvas/nodeKinds.js';
+import { KIND_STYLES, labelClass } from '../canvas/nodeKinds.js';
 import { STATUS_LABEL } from '../execution/statusLabels.js';
 import { resourceFacts } from './facts.js';
+import { FlowSummary } from './FlowSummary.js';
 import { Tabs, type TabItem } from './Tabs.js';
 
 type TabId = 'in' | 'out' | 'resource';
@@ -29,9 +30,7 @@ export function InspectorPanel({ graph }: { graph: Graph }) {
       {node ? (
         <NodeDetail node={node} graph={graph} tab={tab} onTabChange={setTab} />
       ) : (
-        <p className="p-4 text-[13px] text-muted">
-          Selecciona un recurso en el lienzo o una fila de la ejecución para ver sus mensajes.
-        </p>
+        <FlowSummary graph={graph} />
       )}
     </div>
   );
@@ -56,7 +55,9 @@ function NodeDetail({
     <>
       <header className="border-b border-line px-4 py-3.5">
         <p className="text-xs text-muted">{KIND_STYLES[node.kind].name}</p>
-        <h2 className="mt-0.5 text-base font-bold">{node.label}</h2>
+        <h2 className={`mt-0.5 text-base font-bold break-words ${labelClass(node.kind)}`}>
+          {node.label}
+        </h2>
         {node.resource && (
           <p className="mt-1.5 font-mono text-[11px] break-all text-muted">{node.resource}</p>
         )}

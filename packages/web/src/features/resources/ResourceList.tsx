@@ -5,7 +5,7 @@ import { useId, useMemo, useState } from 'react';
 import { useFlowStore } from '../../store/flow.js';
 import { useWorkbenchStore } from '../../store/workbench.js';
 import { KindIcon } from '../canvas/KindIcon.js';
-import { KIND_STYLES } from '../canvas/nodeKinds.js';
+import { KIND_STYLES, labelClass } from '../canvas/nodeKinds.js';
 import { filterResources } from './filterResources.js';
 
 export function ResourceList({ graph }: { graph: Graph }) {
@@ -81,7 +81,9 @@ export function ResourceList({ graph }: { graph: Graph }) {
                         </span>
                         {/* Dos líneas antes de cortar: «Órdenes de mantenimiento» y «Órdenes de
                             recolocación» se distinguen aunque el panel sea estrecho. */}
-                        <span className="line-clamp-2 break-words">{n.label}</span>
+                        <span className={`line-clamp-2 break-words ${labelClass(n.kind)}`}>
+                          {n.label}
+                        </span>
                       </button>
                     </li>
                   );
