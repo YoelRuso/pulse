@@ -19,6 +19,9 @@ const TABS: readonly TabItem<TabId>[] = [
   { id: 'resource', label: 'Recurso' },
 ];
 
+/** De dónde sale el dominio de un recurso en vivo (ADR 0011). */
+const GROUP_SOURCE = { tag: 'por su etiqueta', name: 'deducido del nombre' } as const;
+
 type NodeActions = ((node: GraphNode) => ReactNode) | undefined;
 
 export function InspectorPanel({
@@ -72,6 +75,12 @@ function NodeDetail({
         </h2>
         {node.resource && (
           <p className="mt-1.5 font-mono text-[11px] break-all text-muted">{node.resource}</p>
+        )}
+        {node.group && (
+          <p className="mt-1.5 text-xs text-muted">
+            Dominio <span className="font-semibold text-soft">{node.group}</span>
+            {node.groupSource && <> · {GROUP_SOURCE[node.groupSource]}</>}
+          </p>
         )}
       </header>
 

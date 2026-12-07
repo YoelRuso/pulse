@@ -168,18 +168,57 @@ export function LiveView() {
           </div>
           {topology && topology.issues.length > 0 && <IssuesBanner issues={topology.issues} />}
           <div className="h-[60vh] min-h-80 lg:h-auto lg:min-h-0 lg:flex-1">
-            {graph.nodes.length > 0 ? <FlowCanvas graph={graph} /> : <LiveMessage state={state} />}
+            {graph.nodes.length > 0 ? (
+              <FlowCanvas
+                graph={graph}
+                onDismiss={playback.dismiss}
+                {...(current
+                  ? {
+                      dock: (
+                        <TraceChip
+                          label={current.correlationId ?? 'sin identificador'}
+                          onDismiss={playback.dismiss}
+                        />
+                      ),
+                    }
+                  : {})}
+              />
+            ) : (
+              <LiveMessage state={state} />
+            )}
           </div>
           {graph.nodes.length > 0 && (
             <ExecutionLog
               graph={graph}
               {...(current?.correlationId ? { correlationId: current.correlationId } : {})}
-              emptyText="Aún no se ha visto pasar ningún mensaje. Envía uno desde el detalle de un recurso o con «pnpm demo:order»."
+              emptyText={
+                playback.executions.length > 0
+                  ? 'Elige una ejecución en «Ejecuciones» para verla en el lienzo.'
+                  : 'Aún no se ha visto pasar ningún mensaje. Envía uno desde el detalle de un recurso o con «pnpm demo:order».'
+              }
             />
           )}
         </CenterTabs>
       </Workbench>
     </>
+  );
+}
+
+/** Qué ejecución se ve en el lienzo y cómo volver a ver toda la arquitectura. */
+function TraceChip({ label, onDismiss }: { label: string; onDismiss: () => void }) {
+  return (
+    <div className="mx-auto flex w-fit max-w-full items-center gap-2 rounded-full whitespace-nowrap border border-line bg-panel/95 py-1 pr-1 pl-3 text-[12px] shadow-lg backdrop-blur">
+      <span className="text-muted">Recorrido de</span>
+      <span className="min-w-0 truncate font-mono text-ink">{label}</span>
+      <button
+        type="button"
+        onClick={onDismiss}
+        title="Quitar el recorrido y mostrar toda la arquitectura (Esc)"
+        className="shrink-0 rounded-full border border-line px-2.5 py-0.5 font-semibold text-soft hover:bg-surface hover:text-ink"
+      >
+        Mostrar todo <span aria-hidden="true">✕</span>
+      </button>
+    </div>
   );
 }
 
