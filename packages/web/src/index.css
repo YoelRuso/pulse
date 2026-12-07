@@ -143,6 +143,27 @@ button:focus-visible {
   }
 }
 
+/* Fuera del recorrido elegido: sigue ahí, pero no compite con el camino activo. */
+.react-flow__edge-path.edge-dimmed {
+  opacity: 0.2;
+}
+
+/* El recurso del paso actual late suavemente. */
+.node-glow {
+  animation: node-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes node-pulse {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
 /* Sin movimiento: no hay punto viajando, solo la conexión resaltada. */
 @media (prefers-reduced-motion: reduce) {
   .flow-dot {
@@ -150,6 +171,7 @@ button:focus-visible {
   }
 
   .react-flow__edge-path.edge-active,
+  .node-glow,
   .spinner {
     animation: none;
   }

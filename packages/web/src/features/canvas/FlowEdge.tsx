@@ -6,7 +6,7 @@ import {
   type EdgeProps,
 } from '@xyflow/react';
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
-import { useEdgeState, useFlowStore } from '../../store/flow.js';
+import { useEdgeDimmed, useEdgeState, useFlowStore } from '../../store/flow.js';
 import { edgeKey } from '../../store/trace.js';
 import { roundedPath, routeMidpoint, snapRoute, type Point, type Route } from './edgePath.js';
 
@@ -39,6 +39,7 @@ function FlowEdgeComponent({
   // La traza se indexa por origen y destino, no por el id de la conexión (puede ser un ARN).
   const key = edgeKey(source, target);
   const state = useEdgeState(key);
+  const dimmed = useEdgeDimmed(key);
   const elkRoute = data?.route;
   const jumps = data?.jumps;
   const [path, labelX, labelY] = useMemo((): [string, number, number] => {
@@ -63,7 +64,7 @@ function FlowEdgeComponent({
 
   return (
     <>
-      <BaseEdge id={id} path={path} className={STROKE[state]} />
+      <BaseEdge id={id} path={path} className={`${STROKE[state]} ${dimmed ? 'edge-dimmed' : ''}`} />
       {active && <MovingMessage hopKey={key} path={path} labelX={labelX} labelY={labelY} />}
     </>
   );

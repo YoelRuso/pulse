@@ -1,7 +1,8 @@
 import type { NodeKind } from '@pulse/shared';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { memo } from 'react';
-import { useFlowStore, useNodeActivity, useNodeStats } from '../../store/flow.js';
+import { useFlowStore, useNodeActivity, useNodeDimmed, useNodeStats } from '../../store/flow.js';
+import { KindIcon } from './KindIcon.js';
 import { KIND_STYLES, NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 
 export type ResourceNodeData = {
@@ -18,23 +19,25 @@ function ResourceNodeComponent({ id, data }: NodeProps<ResourceNodeType>) {
   const selected = useFlowStore((s) => s.selectedNodeId === id);
   const stats = useNodeStats(id);
   const activity = useNodeActivity(id);
+  const dimmed = useNodeDimmed(id);
   const kind = KIND_STYLES[data.kind];
   const count = stats.received || stats.sent;
   const isQueue = data.kind === 'queue';
   const dlqAlert = data.dlq && stats.queued > 0;
 
+  // El paso actual late (si el sistema no pide menos movimiento); lo ya recorrido brilla en verde.
   const ring =
     activity === 'error'
       ? 'border-err ring-4 ring-err/20'
       : activity === 'running'
-        ? 'border-accent ring-4 ring-accent/20'
+        ? 'border-accent ring-4 ring-accent/25'
         : count > 0
-          ? 'border-ok-dim'
+          ? 'border-ok/70 ring-2 ring-ok/15'
           : 'border-line';
 
   return (
     <div
-      className={`relative flex items-center gap-2.5 rounded-lg border bg-surface px-2.5 shadow-md shadow-black/40 transition-colors ${ring} ${selected ? 'outline-2 outline-offset-2 outline-soft' : ''}`}
+      className={`relative flex items-center gap-2.5 overflow-visible rounded-lg border bg-surface py-0 pr-2.5 pl-3.5 shadow-md shadow-black/40 transition-[border-color,opacity] duration-300 ${ring} ${dimmed ? 'opacity-30' : ''} ${selected ? 'outline-2 outline-offset-2 outline-soft' : ''}`}
       style={{ width: NODE_WIDTH, height: NODE_HEIGHT }}
       // El nombre se corta para que todos los nodos midan lo mismo: completo al pasar el ratón.
       title={
@@ -45,12 +48,24 @@ ${data.subtitle}`
       }
     >
       <Handle type="target" position={Position.Left} isConnectable={false} className="port" />
+      {activity === 'running' && (
+        <span
+          className="node-glow pointer-events-none absolute -inset-2 rounded-xl border-2 border-accent/60"
+          aria-hidden="true"
+        />
+      )}
+      {/* Franja del color del tipo: se reconoce la familia (cómputo, mensajería, datos) de lejos. */}
       <span
-        className="grid h-9 w-9 shrink-0 place-items-center rounded-md font-mono text-[11px] font-semibold"
+        className="absolute inset-y-0 left-0 w-1 rounded-l-lg"
+        style={{ background: kind.fg }}
+        aria-hidden="true"
+      />
+      <span
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-md"
         style={{ background: kind.bg, color: kind.fg }}
         aria-hidden="true"
       >
-        {kind.tile}
+        <KindIcon kind={data.kind} size={20} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-semibold text-ink">{data.label}</span>

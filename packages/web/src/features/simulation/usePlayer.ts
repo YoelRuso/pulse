@@ -3,6 +3,7 @@
 import type { Graph, Hop, Scenario, SimulationFixture } from '@pulse/shared';
 import { useEffect, useReducer, useRef } from 'react';
 import { useFlowStore } from '../../store/flow.js';
+import { pathOf } from '../../store/trace.js';
 import { buildMessage } from './envelope.js';
 import { completedCount, initialPlayer, playerReducer, type PlayerState } from './player.js';
 
@@ -48,6 +49,14 @@ export function usePlayer({ graph, scenarios }: SimulationFixture) {
   // ejecución: así el almacén reconoce el salto en curso por su identidad.
   const hops = useRef<{ scenarioId: string; list: Hop[] }>({ scenarioId: '', list: [] });
   const setTrace = useFlowStore((s) => s.setTrace);
+  const setPath = useFlowStore((s) => s.setPath);
+
+  // El recorrido del escenario elegido, para atenuar lo demás. Al salir de la simulación se
+  // quita: otra fuente no tiene por qué saberlo.
+  useEffect(() => {
+    setPath(pathOf(scenario.steps));
+    return () => setPath(null);
+  }, [scenario, setPath]);
 
   useEffect(() => {
     // Ejecución nueva: otro escenario, limpiar, o volver a empezar tras terminar.
