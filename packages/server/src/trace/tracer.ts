@@ -11,6 +11,7 @@ import type {
   NodeKind,
 } from '@pulse/shared';
 import { readEnvelope, type Envelope, type Origin } from './envelope.js';
+import type { LambdaInvocation } from './lambdaLogs.js';
 import type { PeekedMessage } from './peek.js';
 
 export interface TracerOptions {
@@ -44,6 +45,13 @@ function indexGraph(graph: Graph): GraphIndex {
     succs.set(e.source, [...(succs.get(e.source) ?? []), e.target]);
   }
   return { nodes, preds, succs };
+}
+
+const hopKey = (hop: Hop) => `${hop.from}|${hop.to}|${hop.status}`;
+
+/** Nombre corto del servicio de un nodo, para el transporte de un salto. */
+function serviceOf(index: GraphIndex, id: string): string {
+  return SERVICE[index.nodes.get(id)?.kind ?? 'other'] ?? 'AWS';
 }
 
 /** El único vecino de ese tipo, o nada si hay ninguno o varios: Pulse no adivina. */
@@ -118,6 +126,8 @@ export class Tracer {
   private seen = new Map<string, Set<string>>();
   /** Por orden de última actividad: la primera es la que lleva más tiempo quieta. */
   private readonly executions = new Map<string, Execution>();
+  /** Saltos hacia una Lambda que salen de sus logs: la función está vista, el origen quizá no. */
+  private readonly fromLogs = new WeakSet<Hop>();
 
   constructor(options: TracerOptions = {}) {
     this.limit = options.limit ?? 200;
@@ -143,6 +153,48 @@ export class Tracer {
     return [...changed.values()];
   }
 
+  /**
+   * Invocaciones de Lambda leídas de sus logs. La función la nombra el log; de dónde le llegó el
+   * mensaje se sabe si la ejecución ya pasa por uno de sus orígenes, y si no se deduce del grafo.
+   */
+  ingestInvocations(invocations: readonly LambdaInvocation[], graph: Graph): Execution[] {
+    const index = indexGraph(graph);
+    const changed = new Map<string, Execution>();
+    for (const inv of invocations) {
+      const fn = graph.nodes.find((n) => n.kind === 'lambda' && n.label === inv.functionName);
+      if (!fn) continue;
+      const id = inv.correlationId ?? `lambda:${inv.requestId}`;
+      const preds = index.preds.get(fn.id) ?? [];
+      const reached = new Set(this.executions.get(id)?.hops.map((h) => h.to));
+      const seen = preds.filter((p) => reached.has(p));
+      const source = seen.length === 1 ? seen[0] : single(preds, index);
+      if (!source) continue;
+      const hop: Hop = {
+        from: source,
+        to: fn.id,
+        transport: `${serviceOf(index, source)} → Lambda${
+          inv.durationMs !== undefined ? ` (${Math.round(inv.durationMs)} ms)` : ''
+        }`,
+        status: inv.failed ? 'error' : 'ok',
+        at: inv.startedAt,
+        // El log prueba que la función se ejecutó; el origen, solo si el mensaje ya pasó por él.
+        evidence: seen.length === 1 ? 'observed' : 'inferred',
+        ...(inv.event !== undefined ? { event: inv.event } : {}),
+        ...(inv.correlationId !== undefined ? { correlationId: inv.correlationId } : {}),
+        message: {
+          requestId: inv.requestId,
+          ...(inv.durationMs !== undefined ? { durationMs: inv.durationMs } : {}),
+          ...(inv.error !== undefined ? { error: inv.error } : {}),
+        },
+      };
+      this.fromLogs.add(hop);
+      // Un reintento que falla igual no cambia nada: no se vuelve a enviar.
+      const execution = this.merge(id, inv.correlationId, [hop]);
+      if (execution) changed.set(execution.id, execution);
+    }
+    return [...changed.values()];
+  }
+
   list(): Execution[] {
     return [...this.executions.values()];
   }
@@ -158,20 +210,58 @@ export class Tracer {
     if (hops.length === 0) return null;
 
     const id = env.correlationId ?? rootKey(env.origins[0]) ?? `${msg.queue}#${msg.messageId}`;
+    return this.merge(id, env.correlationId, hops);
+  }
+
+  /**
+   * Añade saltos a una ejecución (o la crea) y la marca como la más reciente. Devuelve `null` si
+   * no ha cambiado nada.
+   */
+  private merge(
+    id: string,
+    correlationId: string | undefined,
+    hops: readonly Hop[],
+  ): Execution | null {
     const previous = this.executions.get(id);
     const merged = new Map<string, Hop>();
-    for (const hop of [...(previous?.hops ?? []), ...hops]) {
-      const key = `${hop.from}|${hop.to}|${hop.status}`;
-      const old = merged.get(key);
+    for (const hop of previous?.hops ?? []) merged.set(hopKey(hop), hop);
+    let changed = previous === undefined;
+    for (const hop of hops) {
+      const old = merged.get(hopKey(hop));
       // Lo visto gana a lo deducido; si no, se queda el primero.
       if (!old || (old.evidence === 'inferred' && hop.evidence === 'observed')) {
-        merged.set(key, hop);
+        merged.set(hopKey(hop), hop);
+        changed = true;
       }
     }
+
+    // Un salto de los logs con el origen deducido queda visto si el mensaje ya llegó a ese origen.
+    const reached = new Set(
+      [...merged.values()].filter((h) => h.evidence === 'observed').map((h) => h.to),
+    );
+    for (const [key, hop] of merged) {
+      if (hop.evidence === 'inferred' && this.fromLogs.has(hop) && reached.has(hop.from)) {
+        const seen = { ...hop, evidence: 'observed' as const };
+        this.fromLogs.add(seen);
+        merged.set(key, seen);
+        changed = true;
+      }
+    }
+    if (!changed) return null;
+
+    // El paso a la DLQ va después de lo que hizo el consumidor: su hora sale del envío original,
+    // anterior a las invocaciones que fallaron.
+    const list = [...merged.values()].map((hop) => {
+      if (hop.status !== 'dlq') return hop;
+      const before = [...merged.values()].filter((h) => h.from === hop.from && h.status !== 'dlq');
+      const latest = Math.max(Date.parse(hop.at), ...before.map((h) => Date.parse(h.at) + 1));
+      return latest > Date.parse(hop.at) ? { ...hop, at: new Date(latest).toISOString() } : hop;
+    });
+
     const execution: Execution = {
       id,
-      ...(env.correlationId !== undefined ? { correlationId: env.correlationId } : {}),
-      hops: [...merged.values()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
+      ...(correlationId !== undefined ? { correlationId } : {}),
+      hops: list.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
     };
     this.executions.delete(id);
     this.executions.set(id, execution);
@@ -260,7 +350,7 @@ export class Tracer {
     status: HopStatus,
     info: { at: string; evidence: HopEvidence; env: Envelope; attempts?: number },
   ): Hop {
-    const service = (id: string) => SERVICE[index.nodes.get(id)?.kind ?? 'other'] ?? 'AWS';
+    const service = (id: string) => serviceOf(index, id);
     let transport = `${service(from)} → ${status === 'dlq' ? 'DLQ' : service(to)}`;
     if (info.attempts) transport += ` (${info.attempts} intentos)`;
     return {

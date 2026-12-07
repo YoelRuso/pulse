@@ -1,6 +1,7 @@
 import type { Connection, LiveEvent, QueueStats, Topology } from '@pulse/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalStackUnreachableError } from '../discovery/discover.js';
+import type { LambdaInvocation } from '../trace/lambdaLogs.js';
 import type { PeekedMessage } from '../trace/peek.js';
 import { LiveHub, type LiveSources } from './hub.js';
 
@@ -304,5 +305,80 @@ describe('LiveHub: recorrido en vivo', () => {
     stop();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(state.peeks).toBe(seen);
+  });
+});
+
+describe('LiveHub: logs de Lambda', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const QUEUE = 'arn:aws:sqs:us-east-1:0:q';
+  const FN = 'arn:aws:lambda:us-east-1:0:function:f';
+  const GRAPHED: Topology = {
+    graph: {
+      nodes: [
+        { id: QUEUE, kind: 'queue', label: 'q' },
+        { id: FN, kind: 'lambda', label: 'f' },
+      ],
+      edges: [{ id: 'e', source: QUEUE, target: FN, origin: 'discovered' }],
+    },
+    issues: [],
+    discoveredAt: AT.toISOString(),
+  };
+  const invocation: LambdaInvocation = {
+    functionName: 'f',
+    requestId: 'req-1',
+    startedAt: AT.toISOString(),
+    failed: false,
+    correlationId: 'corr-1',
+  };
+
+  function build(calls: { n: number }) {
+    return new LiveHub(
+      {
+        topology: async () => GRAPHED,
+        queueStats: async () => ({}),
+        invocations: async () => {
+          calls.n += 1;
+          return calls.n === 1 ? [invocation] : [];
+        },
+      },
+      () => A,
+      { traceMs: 1000, now: () => AT },
+    );
+  }
+
+  it('emite un trace con la invocación leída tras el primer descubrimiento', async () => {
+    const calls = { n: 0 };
+    const hub = build(calls);
+    const traces: LiveEvent[] = [];
+    hub.subscribe((e) => {
+      if (e.type === 'trace') traces.push(e);
+    });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(traces).toHaveLength(1);
+    expect(traces[0]).toMatchObject({
+      type: 'trace',
+      execution: { id: 'corr-1', hops: [{ from: QUEUE, to: FN, evidence: 'inferred' }] },
+    });
+    hub.stop();
+  });
+
+  it('sin nadie escuchando no consulta los logs', async () => {
+    const calls = { n: 0 };
+    const hub = build(calls);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(calls.n).toBe(0);
+    const stop = hub.subscribe(() => undefined);
+    await vi.advanceTimersByTimeAsync(2000);
+    const seen = calls.n;
+    expect(seen).toBeGreaterThan(0);
+    stop();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(calls.n).toBe(seen);
   });
 });
