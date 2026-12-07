@@ -36,6 +36,7 @@ async function goLive(page: Page) {
   // Un 204 cierra el EventSource sin que vuelva a intentarlo: sin eventos, salvo en la prueba que
   // los sirve. Así un backend real que estuviera en marcha no se cuela en las pruebas.
   await page.route('/api/events', (route) => route.fulfill({ status: 204 }));
+  await page.route('/api/spies', (route) => route.fulfill({ json: { enabled: false, spied: 0 } }));
   await page.goto('/');
   await page
     .getByRole('group', { name: 'Origen de los datos' })
@@ -280,6 +281,28 @@ test('una ejecución antigua solo se lista y se reproduce al elegirla', async ({
   const table = section.getByRole('table');
   await expect(table.getByRole('row')).toHaveCount(3, { timeout: 10_000 });
   await expect(table.getByText('(deducido)')).toHaveCount(1);
+});
+
+test('las colas espía se encienden desde el panel Ejecuciones', async ({ page }) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await goLive(page);
+  const puts: unknown[] = [];
+  await page.route('/api/spies', (route) => {
+    if (route.request().method() !== 'PUT') {
+      return route.fulfill({ json: { enabled: false, spied: 0 } });
+    }
+    puts.push(route.request().postDataJSON());
+    return route.fulfill({ json: { enabled: true, spied: 2 } });
+  });
+  await page.reload();
+  await openExecutions(page);
+
+  const toggle = page.getByRole('button', { name: 'Colas espía' });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Espiando 2 tópicos y buses')).toBeVisible();
+  expect(puts).toEqual([{ enabled: true }]);
 });
 
 test('envía un mensaje a la cola elegida y explica un fallo del backend', async ({ page }) => {

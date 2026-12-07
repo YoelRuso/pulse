@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { Topology } from '@pulse/shared';
+import type { Connection, Graph, SpyStatus, Topology } from '@pulse/shared';
 import { buildApp, CONTENT_SECURITY_POLICY } from './app.js';
 import { LocalStackUnreachableError } from './discovery/discover.js';
 
@@ -235,5 +235,173 @@ describe('conexión', () => {
       expect((await put(app, body, 'http://localhost:5173')).statusCode).toBe(200);
       expect((await put(app, body, 'http://127.0.0.1:53124')).statusCode).toBe(200);
     });
+  });
+});
+
+describe('colas espía', () => {
+  /** Un gestor falso: guarda su estado y apunta qué se le ha pedido. */
+  function fakeSpies(connection: Connection) {
+    const state: SpyStatus = { enabled: false, spied: 0 };
+    const spies = {
+      connection,
+      enabledWith: [] as Graph[],
+      disabled: 0,
+      failWith: undefined as unknown,
+      status: (): SpyStatus => ({ ...state }),
+      enable: async (graph: Graph): Promise<SpyStatus> => {
+        spies.enabledWith.push(graph);
+        if (spies.failWith) throw spies.failWith;
+        state.enabled = true;
+        state.spied = graph.nodes.length;
+        return { ...state };
+      },
+      disable: async (): Promise<SpyStatus> => {
+        spies.disabled += 1;
+        state.enabled = false;
+        state.spied = 0;
+        return { ...state };
+      },
+      poll: async () => [],
+    };
+    return spies;
+  }
+
+  function setup() {
+    const created: ReturnType<typeof fakeSpies>[] = [];
+    const app = buildApp(config, {
+      logLevel: 'silent',
+      discoverTopology: async () => TOPOLOGY,
+      spies: (connection) => {
+        const spies = fakeSpies(connection);
+        created.push(spies);
+        return spies;
+      },
+    });
+    const put = (body: unknown, origin?: string) =>
+      app.inject({
+        method: 'PUT',
+        url: '/api/spies',
+        payload: body as object,
+        headers: origin ? { origin } : {},
+      });
+    return { app, created, put };
+  }
+
+  it('GET /api/spies devuelve el estado del gestor', async () => {
+    const { app } = setup();
+    const res = await app.inject({ method: 'GET', url: '/api/spies' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ enabled: false, spied: 0 });
+  });
+
+  it('PUT con un cuerpo no válido es un 400 y no toca nada', async () => {
+    const { created, put } = setup();
+    for (const body of [{}, { enabled: 'sí' }, { enabled: 1 }]) {
+      expect((await put(body)).statusCode, JSON.stringify(body)).toBe(400);
+    }
+    const bare = await setup().app.inject({ method: 'PUT', url: '/api/spies' });
+    expect(bare.statusCode).toBe(400);
+    expect(created[0]!.enabledWith).toEqual([]);
+    expect(created[0]!.disabled).toBe(0);
+  });
+
+  it('PUT {enabled:true} enciende con el grafo descubierto y devuelve el estado', async () => {
+    const { created, put } = setup();
+    const res = await put({ enabled: true });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ enabled: true, spied: 1 });
+    expect(created[0]!.enabledWith).toEqual([TOPOLOGY.graph]);
+  });
+
+  it('PUT {enabled:false} apaga y devuelve el estado', async () => {
+    const { created, put } = setup();
+    await put({ enabled: true });
+    const res = await put({ enabled: false });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ enabled: false, spied: 0 });
+    expect(created[0]!.disabled).toBe(1);
+  });
+
+  it('PUT desde un origen que no es local es un 403 y no llega al gestor', async () => {
+    const { created, put } = setup();
+    for (const origin of ['https://evil.example', 'null']) {
+      expect((await put({ enabled: true }, origin)).statusCode, origin).toBe(403);
+    }
+    expect(created[0]!.enabledWith).toEqual([]);
+    expect((await put({ enabled: true }, 'http://localhost:5173')).statusCode).toBe(200);
+  });
+
+  it('si LocalStack no responde al encender, es un 503 con un mensaje claro', async () => {
+    const { created, put } = setup();
+    created[0]!.failWith = new LocalStackUnreachableError(new Error('ECONNREFUSED'));
+    const res = await put({ enabled: true });
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({
+      error: 'No se puede conectar con LocalStack en http://localhost:4566',
+    });
+  });
+
+  it('si LocalStack rechaza la petición es un 400 que nombra el error', async () => {
+    const { created, put } = setup();
+    created[0]!.failWith = Object.assign(new Error('x'), {
+      name: 'AccessDenied',
+      $metadata: { httpStatusCode: 403 },
+    });
+    const res = await put({ enabled: true });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toContain('AccessDenied');
+  });
+
+  it('un fallo inesperado al encender es un 500 sin detalles internos', async () => {
+    const { created, put } = setup();
+    created[0]!.failWith = new Error('detalle interno');
+    const res = await put({ enabled: true });
+    expect(res.statusCode).toBe(500);
+    expect(res.body).not.toContain('detalle interno');
+  });
+
+  it('cambiar de conexión con las espías encendidas apaga las anteriores y crea un gestor nuevo', async () => {
+    const { app, created, put } = setup();
+    await put({ enabled: true });
+    expect(created).toHaveLength(1);
+
+    const next = { endpoint: 'http://localhost:4567', region: 'eu-south-2' };
+    const res = await app.inject({ method: 'PUT', url: '/api/connection', payload: next });
+    expect(res.statusCode).toBe(200);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(created).toHaveLength(2);
+    expect(created[0]!.disabled).toBe(1);
+    expect(created[1]!.connection).toEqual(next);
+    expect(created[1]!.disabled).toBe(0);
+    expect((await app.inject({ method: 'GET', url: '/api/spies' })).json()).toEqual({
+      enabled: false,
+      spied: 0,
+    });
+  });
+
+  it('cambiar de conexión con las espías apagadas no intenta borrar nada', async () => {
+    const { app, created } = setup();
+    await app.inject({
+      method: 'PUT',
+      url: '/api/connection',
+      payload: { endpoint: 'http://localhost:4567', region: 'eu-south-2' },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(created).toHaveLength(2);
+    expect(created[0]!.disabled).toBe(0);
+  });
+
+  it('cerrar la app con las espías encendidas las apaga', async () => {
+    const { app, created, put } = setup();
+    await put({ enabled: true });
+    await app.close();
+    expect(created[0]!.disabled).toBe(1);
+  });
+
+  it('cerrar la app con las espías apagadas no borra nada', async () => {
+    const { app, created } = setup();
+    await app.close();
+    expect(created[0]!.disabled).toBe(0);
   });
 });

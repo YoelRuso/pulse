@@ -30,6 +30,9 @@ Monorepo con pnpm workspaces:
     agrupados por correlación. `lambdaLogs.ts` lee los logs de las Lambdas en CloudWatch Logs
     (`LogCursor`, `LambdaLogReader`) y `Tracer.ingestInvocations` los une al recorrido. El
     vigilante los envía como eventos `trace`.
+  - `src/spies/`: colas espía opcionales (ADR 0010). `naming.ts` define los nombres, la etiqueta
+    y la política. `manager.ts` es `SpyManager`, con puertos `SpyPorts`: crea, lee y barre las
+    espías. Se sirve en `GET/PUT /api/spies`.
   - `src/actions/`: acciones a petición del usuario (ADR 0009). `run.ts` busca el destino en
     LocalStack y, solo si existe, publica en SNS, envía a SQS, invoca una Lambda, pone un evento
     en EventBridge o sube un objeto a S3. Se sirve en `POST /api/actions/run`.
@@ -55,7 +58,8 @@ Monorepo con pnpm workspaces:
     y `liveEvents.ts` valida cada mensaje; los contadores entran con `setLiveStats`.
     `useLivePlayback.ts` guarda las ejecuciones que llegan (`trace`, ADR 0010) y las anima con
     `setLiveTrace`; `ExecutionList.tsx` es la vista «Ejecuciones» del panel izquierdo (lógica pura
-    en `executions.ts`). `ResourceActions.tsx` es el formulario de acciones de cada recurso (lógica pura en
+    en `executions.ts`) y lleva el interruptor «Colas espía», que usa `useSpies.ts` y
+    `spiesClient.ts`. `ResourceActions.tsx` es el formulario de acciones de cada recurso (lógica pura en
     `actionForm.ts`), que `LiveView` pone al pie del detalle con `nodeActions`.
   - `src/features/workbench/`: mesa de trabajo. Contiene la barra de actividad, el panel
     izquierdo y el panel del proyecto (Detalle, Archivos, Logs). Los paneles se pliegan y se
@@ -114,7 +118,8 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
    entorno (`.env`, que no se sube; plantilla en `.env.example`). La única excepción es el par
    ficticio `test`/`test` que LocalStack acepta, y solo cuando el endpoint es local (ADR 0006).
 4. **No invasivo.** Leer no cambia nada del proyecto observado. Lo que cree recursos en
-   LocalStack (colas espía) es opcional y se limpia al salir. Las acciones (enviar, invocar, subir)
+   LocalStack (colas espía, ADR 0010) es opcional, va etiquetado y se borra al apagarlo, al
+   cambiar de conexión y al salir. Las acciones (enviar, invocar, subir)
    solo ocurren cuando el usuario las pide, y solo sobre recursos que existen (ADR 0009).
 5. **Escritorio cerrado por defecto.** La ventana no tiene Node (`contextIsolation`, `sandbox`).
    Cada capacidad nueva entra como un canal IPC explícito (`ipcMain.handle`). El canal comprueba

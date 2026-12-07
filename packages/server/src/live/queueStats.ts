@@ -3,6 +3,7 @@
 import type { SQSClient } from '@aws-sdk/client-sqs';
 import type { QueueStats } from '@pulse/shared';
 import { collectSqs, type QueueSnapshot } from '../discovery/sqs.js';
+import { isSpyName } from '../spies/naming.js';
 
 const STATS_ATTRIBUTES = [
   'QueueArn',
@@ -24,6 +25,8 @@ function count(value: string | undefined): number {
 export function translateQueueStats(queues: readonly QueueSnapshot[]): Record<string, QueueStats> {
   const out: Record<string, QueueStats> = {};
   for (const { url, attributes: a } of queues) {
+    // Las colas espía son de Pulse: no se pintan ni se cuentan.
+    if (isSpyName(url)) continue;
     out[a.QueueArn ?? url] = {
       visible: count(a.ApproximateNumberOfMessages),
       inFlight: count(a.ApproximateNumberOfMessagesNotVisible),

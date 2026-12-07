@@ -13,6 +13,7 @@ import type {
 import { readEnvelope, type Envelope, type Origin } from './envelope.js';
 import type { LambdaInvocation } from './lambdaLogs.js';
 import type { PeekedMessage } from './peek.js';
+import type { SpiedMessage } from '../spies/manager.js';
 
 export interface TracerOptions {
   /** Ejecuciones que se recuerdan; al pasarse se olvidan las que llevan más tiempo quietas. */
@@ -190,6 +191,54 @@ export class Tracer {
       this.fromLogs.add(hop);
       // Un reintento que falla igual no cambia nada: no se vuelve a enviar.
       const execution = this.merge(id, inv.correlationId, [hop]);
+      if (execution) changed.set(execution.id, execution);
+    }
+    return [...changed.values()];
+  }
+
+  /**
+   * Mensajes que han llegado a una cola espía (ADR 0010): un tópico o un bus los tuvo, aunque no
+   * acaben en ninguna cola. Lo de antes se explica como en `ingest`, con el tópico o el bus como
+   * destino; el reparto a sus suscriptores o a los destinos de las reglas que coinciden se deduce.
+   */
+  ingestSpied(spied: readonly SpiedMessage[], graph: Graph): Execution[] {
+    const index = indexGraph(graph);
+    const changed = new Map<string, Execution>();
+    for (const msg of spied) {
+      if (!index.nodes.has(msg.source)) continue;
+      const env = readEnvelope(msg.body);
+      // El último sobre es el del propio tópico o bus: no es un paso anterior.
+      const last = env.origins.at(-1);
+      const own =
+        last !== undefined &&
+        (msg.kind === 'events' ? last.service === 'events' : originId(last) === msg.source);
+      const upstream: Envelope = own ? { ...env, origins: env.origins.slice(0, -1) } : env;
+      const arrived = own && last?.at ? normalizeTime(last.at, msg.sentAt) : msg.sentAt;
+      const hops = this.explain(
+        {
+          queue: msg.source,
+          messageId: msg.messageId,
+          body: msg.body,
+          sentAt: arrived,
+          receiveCount: 0,
+        },
+        upstream,
+        index,
+      );
+      msg.targets.forEach((target, i) => {
+        if (!index.nodes.has(target) || target === msg.source) return;
+        hops.push(
+          this.hop(index, msg.source, target, 'ok', {
+            at: addMs(arrived, i + 1),
+            evidence: 'inferred',
+            env,
+          }),
+        );
+      });
+      if (hops.length === 0) continue;
+      const id =
+        env.correlationId ?? rootKey(env.origins[0]) ?? `spy:${msg.source}#${msg.messageId}`;
+      const execution = this.merge(id, env.correlationId, hops);
       if (execution) changed.set(execution.id, execution);
     }
     return [...changed.values()];

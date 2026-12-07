@@ -18,6 +18,9 @@ cambiar la API.
   ejecuciones en una vista nueva del panel izquierdo; elegir una la repite. Los saltos deducidos se
   pintan huecos y la tabla los marca como «(deducido)». Los contadores de las colas conviven con la
   animación.
+- Colas espía opcionales, apagadas por defecto: un interruptor en «Ejecuciones» crea una cola
+  espía por cada tópico SNS y bus de EventBridge para ver lo que no se queda en ninguna cola. Se
+  etiquetan y se borran al apagar, al cambiar de conexión y al cerrar (ADR 0010).
 
 ## [0.1.0] - 2026-12-07
 

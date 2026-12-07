@@ -26,4 +26,11 @@ describe('translateQueueStats', () => {
       translateQueueStats([{ url, attributes: { ApproximateNumberOfMessages: 'muchos' } }]),
     ).toEqual({ [url]: { visible: 0, inFlight: 0, delayed: 0 } });
   });
+
+  it('no cuenta las colas espía de Pulse', () => {
+    const url = 'http://localhost:4566/123456789012/pulse-spy-sns-pedidos-0a1b2c3d';
+    expect(
+      translateQueueStats([{ url, attributes: { ApproximateNumberOfMessages: '2' } }]),
+    ).toEqual({});
+  });
 });
