@@ -24,6 +24,9 @@ Monorepo con pnpm workspaces:
   - `src/live/`: datos en vivo (ADR 0008). `queueStats.ts` lee los contadores de las colas y
     `hub.ts` es el vigilante: solo pregunta a LocalStack mientras alguien escucha y reparte lo
     que cambia. Se sirve como SSE en `GET /api/events` (eventos `LiveEvent` de `shared`).
+  - `src/actions/`: acciones a petición del usuario (ADR 0009). `send.ts` busca el destino en
+    LocalStack y, solo si existe, publica en SNS o envía a SQS. Se sirve en
+    `POST /api/actions/send`.
 - `packages/web`: front React + Vite + Tailwind + React Flow. Llama al backend por `/api`
   (proxy de Vite). Organizado por funcionalidad (ver ADR 0003):
   - `src/store/`: almacén Zustand con la traza de saltos (`flow.ts`) y los cálculos puros sobre
@@ -42,6 +45,8 @@ Monorepo con pnpm workspaces:
     guardan en `store/workbench.ts`, y `App.tsx` elige la vista. Cada fuente pone sus vistas del
     panel izquierdo con `sourceViews`. `useLiveEvents.ts` abre el `EventSource` de `/api/events`
     y `liveEvents.ts` valida cada mensaje; los contadores entran con `setLiveStats`.
+    `SendMessage.tsx` es el formulario «Enviar mensaje» (lógica pura en `sendDraft.ts`), que
+    `LiveView` pone al pie del detalle con `nodeActions`.
   - `src/features/workbench/`: mesa de trabajo. Contiene la barra de actividad, el panel
     izquierdo y el panel del proyecto (Detalle, Archivos, Logs). Los paneles se pliegan y se
     redimensionan con `react-resizable-panels` v4. Los atajos son Ctrl+B y Ctrl+Alt+B.
@@ -99,7 +104,8 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
    entorno (`.env`, que no se sube; plantilla en `.env.example`). La única excepción es el par
    ficticio `test`/`test` que LocalStack acepta, y solo cuando el endpoint es local (ADR 0006).
 4. **No invasivo.** Leer no cambia nada del proyecto observado. Lo que cree recursos en
-   LocalStack (colas espía) es opcional y se limpia al salir.
+   LocalStack (colas espía) es opcional y se limpia al salir. Enviar mensajes solo ocurre cuando
+   el usuario lo pide, y solo a recursos que existen (ADR 0009).
 5. **Escritorio cerrado por defecto.** La ventana no tiene Node (`contextIsolation`, `sandbox`).
    Cada capacidad nueva entra como un canal IPC explícito (`ipcMain.handle`). El canal comprueba
    que el remitente es del origen de la app y valida los datos con Zod. No se navega fuera del

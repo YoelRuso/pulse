@@ -2,7 +2,7 @@
 // lienzo y tabla) y panel del proyecto. En pantalla ancha los paneles se pliegan y se
 // redimensionan (react-resizable-panels guarda los tamaños); en estrecha, solo la demo web, se
 // apilan.
-import type { Graph } from '@pulse/shared';
+import type { Graph, GraphNode } from '@pulse/shared';
 import { useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import {
   Group,
@@ -54,6 +54,8 @@ export interface WorkbenchProps {
    * en vivo. Una vista que no se da desaparece de la barra de actividad.
    */
   sourceViews?: SourceViews;
+  /** Acciones sobre el recurso elegido, al pie de su detalle (en vivo, enviarle un mensaje). */
+  nodeActions?: (node: GraphNode) => ReactNode;
   /** Zona central: controles, lienzo y tabla de ejecución. */
   children: ReactNode;
 }
@@ -66,7 +68,7 @@ export function Workbench(props: WorkbenchProps) {
 const separatorClass =
   'w-px bg-line transition-colors data-[separator=hover]:bg-accent/60 data-[separator=active]:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-accent';
 
-function WideWorkbench({ graph, sourceViews = {}, children }: WorkbenchProps) {
+function WideWorkbench({ graph, sourceViews = {}, nodeActions, children }: WorkbenchProps) {
   const sideOpen = useWorkbenchStore((s) => s.sideOpen);
   const projectOpen = useWorkbenchStore((s) => s.projectOpen);
   const setSideOpen = useWorkbenchStore((s) => s.setSideOpen);
@@ -130,7 +132,7 @@ function WideWorkbench({ graph, sourceViews = {}, children }: WorkbenchProps) {
           onResize={(size, _id, prev) => prev && setProjectOpen(size.inPixels > 0)}
         >
           <div hidden={!projectOpen} className="h-full">
-            <ProjectPanel graph={graph} collapsible />
+            <ProjectPanel graph={graph} collapsible nodeActions={nodeActions} />
           </div>
         </Panel>
       </Group>
@@ -138,7 +140,7 @@ function WideWorkbench({ graph, sourceViews = {}, children }: WorkbenchProps) {
   );
 }
 
-function NarrowWorkbench({ graph, sourceViews = {}, children }: WorkbenchProps) {
+function NarrowWorkbench({ graph, sourceViews = {}, nodeActions, children }: WorkbenchProps) {
   const sideOpen = useWorkbenchStore((s) => s.sideOpen);
   const setSideOpen = useWorkbenchStore((s) => s.setSideOpen);
 
@@ -162,7 +164,7 @@ function NarrowWorkbench({ graph, sourceViews = {}, children }: WorkbenchProps) 
         <main className="flex min-w-0 flex-col">{children}</main>
       </div>
       <div className="border-t border-line">
-        <ProjectPanel graph={graph} collapsible={false} />
+        <ProjectPanel graph={graph} collapsible={false} nodeActions={nodeActions} />
       </div>
     </div>
   );

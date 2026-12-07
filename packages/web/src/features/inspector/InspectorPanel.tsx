@@ -2,7 +2,7 @@
 // del grafo: no sabe si los saltos vienen de la simulación o del modo en vivo, así que se podrá
 // llevar tal cual a la pestaña Detalle del panel del proyecto.
 import type { Graph, GraphNode, Hop } from '@pulse/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useFlowStore, useNodeStats } from '../../store/flow.js';
 import { lastHopFor } from '../../store/trace.js';
 import { KIND_STYLES, labelClass } from '../canvas/nodeKinds.js';
@@ -19,7 +19,15 @@ const TABS: readonly TabItem<TabId>[] = [
   { id: 'resource', label: 'Recurso' },
 ];
 
-export function InspectorPanel({ graph }: { graph: Graph }) {
+type NodeActions = ((node: GraphNode) => ReactNode) | undefined;
+
+export function InspectorPanel({
+  graph,
+  nodeActions,
+}: {
+  graph: Graph;
+  nodeActions?: NodeActions;
+}) {
   const selectedId = useFlowStore((s) => s.selectedNodeId);
   const node = graph.nodes.find((n) => n.id === selectedId);
   // La pestaña se conserva al cambiar de recurso, para poder comparar varios.
@@ -28,7 +36,10 @@ export function InspectorPanel({ graph }: { graph: Graph }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {node ? (
-        <NodeDetail node={node} graph={graph} tab={tab} onTabChange={setTab} />
+        <>
+          <NodeDetail node={node} graph={graph} tab={tab} onTabChange={setTab} />
+          {nodeActions?.(node)}
+        </>
       ) : (
         <FlowSummary graph={graph} />
       )}
