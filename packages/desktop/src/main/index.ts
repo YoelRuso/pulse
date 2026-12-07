@@ -5,6 +5,7 @@ import { app, BrowserWindow, dialog, session, shell } from 'electron';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { registerProjectIpc } from './project/ipc.js';
+import { closeWithin, QUIT_TIMEOUT_MS } from './quit.js';
 import { ALLOWED_PERMISSIONS, isAllowedNavigation, isExternalLink } from './security.js';
 
 /** En desarrollo la ventana carga el Vite del front para tener recarga en caliente. */
@@ -141,12 +142,16 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('window-all-closed', () => app.quit());
 
-  // Cierra el backend antes de salir para liberar el puerto.
+  // Cierra el backend antes de salir para liberar el puerto. Si no termina a tiempo se sale igual:
+  // al acabar el proceso el sistema libera el puerto, y una app que no se cierra es peor.
   let closing = false;
   app.on('before-quit', (event) => {
     if (closing || !server) return;
     closing = true;
     event.preventDefault();
-    server.close().finally(() => app.quit());
+    void closeWithin(server.close(), QUIT_TIMEOUT_MS).then((closed) => {
+      if (!closed) console.warn('El backend no se cerró a tiempo; se sale igualmente');
+      app.quit();
+    });
   });
 }
