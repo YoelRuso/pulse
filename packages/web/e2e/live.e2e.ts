@@ -202,3 +202,45 @@ test('los contadores de las colas llegan en vivo y la DLQ con mensajes se pone e
   await expect(facts).toContainText('Mensajes visibles3');
   await expect(facts).toContainText('En proceso1');
 });
+
+test('envía un mensaje a la cola elegida y explica un fallo del backend', async ({ page }) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  const sent: unknown[] = [];
+  await page.route('/api/actions/send', (route) => {
+    sent.push(route.request().postDataJSON());
+    return sent.length === 1
+      ? route.fulfill({ json: { messageId: 'm-123' } })
+      : route.fulfill({
+          status: 404,
+          json: {
+            error: 'Ese recurso no existe en LocalStack. Vuelve a descubrir la arquitectura.',
+          },
+        });
+  });
+  await goLive(page);
+
+  // Un Lambda no recibe mensajes en este nivel: sin formulario.
+  await page.getByRole('group', { name: 'Lambda procesar' }).click();
+  await expect(page.getByRole('heading', { name: 'Enviar un mensaje' })).toHaveCount(0);
+
+  await page.getByRole('group', { name: 'Cola SQS pedidos-cola' }).click();
+  const form = page.getByRole('region', { name: 'Enviar un mensaje' });
+  await form.getByLabel('Mensaje').fill('{"pedido":1}');
+  await expect(form).toContainText('JSON válido.');
+  await form.getByRole('button', { name: 'Enviar' }).click();
+  await expect(form.getByRole('status')).toContainText('Enviado: m-123');
+  expect(sent[0]).toEqual({
+    action: 'sqs-send',
+    target: arn('sqs', 'pedidos-cola'),
+    body: '{"pedido":1}',
+  });
+
+  await form.getByRole('button', { name: 'Enviar' }).click();
+  await expect(form.getByRole('status')).toContainText('no existe en LocalStack');
+
+  // El tópico publica, y el texto que no es JSON también vale.
+  await page.getByRole('group', { name: 'Tópico SNS pedidos' }).click();
+  const publish = page.getByRole('region', { name: 'Publicar un mensaje' });
+  await publish.getByLabel('Mensaje').fill('hola');
+  await expect(publish).toContainText('No es JSON');
+});

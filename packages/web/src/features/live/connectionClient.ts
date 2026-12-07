@@ -10,7 +10,7 @@ export type ApiResult<T> = { ok: true; value: T } | { ok: false; message: string
 
 const BACKEND_MISSING = 'No se puede hablar con el backend de Pulse.';
 
-async function request<T>(
+export async function apiRequest<T>(
   schema: Schema<T>,
   url: string,
   init: RequestInit = {},
@@ -33,20 +33,20 @@ async function request<T>(
     : { ok: false, message: 'El backend ha respondido algo que no se entiende.' };
 }
 
-const json = (method: string, body: unknown): RequestInit => ({
+export const jsonInit = (method: string, body: unknown): RequestInit => ({
   method,
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify(body),
 });
 
 export const connectionApi = {
-  get: (fetchFn?: typeof fetch) => request(Connection, '/api/connection', {}, fetchFn),
+  get: (fetchFn?: typeof fetch) => apiRequest(Connection, '/api/connection', {}, fetchFn),
   put: (connection: Connection, fetchFn?: typeof fetch) =>
-    request(Connection, '/api/connection', json('PUT', connection), fetchFn),
+    apiRequest(Connection, '/api/connection', jsonInit('PUT', connection), fetchFn),
   test: (endpoint: string, fetchFn?: typeof fetch) =>
-    request(LocalStackHealth, '/api/connection/test', json('POST', { endpoint }), fetchFn),
+    apiRequest(LocalStackHealth, '/api/connection/test', jsonInit('POST', { endpoint }), fetchFn),
   detect: (fetchFn?: typeof fetch) =>
-    request(LocalStackHealth.array(), '/api/connection/detect', {}, fetchFn),
+    apiRequest(LocalStackHealth.array(), '/api/connection/detect', {}, fetchFn),
 };
 
 export const sameConnection = (a: Connection, b: Connection) =>

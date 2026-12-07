@@ -1,6 +1,7 @@
 // Panel derecho: el proyecto observado. Hoy, el detalle del recurso; Archivos y Logs llegan en
 // los próximos PR.
-import type { Graph } from '@pulse/shared';
+import type { Graph, GraphNode } from '@pulse/shared';
+import type { ReactNode } from 'react';
 import { useWorkbenchStore, type ProjectTab } from '../../store/workbench.js';
 import { FilesTab } from '../files/FilesTab.js';
 import { InspectorPanel } from '../inspector/InspectorPanel.js';
@@ -15,7 +16,15 @@ const TABS: readonly TabItem<ProjectTab>[] = [
   { id: 'logs', label: 'Logs' },
 ];
 
-export function ProjectPanel({ graph, collapsible }: { graph: Graph; collapsible: boolean }) {
+export function ProjectPanel({
+  graph,
+  collapsible,
+  nodeActions,
+}: {
+  graph: Graph;
+  collapsible: boolean;
+  nodeActions?: ((node: GraphNode) => ReactNode) | undefined;
+}) {
   const tab = useWorkbenchStore((s) => s.projectTab);
   const setTab = useWorkbenchStore((s) => s.setProjectTab);
   const setProjectOpen = useWorkbenchStore((s) => s.setProjectOpen);
@@ -37,7 +46,7 @@ export function ProjectPanel({ graph, collapsible }: { graph: Graph; collapsible
         onChange={setTab}
         panelClassName="flex flex-col overflow-y-auto"
       >
-        {tab === 'detail' && <InspectorPanel graph={graph} />}
+        {tab === 'detail' && <InspectorPanel graph={graph} nodeActions={nodeActions} />}
         {tab === 'files' && <FilesTab />}
         {tab === 'logs' && (
           <EmptyFeature
