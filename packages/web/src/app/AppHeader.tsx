@@ -1,3 +1,4 @@
+import { hasCustomTitleBar } from '../platform.js';
 import { useWorkbenchStore, type DataSource } from '../store/workbench.js';
 
 export type StatusTone = 'ok' | 'warn' | 'err' | 'muted';
@@ -23,9 +24,16 @@ const SOURCES: readonly { id: DataSource; label: string }[] = [
 export function AppHeader({ projectName, status }: { projectName: string; status: HeaderStatus }) {
   const dataSource = useWorkbenchStore((s) => s.dataSource);
   const setDataSource = useWorkbenchStore((s) => s.setDataSource);
+  const titleBar = hasCustomTitleBar();
 
   return (
-    <header className="flex flex-wrap items-center gap-3.5 border-b border-line bg-panel px-5 py-3">
+    <header
+      className={`flex items-center gap-3.5 border-b border-line bg-panel px-5 ${
+        // Barra de título propia: alto fijo, el mismo que los botones de la ventana (56 px), y
+        // hueco a la derecha para ellos (3 × 46 px).
+        titleBar ? 'titlebar h-14 pr-40' : 'flex-wrap py-3'
+      }`}
+    >
       <div className="flex items-center gap-2.5">
         <svg
           width="26"
@@ -50,7 +58,7 @@ export function AppHeader({ projectName, status }: { projectName: string; status
       <div
         role="group"
         aria-label="Origen de los datos"
-        className="flex gap-1 rounded-lg border border-line bg-canvas p-[3px]"
+        className="titlebar-no-drag flex gap-1 rounded-lg border border-line bg-canvas p-[3px]"
       >
         {SOURCES.map((s) => {
           const active = dataSource === s.id;
@@ -68,7 +76,7 @@ export function AppHeader({ projectName, status }: { projectName: string; status
         })}
       </div>
 
-      <div role="status" className="flex items-center gap-2 text-xs text-soft">
+      <div role="status" className="flex min-w-0 items-center gap-2 text-xs text-soft">
         <span className={`h-2 w-2 rounded-full ${DOT[status.tone]}`} aria-hidden="true" />
         {status.text}
       </div>

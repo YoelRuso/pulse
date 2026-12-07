@@ -146,6 +146,28 @@ test('cerrar las pestañas de archivo vuelve al lienzo', async () => {
   await expect(tabs).toBeHidden();
   await expect(page.getByRole('group', { name: 'Cola SQS historial-dlq' })).toBeVisible();
 });
+test('en Windows la cabecera hace de barra de título, sin la franja del sistema', async () => {
+  test.skip(process.platform !== 'win32', 'La barra de título propia solo existe en Windows');
+  const page = await app.firstWindow();
+  const header = page.getByRole('banner');
+  const region = (el: Element) =>
+    getComputedStyle(el).getPropertyValue('-webkit-app-region') ||
+    getComputedStyle(el).getPropertyValue('app-region');
+
+  // La cabecera arrastra la ventana y mide lo mismo que los botones del sistema.
+  expect(await header.evaluate(region)).toBe('drag');
+  expect(await header.evaluate((el) => el.getBoundingClientRect().height)).toBe(56);
+  // Lo de dentro sigue respondiendo a los clics.
+  const sources = page.getByRole('group', { name: 'Origen de los datos' });
+  expect(await sources.evaluate(region)).toBe('no-drag');
+  // La ventana no tiene barra del sistema: el contenido empieza arriba del todo.
+  const [contentY, windowY] = await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0]!;
+    return [win.getContentBounds().y, win.getBounds().y];
+  });
+  expect(contentY - windowY).toBeLessThan(10);
+});
+
 test('la ventana no navega fuera de la app', async () => {
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
