@@ -79,7 +79,9 @@ export function ExecutionLog({
         </div>
       </header>
 
-      <div ref={scroller} className="relative max-h-56 overflow-auto">
+      {/* Alto fijo: si creciera al empezar un recorrido, el lienzo encogería y el reproductor
+          taparía los recursos de abajo. */}
+      <div ref={scroller} className="relative h-40 overflow-auto">
         {rows.length === 0 ? (
           <p className="px-4 py-3.5 text-[13px] text-muted">{emptyText}</p>
         ) : (

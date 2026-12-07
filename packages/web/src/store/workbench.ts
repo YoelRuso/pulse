@@ -47,7 +47,9 @@ export const INITIAL_WORKBENCH: WorkbenchState = {
   savedConnection: null,
   sideView: 'scenarios',
   sideOpen: true,
-  projectOpen: true,
+  // Plegado hasta que se elige algo: el lienzo gana ancho y el panel se abre solo al elegir un
+  // recurso o una fila de la ejecución. Si el usuario lo abre a mano, se guarda su elección.
+  projectOpen: false,
   projectTab: 'detail',
   layoutMode: 'kind',
   focusNodeId: null,

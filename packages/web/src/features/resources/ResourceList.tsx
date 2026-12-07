@@ -68,6 +68,7 @@ export function ResourceList({ graph }: { graph: Graph }) {
                         type="button"
                         aria-pressed={selected}
                         onClick={() => pick(n.id)}
+                        title={n.label}
                         className={`flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[13px] transition-colors ${selected ? 'bg-selected text-ink' : 'text-soft hover:bg-surface hover:text-ink'}`}
                       >
                         <span
@@ -77,7 +78,9 @@ export function ResourceList({ graph }: { graph: Graph }) {
                         >
                           {kind.tile}
                         </span>
-                        <span className="truncate">{n.label}</span>
+                        {/* Dos líneas antes de cortar: «Órdenes de mantenimiento» y «Órdenes de
+                            recolocación» se distinguen aunque el panel sea estrecho. */}
+                        <span className="line-clamp-2 break-words">{n.label}</span>
                       </button>
                     </li>
                   );

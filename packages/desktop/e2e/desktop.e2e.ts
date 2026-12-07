@@ -65,7 +65,10 @@ test('la app de escritorio arranca y ejecuta el fallo controlado', async () => {
 test('Archivos muestra el proyecto y se recorre con el teclado', async () => {
   const page = await app.firstWindow();
   const project = page.getByRole('complementary', { name: 'Panel del proyecto' });
-  await project.getByRole('tab', { name: 'Archivos' }).click();
+  const filesTab = project.getByRole('tab', { name: 'Archivos' });
+  // El panel puede estar plegado (empieza así, y la ventana recuerda lo último que se eligió).
+  if (!(await filesTab.isVisible())) await page.keyboard.press('Control+Alt+b');
+  await filesTab.click();
 
   await expect(project.getByText('urbanmove-demo')).toBeVisible();
   const tree = project.getByRole('tree', { name: 'Archivos de urbanmove-demo' });
