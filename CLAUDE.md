@@ -13,6 +13,10 @@ Monorepo con pnpm workspaces:
   Se consume como código fuente TypeScript, sin paso de build.
 - `packages/server`: backend Node + Fastify. Único componente que habla con LocalStack.
   Escucha solo en `127.0.0.1:4700`.
+  - `src/discovery/`: descubrimiento de la topología (ADR 0006). Hay un descubridor por servicio
+    (`sns.ts`, `sqs.ts`, `lambda.ts`), con un recolector que llama al SDK y un traductor puro.
+    `discover.ts` los ejecuta, une los fragmentos y anota los fallos. `clients.ts` es el único
+    sitio que crea clientes del AWS SDK. Se sirve en `GET /api/topology`.
 - `packages/web`: front React + Vite + Tailwind + React Flow. Llama al backend por `/api`
   (proxy de Vite). Organizado por funcionalidad (ver ADR 0003):
   - `src/store/`: almacén Zustand con la traza de saltos (`flow.ts`) y los cálculos puros sobre
@@ -77,7 +81,8 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
    endpoint que no sea local. Nunca código que apunte a AWS real.
 2. **El navegador no habla con LocalStack.** Todo pasa por el backend.
 3. **Sin credenciales en el código**, en configuración versionada ni en logs. Se leen del
-   entorno (`.env`, que no se sube; plantilla en `.env.example`).
+   entorno (`.env`, que no se sube; plantilla en `.env.example`). La única excepción es el par
+   ficticio `test`/`test` que LocalStack acepta, y solo cuando el endpoint es local (ADR 0006).
 4. **No invasivo.** Leer no cambia nada del proyecto observado. Lo que cree recursos en
    LocalStack (colas espía) es opcional y se limpia al salir.
 5. **Escritorio cerrado por defecto.** La ventana no tiene Node (`contextIsolation`, `sandbox`).

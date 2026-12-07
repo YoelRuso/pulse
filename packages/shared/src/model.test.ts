@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Hop } from './model.js';
+import { GraphNode, Hop, Topology } from './model.js';
 
 describe('Hop', () => {
   const valid = {
@@ -25,5 +25,29 @@ describe('Hop', () => {
 
   it('rechaza una fecha que no es ISO 8601', () => {
     expect(Hop.safeParse({ ...valid, at: 'ayer' }).success).toBe(false);
+  });
+});
+
+describe('Topology', () => {
+  const topology = {
+    graph: {
+      nodes: [{ id: 'arn:aws:firehose:us-east-1:1:deliverystream/d', kind: 'other', label: 'd' }],
+      edges: [],
+    },
+    issues: [{ service: 'Lambda', message: 'Servicio no disponible' }],
+    discoveredAt: '2026-12-06T10:00:00.000Z',
+  };
+
+  it('acepta un grafo con recursos desconocidos e incidencias', () => {
+    expect(Topology.parse(topology)).toEqual(topology);
+  });
+
+  it('acepta la marca de DLQ en un nodo', () => {
+    const node = { id: 'q', kind: 'queue', label: 'q', dlq: true };
+    expect(GraphNode.parse(node)).toEqual(node);
+  });
+
+  it('rechaza una fecha de descubrimiento que no es ISO 8601', () => {
+    expect(Topology.safeParse({ ...topology, discoveredAt: 'ahora' }).success).toBe(false);
   });
 });
