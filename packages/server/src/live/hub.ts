@@ -1,12 +1,17 @@
 // Vigilante del modo En vivo (ADR 0008). Mientras haya alguna ventana escuchando pregunta a
-// LocalStack cada poco y reparte lo que cambia: contadores de las colas, la arquitectura y si
-// LocalStack responde. Sin nadie escuchando no hace ninguna petición.
-import type { Connection, LiveEvent, QueueStats, Topology } from '@pulse/shared';
+// LocalStack cada poco y reparte lo que cambia: contadores de las colas, la arquitectura, si
+// LocalStack responde y, con el recorrido en vivo (ADR 0010), las ejecuciones que se observan.
+// Sin nadie escuchando no hace ninguna petición.
+import type { Connection, Graph, LiveEvent, QueueStats, Topology } from '@pulse/shared';
 import { isNetworkError, LocalStackUnreachableError } from '../discovery/discover.js';
+import type { PeekedMessage } from '../trace/peek.js';
+import { Tracer } from '../trace/tracer.js';
 
 export interface LiveSources {
   queueStats: (connection: Connection) => Promise<Record<string, QueueStats>>;
   topology: (connection: Connection) => Promise<Topology>;
+  /** Mensajes de cada cola, leídos sin consumirlos. Sin esta fuente no hay recorrido en vivo. */
+  peek?: (connection: Connection) => Promise<PeekedMessage[]>;
 }
 
 export interface LiveHubOptions {
@@ -14,12 +19,20 @@ export interface LiveHubOptions {
   statsMs?: number;
   /** Cada cuánto se vuelve a descubrir la arquitectura. */
   topologyMs?: number;
+  /** Cada cuánto se miran los mensajes de las colas. */
+  traceMs?: number;
+  /** Ejecuciones que se recuerdan para quien llega tarde. */
+  traceLimit?: number;
   /** Fallos que no son de red (un servicio que LocalStack no tiene activo, un fallo de Pulse). */
   onError?: (error: unknown) => void;
   now?: () => Date;
 }
 
+/** Ejecuciones que recibe de golpe quien se suscribe: las más recientes. */
+const LATE_TRACES = 50;
+
 type Kind = 'health' | 'topology' | 'stats';
+type Reading = 'topology' | 'stats' | 'trace';
 type Listener = (event: LiveEvent) => void;
 
 const unreachable = (error: unknown) =>
@@ -29,6 +42,10 @@ export class LiveHub {
   private readonly listeners = new Set<Listener>();
   private readonly statsMs: number;
   private readonly topologyMs: number;
+  private readonly traceMs: number;
+  private readonly tracer: Tracer;
+  /** El grafo más reciente: el correlador lo necesita para explicar cada mensaje. */
+  private graph: Graph | null = null;
   private readonly onError: (error: unknown) => void;
   private readonly now: () => Date;
   private timers: ReturnType<typeof setInterval>[] = [];
@@ -39,7 +56,7 @@ export class LiveHub {
   /** Cambia con cada conexión: lo que responda la anterior ya no vale. */
   private generation = 0;
   /** Lectura en curso de cada tipo y de qué generación, para no solaparlas. */
-  private busy: Partial<Record<'topology' | 'stats', number>> = {};
+  private busy: Partial<Record<Reading, number>> = {};
   private lastError = '';
 
   constructor(
@@ -49,6 +66,8 @@ export class LiveHub {
   ) {
     this.statsMs = options.statsMs ?? 2000;
     this.topologyMs = options.topologyMs ?? 15_000;
+    this.traceMs = options.traceMs ?? 1000;
+    this.tracer = new Tracer({ limit: options.traceLimit ?? 200 });
     this.onError = options.onError ?? (() => undefined);
     this.now = options.now ?? (() => new Date());
   }
@@ -61,6 +80,10 @@ export class LiveHub {
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
     for (const event of Object.values(this.last)) listener(event);
+    // Las ejecuciones recientes, para que quien llega tarde vea qué ha pasado.
+    for (const execution of this.tracer.list().slice(-LATE_TRACES)) {
+      listener({ type: 'trace', execution });
+    }
     if (this.listeners.size === 1) this.start();
     return () => {
       this.listeners.delete(listener);
@@ -75,6 +98,8 @@ export class LiveHub {
     this.keys = {};
     this.reachable = null;
     this.busy = {};
+    this.graph = null;
+    this.tracer.clear();
     if (this.timers.length > 0) {
       this.stop();
       this.start();
@@ -93,10 +118,13 @@ export class LiveHub {
       setInterval(() => void this.readStats(), this.statsMs),
       setInterval(() => void this.readTopology(), this.topologyMs),
     ];
+    if (this.sources.peek) {
+      this.timers.push(setInterval(() => void this.readTrace(), this.traceMs));
+    }
   }
 
-  private emit(kind: Kind, event: LiveEvent): void {
-    this.last[kind] = event;
+  private emit(kind: Kind | null, event: LiveEvent): void {
+    if (kind) this.last[kind] = event;
     for (const listener of this.listeners) listener(event);
   }
 
@@ -123,9 +151,9 @@ export class LiveHub {
   }
 
   private async read<T>(
-    kind: 'topology' | 'stats',
+    kind: Reading,
     fetchData: (connection: Connection) => Promise<T>,
-    toEvent: (data: T) => { key: string; event: LiveEvent },
+    onData: (data: T) => void,
   ): Promise<void> {
     const generation = this.generation;
     if (this.busy[kind] === generation) return;
@@ -136,10 +164,7 @@ export class LiveHub {
       if (generation !== this.generation) return;
       this.setReachable(true, connection.endpoint);
       this.lastError = '';
-      const { key, event } = toEvent(data);
-      if (key === this.keys[kind]) return;
-      this.keys[kind] = key;
-      this.emit(kind, event);
+      onData(data);
     } catch (error) {
       if (generation !== this.generation) return;
       if (unreachable(error)) this.setReachable(false, connection.endpoint);
@@ -149,18 +174,43 @@ export class LiveHub {
     }
   }
 
+  /** Envía el evento solo si ha cambiado algo desde el anterior de su tipo. */
+  private emitChanged(kind: 'topology' | 'stats', key: string, event: LiveEvent): void {
+    if (key === this.keys[kind]) return;
+    this.keys[kind] = key;
+    this.emit(kind, event);
+  }
+
   private readStats(): Promise<void> {
-    return this.read('stats', this.sources.queueStats, (queues) => ({
-      key: JSON.stringify(queues),
-      event: { type: 'stats', at: this.now().toISOString(), queues },
-    }));
+    return this.read('stats', this.sources.queueStats, (queues) =>
+      this.emitChanged('stats', JSON.stringify(queues), {
+        type: 'stats',
+        at: this.now().toISOString(),
+        queues,
+      }),
+    );
   }
 
   private readTopology(): Promise<void> {
-    return this.read('topology', this.sources.topology, (topology) => ({
+    return this.read('topology', this.sources.topology, (topology) => {
+      this.graph = topology.graph;
       // La hora del descubrimiento cambia siempre: solo cuenta lo que se ha descubierto.
-      key: JSON.stringify([topology.graph, topology.issues]),
-      event: { type: 'topology', topology },
-    }));
+      this.emitChanged('topology', JSON.stringify([topology.graph, topology.issues]), {
+        type: 'topology',
+        topology,
+      });
+    });
+  }
+
+  private readTrace(): Promise<void> {
+    const peek = this.sources.peek;
+    // Sin grafo no hay con qué explicar los mensajes: se espera al primer descubrimiento.
+    if (!peek || !this.graph) return Promise.resolve();
+    return this.read('trace', peek, (messages) => {
+      if (!this.graph) return;
+      for (const execution of this.tracer.ingest(messages, this.graph)) {
+        this.emit(null, { type: 'trace', execution });
+      }
+    });
   }
 }

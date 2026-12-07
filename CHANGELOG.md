@@ -4,6 +4,14 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). L
 siguen [SemVer](https://semver.org/lang/es/): mientras sea 0.x, cualquier versión menor puede
 cambiar la API.
 
+## [Sin publicar]
+
+### Recorrido en vivo
+
+- El backend lee los mensajes de las colas sin consumirlos y reconstruye su recorrido desde los
+  sobres de SNS, S3, EventBridge y los destinos de Lambda. Los envía como eventos `trace`,
+  agrupados por identificador de correlación, y marca cada salto como visto o deducido (ADR 0010).
+
 ## [0.1.0] - 2026-12-07
 
 Primera versión. Cubre los niveles 1 a 3 del plan: simulación, descubrimiento de la arquitectura

@@ -52,6 +52,8 @@ export function LiveView() {
     (event: LiveEvent) => {
       if (event.type === 'stats') useFlowStore.getState().setLiveStats(event.queues);
       else if (event.type === 'topology') receive({ kind: 'ok', topology: event.topology });
+      // El recorrido en vivo (ADR 0010) llega al lienzo en el siguiente paso; de momento se ignora.
+      else if (event.type === 'trace') return;
       else if (!event.reachable) {
         receive({
           kind: 'unreachable',

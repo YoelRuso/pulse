@@ -72,6 +72,14 @@ export type ApiError = z.infer<typeof ApiError>;
 export const HopStatus = z.enum(['ok', 'error', 'dlq']);
 export type HopStatus = z.infer<typeof HopStatus>;
 
+/**
+ * Cómo se sabe que hubo un salto: `observed`, porque el propio mensaje lo dice (el sobre de SNS
+ * nombra su tópico, la DLQ nombra la cola de origen…); `inferred`, porque se deduce de las
+ * conexiones del grafo. El lienzo los pinta distinto: Pulse no presenta una deducción como un hecho.
+ */
+export const HopEvidence = z.enum(['observed', 'inferred']);
+export type HopEvidence = z.infer<typeof HopEvidence>;
+
 export const Hop = z.object({
   from: z.string().min(1),
   to: z.string().min(1),
@@ -82,6 +90,8 @@ export const Hop = z.object({
   correlationId: z.string().optional(),
   message: z.unknown().optional(), // el mensaje tal cual viajó (sobre del evento, petición…)
   stateChange: z.string().optional(), // cambio de estado del recurso, p. ej. 'AVAILABLE → RESERVED'
+  /** Solo en vivo: la simulación reproduce un guion y no necesita decirlo. */
+  evidence: HopEvidence.optional(),
 });
 export type Hop = z.infer<typeof Hop>;
 

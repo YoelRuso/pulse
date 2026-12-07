@@ -24,6 +24,10 @@ Monorepo con pnpm workspaces:
   - `src/live/`: datos en vivo (ADR 0008). `queueStats.ts` lee los contadores de las colas y
     `hub.ts` es el vigilante: solo pregunta a LocalStack mientras alguien escucha y reparte lo
     que cambia. Se sirve como SSE en `GET /api/events` (eventos `LiveEvent` de `shared`).
+  - `src/trace/`: recorrido en vivo (ADR 0010). `peek.ts` lee los mensajes de las colas sin
+    consumirlos (endpoint `/_aws/sqs/messages` de LocalStack), `envelope.ts` desenvuelve los sobres
+    de SNS, S3, EventBridge y destinos de Lambda, y `tracer.ts` (puro) los convierte en saltos
+    agrupados por correlación. El vigilante los envía como eventos `trace`.
   - `src/actions/`: acciones a petición del usuario (ADR 0009). `run.ts` busca el destino en
     LocalStack y, solo si existe, publica en SNS, envía a SQS, invoca una Lambda, pone un evento
     en EventBridge o sube un objeto a S3. Se sirve en `POST /api/actions/run`.

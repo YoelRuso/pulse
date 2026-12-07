@@ -29,6 +29,7 @@ import {
 import { LiveHub, type LiveHubOptions } from './live/hub.js';
 import { collectQueueStats, translateQueueStats } from './live/queueStats.js';
 import { detectLocalStacks, probeLocalStack, type Probe } from './localstack/health.js';
+import { collectPeek, translatePeek, type PeekedMessage } from './trace/peek.js';
 
 export interface AppOptions {
   /** Carpeta con el front compilado. La usa la app de escritorio para servirlo todo desde aquí. */
@@ -41,10 +42,12 @@ export interface AppOptions {
   probe?: Probe;
   /** Contadores de las colas para el modo En vivo. Por defecto, los atributos de SQS. */
   queueStats?: (connection: Connection) => Promise<Record<string, QueueStats>>;
+  /** Mensajes de las colas para el recorrido en vivo (ADR 0010). Por defecto, sin consumirlos. */
+  peek?: (connection: Connection) => Promise<PeekedMessage[]>;
   /** Acción a petición del usuario (ADR 0009). Por defecto, contra LocalStack. */
   runAction?: (connection: Connection, request: ActionRequest) => Promise<ActionResult>;
   /** Ritmo del vigilante del modo En vivo (las pruebas lo aceleran). */
-  live?: Pick<LiveHubOptions, 'statsMs' | 'topologyMs'>;
+  live?: Pick<LiveHubOptions, 'statsMs' | 'topologyMs' | 'traceMs'>;
 }
 
 /** Ventanas que pueden escuchar `/api/events` a la vez. Pulse es de un usuario: sobra. */
@@ -61,6 +64,7 @@ function defaultSources(config: Config) {
     key: string;
     topology: () => Promise<Topology>;
     queueStats: () => Promise<Record<string, QueueStats>>;
+    peek: () => Promise<PeekedMessage[]>;
     runAction: (request: ActionRequest) => Promise<ActionResult>;
   } | null = null;
   const forConnection = (connection: Connection) => {
@@ -72,6 +76,7 @@ function defaultSources(config: Config) {
         key,
         topology: () => discover(discoverers),
         queueStats: async () => translateQueueStats(await collectQueueStats(clients.sqs)),
+        peek: async () => translatePeek(await collectPeek(clients.sqs, connection.endpoint)),
         runAction: (request) => runAction(awsActionPorts(clients), request),
       };
     }
@@ -80,6 +85,7 @@ function defaultSources(config: Config) {
   return {
     topology: (connection: Connection) => forConnection(connection).topology(),
     queueStats: (connection: Connection) => forConnection(connection).queueStats(),
+    peek: (connection: Connection) => forConnection(connection).peek(),
     runAction: (connection: Connection, request: ActionRequest) =>
       forConnection(connection).runAction(request),
   };
@@ -253,7 +259,11 @@ export function buildApp(config: Config, options: AppOptions = {}) {
   // Modo En vivo (ADR 0008): un solo vigilante para todas las ventanas, que solo pregunta a
   // LocalStack mientras alguna escucha. Solo lee: ni recibe ni borra mensajes.
   const hub = new LiveHub(
-    { topology: discoverTopology, queueStats: options.queueStats ?? defaults.queueStats },
+    {
+      topology: discoverTopology,
+      queueStats: options.queueStats ?? defaults.queueStats,
+      peek: options.peek ?? defaults.peek,
+    },
     () => connection,
     { ...options.live, onError: (error) => app.log.warn({ err: error }, 'Lectura en vivo') },
   );

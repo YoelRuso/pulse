@@ -1,7 +1,7 @@
 // Lo que el backend empuja por `GET /api/events` mientras el modo En vivo está abierto (ADR 0008).
 // Cada mensaje SSE lleva uno de estos eventos en JSON; el front los valida antes de usarlos.
 import { z } from 'zod';
-import { Topology } from './model.js';
+import { Execution, Topology } from './model.js';
 
 const Count = z.number().int().min(0);
 
@@ -27,5 +27,10 @@ export const LiveEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('topology'), topology: Topology }),
   /** LocalStack ha dejado de responder, o vuelve a hacerlo. */
   z.object({ type: z.literal('health'), reachable: z.boolean(), endpoint: z.string() }),
+  /**
+   * Una ejecución nueva o que ha crecido (ADR 0010). Llega entera: quien la recibe sustituye la
+   * que tuviera con el mismo id.
+   */
+  z.object({ type: z.literal('trace'), execution: Execution }),
 ]);
 export type LiveEvent = z.infer<typeof LiveEvent>;
