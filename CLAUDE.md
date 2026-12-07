@@ -21,6 +21,9 @@ Monorepo con pnpm workspaces:
     `POST /api/connection/test` y `GET /api/connection/detect`, que usan `src/localstack/health.ts`.
     `parseLocalEndpoint` (en `config.ts`) es la única puerta para un endpoint. Las peticiones que
     cambian algo exigen un `Origin` local (contra CSRF).
+  - `src/live/`: datos en vivo (ADR 0008). `queueStats.ts` lee los contadores de las colas y
+    `hub.ts` es el vigilante: solo pregunta a LocalStack mientras alguien escucha y reparte lo
+    que cambia. Se sirve como SSE en `GET /api/events` (eventos `LiveEvent` de `shared`).
 - `packages/web`: front React + Vite + Tailwind + React Flow. Llama al backend por `/api`
   (proxy de Vite). Organizado por funcionalidad (ver ADR 0003):
   - `src/store/`: almacén Zustand con la traza de saltos (`flow.ts`) y los cálculos puros sobre
@@ -37,7 +40,8 @@ Monorepo con pnpm workspaces:
     (`ConnectionPanel.tsx`). `useConnection.ts` sincroniza la conexión guardada con el backend
     antes de descubrir. El modo activo (`dataSource`) y la conexión elegida (`savedConnection`) se
     guardan en `store/workbench.ts`, y `App.tsx` elige la vista. Cada fuente pone sus vistas del
-    panel izquierdo con `sourceViews`.
+    panel izquierdo con `sourceViews`. `useLiveEvents.ts` abre el `EventSource` de `/api/events`
+    y `liveEvents.ts` valida cada mensaje; los contadores entran con `setLiveStats`.
   - `src/features/workbench/`: mesa de trabajo. Contiene la barra de actividad, el panel
     izquierdo y el panel del proyecto (Detalle, Archivos, Logs). Los paneles se pliegan y se
     redimensionan con `react-resizable-panels` v4. Los atajos son Ctrl+B y Ctrl+Alt+B.
