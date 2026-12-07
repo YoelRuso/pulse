@@ -283,6 +283,47 @@ test('una ejecución antigua solo se lista y se reproduce al elegirla', async ({
   await expect(table.getByText('(deducido)')).toHaveCount(1);
 });
 
+test('el detalle de una cola enseña sus mensajes y el de una Lambda los que le llegaron', async ({
+  page,
+}) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await goLive(page);
+  let asked = '';
+  await page.route('**/api/queues/messages?**', (route) => {
+    asked = new URL(route.request().url()).searchParams.get('id') ?? '';
+    return route.fulfill({
+      json: {
+        queue: asked,
+        total: 1,
+        messages: [
+          {
+            messageId: 'm-1',
+            body: '{"pedido":42,"estado":"nuevo"}',
+            sentAt: '2026-12-07T10:00:00.000Z',
+            receiveCount: 2,
+          },
+        ],
+      },
+    });
+  });
+  const old = new Date(Date.now() - 3_600_000).toISOString();
+  await serveTraces(page, [{ id: 'e-vieja', correlationId: 'pedido-7', hops: hopsOf(old) }]);
+
+  // Una cola: lo que tiene ahora, pedido al backend por su ARN.
+  await page.getByRole('group', { name: 'Cola SQS pedidos-cola' }).click();
+  const inQueue = page.getByRole('region', { name: 'Mensajes en la cola' });
+  await expect(inQueue).toContainText('2 recepciones');
+  expect(asked).toBe(arn('sqs', 'pedidos-cola'));
+  await inQueue.getByText('m-1').click();
+  await expect(inQueue.locator('pre')).toContainText('"pedido": 42');
+
+  // Una Lambda no guarda mensajes: los que le llegaron en las ejecuciones vistas.
+  await page.getByRole('group', { name: /procesar/ }).click();
+  const recent = page.getByRole('region', { name: 'Últimos mensajes' });
+  await expect(recent).toContainText('desde pedidos-cola · con error · deducido');
+  await expect(recent).toContainText('pedido-7');
+});
+
 test('«Mostrar todo» y Esc quitan el recorrido del lienzo y vuelve a verse todo', async ({
   page,
 }) => {

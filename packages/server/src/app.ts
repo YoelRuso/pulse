@@ -6,6 +6,7 @@ import {
   type QueueStats,
   ActionRequest,
   SpyRequest,
+  type QueueMessages,
   type SpyStatus,
   type ActionResult,
   type Topology,
@@ -39,7 +40,15 @@ import {
   type LambdaInvocation,
 } from './trace/lambdaLogs.js';
 import { awsSpyPorts, SpyManager } from './spies/manager.js';
-import { collectPeek, translatePeek, type PeekedMessage } from './trace/peek.js';
+import {
+  collectPeek,
+  peekQueue,
+  PeekUnavailableError,
+  translatePeek,
+  type PeekedMessage,
+} from './trace/peek.js';
+import { toQueueMessages } from './trace/queueMessages.js';
+import { isSpyName } from './spies/naming.js';
 
 export interface AppOptions {
   /** Carpeta con el front compilado. La usa la app de escritorio para servirlo todo desde aquí. */
@@ -58,6 +67,8 @@ export interface AppOptions {
   invocations?: (connection: Connection) => Promise<LambdaInvocation[]>;
   /** Acción a petición del usuario (ADR 0009). Por defecto, contra LocalStack. */
   runAction?: (connection: Connection, request: ActionRequest) => Promise<ActionResult>;
+  /** Mensajes de una cola, sin consumirlos. Por defecto, con el endpoint de desarrollo de LocalStack. */
+  queueMessages?: (connection: Connection, url: string, queue: string) => Promise<PeekedMessage[]>;
   /** Colas espía de una conexión (ADR 0010). Por defecto, en su LocalStack. */
   spies?: (connection: Connection) => Spies;
   /** Ritmo del vigilante del modo En vivo (las pruebas lo aceleran). */
@@ -137,6 +148,9 @@ function rejectedBy(error: unknown): string | null {
 }
 
 const TestBody = z.object({ endpoint: z.string().max(200) });
+
+/** `GET /api/queues/messages?id=<ARN de la cola>`. */
+const QueueQuery = z.object({ id: z.string().min(1).max(2048) });
 
 const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
@@ -342,6 +356,41 @@ export function buildApp(config: Config, options: AppOptions = {}) {
 
   // Colas espía (ADR 0010): crean recursos en LocalStack, así que solo cuando el usuario las
   // enciende. El hook `onRequest` ya exige `Host` y `Origin` locales.
+  // Mensajes de una cola para el detalle del recurso. Solo de una cola que está en la arquitectura
+  // descubierta: la URL que se pide es la que dio LocalStack, no la que manda el navegador.
+  const readQueue =
+    options.queueMessages ??
+    (async (c: Connection, url: string, queue: string) =>
+      translatePeek([await peekQueue(c.endpoint, url, queue)]));
+  app.get('/api/queues/messages', async (request, reply): Promise<QueueMessages | undefined> => {
+    const parsed = QueueQuery.safeParse(request.query);
+    if (!parsed.success) {
+      await reply.code(400).send({ error: 'Falta la cola' });
+      return undefined;
+    }
+    try {
+      const graph = hub.currentGraph ?? (await discoverTopology(connection)).graph;
+      const node = graph.nodes.find((n) => n.id === parsed.data.id && n.kind === 'queue');
+      if (!node?.resource || isSpyName(node.resource)) {
+        await reply.code(404).send({ error: 'Esa cola no está en la arquitectura descubierta' });
+        return undefined;
+      }
+      return toQueueMessages(node.id, await readQueue(connection, node.resource, node.id));
+    } catch (error) {
+      if (error instanceof PeekUnavailableError) {
+        await reply.code(502).send({ error: error.message });
+        return undefined;
+      }
+      if (error instanceof LocalStackUnreachableError || isNetworkError(error)) {
+        await reply
+          .code(503)
+          .send({ error: `No se puede conectar con LocalStack en ${connection.endpoint}` });
+        return undefined;
+      }
+      throw error;
+    }
+  });
+
   app.get('/api/spies', async (): Promise<SpyStatus> => spies.status());
 
   app.put('/api/spies', async (request, reply): Promise<SpyStatus | undefined> => {
