@@ -25,9 +25,11 @@ export function SimulationView({ fixture }: { fixture: SimulationFixture }) {
       />
       <Workbench
         graph={graph}
-        scenarioView={
-          <ScenarioList scenarios={fixture.scenarios} state={state} dispatch={dispatch} />
-        }
+        sourceViews={{
+          scenarios: (
+            <ScenarioList scenarios={fixture.scenarios} state={state} dispatch={dispatch} />
+          ),
+        }}
       >
         <CenterTabs>
           <PlaybackBar scenario={scenario} state={state} dispatch={dispatch} />

@@ -4,6 +4,27 @@ import { z } from 'zod';
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', 'localstack']);
 
 /**
+ * Principio 2 del README: solo local, nunca contra AWS real. Devuelve el origen del endpoint
+ * (sin ruta ni usuario) o lanza un error que se puede enseñar a quien lo escribió.
+ */
+export function parseLocalEndpoint(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`"${value}" no es una URL`);
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('El endpoint tiene que ser http o https');
+  }
+  if (url.username || url.password) throw new Error('El endpoint no puede llevar usuario');
+  if (!LOCAL_HOSTS.has(url.hostname)) {
+    throw new Error(`El endpoint debe apuntar a un LocalStack local, no a "${url.hostname}"`);
+  }
+  return url.origin;
+}
+
+/**
  * Credenciales ficticias que LocalStack acepta y documenta. No abren nada: solo se usan cuando el
  * endpoint ya se ha validado como local y el entorno no trae otras (ADR 0006). Sin ellas el AWS
  * SDK se niega a firmar las peticiones y la app de escritorio, que no tiene `.env`, no podría
@@ -35,14 +56,15 @@ export type Config = {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = Env.parse(env);
 
-  // Principio 2 del README: solo local, nunca contra AWS real.
-  const host = new URL(parsed.PULSE_ENDPOINT).hostname;
-  if (!LOCAL_HOSTS.has(host)) {
-    throw new Error(`PULSE_ENDPOINT debe apuntar a un LocalStack local, no a "${host}"`);
+  let endpoint: string;
+  try {
+    endpoint = parseLocalEndpoint(parsed.PULSE_ENDPOINT);
+  } catch (error) {
+    throw new Error(`PULSE_ENDPOINT: ${(error as Error).message}`, { cause: error });
   }
 
   return {
-    endpoint: parsed.PULSE_ENDPOINT,
+    endpoint,
     region: parsed.AWS_REGION,
     port: parsed.PULSE_PORT,
     credentials: {

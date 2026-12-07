@@ -27,6 +27,14 @@ export const ResourcesIcon = () => (
   </svg>
 );
 
+export const ConnectionIcon = () => (
+  <svg {...base}>
+    <path d="M7 3v4M13 3v4" />
+    <path d="M5 7h10v3a5 5 0 0 1-10 0z" />
+    <path d="M10 15v2.5" />
+  </svg>
+);
+
 export const SettingsIcon = () => (
   <svg {...base}>
     <circle cx="10" cy="10" r="2.6" />

@@ -2,11 +2,12 @@
 // el panel del proyecto, cómo se reparte el lienzo y qué nodo tiene que centrar. Va aparte de
 // `flow.ts` porque la traza no sabe nada de la interfaz. Los anchos de los paneles los guarda
 // react-resizable-panels.
+import { Connection } from '@pulse/shared';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { isLayoutMode, type LayoutMode } from '../features/canvas/layoutModes.js';
 
-export type SideView = 'scenarios' | 'resources';
+export type SideView = 'scenarios' | 'resources' | 'connection';
 /** De dónde sale lo que se pinta: los escenarios de ejemplo o LocalStack a través del backend. */
 export type DataSource = 'simulation' | 'live';
 const DATA_SOURCES: readonly DataSource[] = ['simulation', 'live'];
@@ -14,6 +15,8 @@ export type ProjectTab = 'detail' | 'files' | 'logs';
 
 export interface WorkbenchState {
   dataSource: DataSource;
+  /** El último LocalStack elegido en el panel Conexión. Sin elegir, manda el backend. */
+  savedConnection: Connection | null;
   sideView: SideView;
   sideOpen: boolean;
   projectOpen: boolean;
@@ -29,6 +32,7 @@ export interface WorkbenchActions {
   /** Como en VS Code: el icono de la vista abierta pliega el panel; otro icono cambia de vista. */
   toggleSideView: (view: SideView) => void;
   setDataSource: (source: DataSource) => void;
+  setSavedConnection: (connection: Connection) => void;
   setSideOpen: (open: boolean) => void;
   setProjectOpen: (open: boolean) => void;
   setProjectTab: (tab: ProjectTab) => void;
@@ -40,6 +44,7 @@ export interface WorkbenchActions {
 
 export const INITIAL_WORKBENCH: WorkbenchState = {
   dataSource: 'simulation',
+  savedConnection: null,
   sideView: 'scenarios',
   sideOpen: true,
   projectOpen: true,
@@ -49,16 +54,19 @@ export const INITIAL_WORKBENCH: WorkbenchState = {
   focusSeq: 0,
 };
 
+/** Vistas que solo existen con una fuente de datos: escenarios en simulación, conexión en vivo. */
+export type SourceView = Exclude<SideView, 'resources'>;
+
 /**
  * La vista que se ve en el panel izquierdo. Se guarda la que eligió el usuario, pero si la fuente
- * de datos no tiene escenarios (en vivo) se ven los recursos, sin olvidar la elección.
+ * de datos no la ofrece se ven los recursos, sin olvidar la elección.
  */
-export function effectiveSideView(view: SideView, hasScenarios: boolean): SideView {
-  return view === 'scenarios' && !hasScenarios ? 'resources' : view;
+export function effectiveSideView(view: SideView, available: readonly SourceView[]): SideView {
+  return view === 'resources' || available.includes(view) ? view : 'resources';
 }
 
-export function useEffectiveSideView(hasScenarios: boolean): SideView {
-  return useWorkbenchStore((s) => effectiveSideView(s.sideView, hasScenarios));
+export function useEffectiveSideView(available: readonly SourceView[]): SideView {
+  return useWorkbenchStore((s) => effectiveSideView(s.sideView, available));
 }
 
 /** Las transiciones, puras, para poder probarlas sin React ni almacenamiento. */
@@ -80,6 +88,7 @@ export const workbenchReducers = {
       ...merged,
       layoutMode: isLayoutMode(merged.layoutMode) ? merged.layoutMode : 'kind',
       dataSource: DATA_SOURCES.includes(merged.dataSource) ? merged.dataSource : 'simulation',
+      savedConnection: Connection.safeParse(merged.savedConnection).data ?? null,
     };
   },
 };
@@ -90,6 +99,7 @@ export const useWorkbenchStore = create<WorkbenchState & WorkbenchActions>()(
       ...INITIAL_WORKBENCH,
       toggleSideView: (view) => set((s) => workbenchReducers.toggleSideView(s, view)),
       setDataSource: (dataSource) => set({ dataSource }),
+      setSavedConnection: (savedConnection) => set({ savedConnection }),
       setSideOpen: (sideOpen) => set({ sideOpen }),
       setProjectOpen: (projectOpen) => set({ projectOpen }),
       setProjectTab: (projectTab) => set({ projectTab }),
@@ -102,6 +112,7 @@ export const useWorkbenchStore = create<WorkbenchState & WorkbenchActions>()(
       // Las preferencias de la interfaz; la petición de centrar un nodo no se guarda.
       partialize: (s) => ({
         dataSource: s.dataSource,
+        savedConnection: s.savedConnection,
         sideView: s.sideView,
         sideOpen: s.sideOpen,
         projectOpen: s.projectOpen,

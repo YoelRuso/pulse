@@ -28,7 +28,11 @@ const TOPOLOGY = {
   discoveredAt: '2026-12-07T10:00:00.000Z',
 };
 
+const DEFAULT_CONNECTION = { endpoint: 'http://localhost:4566', region: 'us-east-1' };
+
 async function goLive(page: Page) {
+  // Sin esto, Vite intentaría reenviar /api/connection a un backend que no existe.
+  await page.route('/api/connection', (route) => route.fulfill({ json: DEFAULT_CONNECTION }));
   await page.goto('/');
   await page
     .getByRole('group', { name: 'Origen de los datos' })
@@ -99,4 +103,66 @@ test('sin backend (la demo publicada) explica qué hace falta', async ({ page })
   await page.route('/api/topology', (route) => route.fulfill({ status: 404, body: 'Not Found' }));
   await goLive(page);
   await expect(page.getByRole('heading', { name: 'Sin conexión con el backend' })).toBeVisible();
+});
+
+test('el panel Conexión cambia de LocalStack y vuelve a descubrir', async ({ page }) => {
+  let connection = DEFAULT_CONNECTION;
+  const discoveredAt: string[] = [];
+  await goLive(page);
+  await page.route('/api/connection', async (route) => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON() as typeof connection;
+      if (!body.endpoint.includes('localhost')) {
+        return route.fulfill({
+          status: 400,
+          json: { error: 'El endpoint debe apuntar a un LocalStack local' },
+        });
+      }
+      connection = body;
+    }
+    return route.fulfill({ json: connection });
+  });
+  await page.route('/api/topology', (route) => {
+    discoveredAt.push(connection.endpoint);
+    return route.fulfill({ json: TOPOLOGY });
+  });
+  await page.route('/api/connection/detect', (route) =>
+    route.fulfill({
+      json: [
+        {
+          endpoint: 'http://localhost:4567',
+          reachable: true,
+          version: '2026.10.3',
+          services: ['sns', 'sqs'],
+        },
+      ],
+    }),
+  );
+  await page.reload();
+
+  await page
+    .getByRole('navigation', { name: 'Herramientas' })
+    .getByRole('button', { name: 'Conexión' })
+    .click();
+  const panel = page.getByRole('region', { name: 'Conexión' });
+  await expect(panel.getByLabel('Endpoint')).toHaveValue('http://localhost:4566');
+
+  // Un endpoint que no es local lo rechaza el backend, y se explica.
+  await panel.getByLabel('Endpoint').fill('https://sqs.us-east-1.amazonaws.com');
+  await panel.getByRole('button', { name: 'Conectar' }).click();
+  await expect(panel.getByRole('status')).toContainText('LocalStack local');
+
+  // Buscar ofrece el LocalStack del 4567; elegirlo y conectar vuelve a descubrir contra él.
+  await panel.getByRole('button', { name: 'Buscar' }).click();
+  await panel.getByRole('button', { name: /localhost:4567/ }).click();
+  await expect(panel.getByLabel('Endpoint')).toHaveValue('http://localhost:4567');
+  await panel.getByRole('button', { name: 'Conectar' }).click();
+  await expect(panel.getByRole('status')).toContainText('Conectado a http://localhost:4567');
+  await expect.poll(() => discoveredAt.at(-1)).toBe('http://localhost:4567');
+  await expect(page.getByRole('banner').getByRole('status')).toContainText('localhost:4567');
+
+  // Se recuerda: al recargar, el front se la vuelve a pedir al backend.
+  connection = DEFAULT_CONNECTION;
+  await page.reload();
+  await expect.poll(() => connection.endpoint).toBe('http://localhost:4567');
 });

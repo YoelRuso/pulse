@@ -1,10 +1,16 @@
 import type { ReactNode } from 'react';
-import { useEffectiveSideView, useWorkbenchStore, type SideView } from '../../store/workbench.js';
-import { ResourcesIcon, ScenariosIcon, SettingsIcon } from './icons.js';
+import {
+  useEffectiveSideView,
+  useWorkbenchStore,
+  type SideView,
+  type SourceView,
+} from '../../store/workbench.js';
+import { ConnectionIcon, ResourcesIcon, ScenariosIcon, SettingsIcon } from './icons.js';
 
 const VIEWS: readonly { id: SideView; label: string; icon: ReactNode }[] = [
   { id: 'scenarios', label: 'Escenarios', icon: <ScenariosIcon /> },
   { id: 'resources', label: 'Recursos', icon: <ResourcesIcon /> },
+  { id: 'connection', label: 'Conexión', icon: <ConnectionIcon /> },
 ];
 
 const button =
@@ -13,13 +19,13 @@ const button =
 /** Barra de iconos. En vertical a la izquierda; en pantallas estrechas, en horizontal arriba. */
 export function ActivityBar({
   orientation,
-  hasScenarios,
+  available,
 }: {
   orientation: 'vertical' | 'horizontal';
-  /** La fuente de datos tiene escenarios que ofrecer. */
-  hasScenarios: boolean;
+  /** Las vistas que ofrece la fuente de datos, además de Recursos. */
+  available: readonly SourceView[];
 }) {
-  const sideView = useEffectiveSideView(hasScenarios);
+  const sideView = useEffectiveSideView(available);
   const sideOpen = useWorkbenchStore((s) => s.sideOpen);
   const toggleSideView = useWorkbenchStore((s) => s.toggleSideView);
   const setSideOpen = useWorkbenchStore((s) => s.setSideOpen);
@@ -30,7 +36,7 @@ export function ActivityBar({
       aria-label="Herramientas"
       className={`flex shrink-0 gap-1 border-line bg-panel p-1 ${vertical ? 'w-12 flex-col items-center border-r' : 'items-center border-b'}`}
     >
-      {VIEWS.filter((v) => hasScenarios || v.id !== 'scenarios').map((v) => {
+      {VIEWS.filter((v) => v.id === 'resources' || available.includes(v.id)).map((v) => {
         const active = sideOpen && sideView === v.id;
         return (
           <button
