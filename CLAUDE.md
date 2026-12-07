@@ -146,6 +146,20 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
 5. PR → CI → el usuario revisa y hace merge.
 6. Si sale una decisión importante, se documenta como ADR en `docs/decisions/`.
 
+## Subagentes
+
+En `.claude/agents/` hay subagentes con Sonnet 5.5 para el trabajo acotado, que así no gasta el
+contexto principal:
+
+- `explorer`: busca y resume. Solo lee.
+- `implementer`: escribe una pieza con una especificación cerrada.
+- `test-writer`: solo escribe `*.test.ts`.
+- `checker`: ejecuta `pnpm check` y resume lo que falla.
+- `docs`: escribe el ADR, el CHANGELOG y las notas de `CLAUDE.md`.
+
+El diseño, las piezas delicadas, la revisión de cada diff, los commits y los PR se quedan en la
+sesión principal. Dos subagentes nunca tocan los mismos ficheros.
+
 ## Skills útiles
 
 - `react-flow`: siempre que se toque el lienzo (nodos, conexiones, rendimiento).
