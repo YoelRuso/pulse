@@ -6,6 +6,13 @@ cambiar la API.
 
 ## [Sin publicar]
 
+### Modo En vivo
+
+- La vista «Por dominio» ya agrupa los recursos descubiertos en LocalStack. El dominio sale de la
+  etiqueta del recurso (`pulse:domain`, `domain` o `Domain`) y, si no la tiene, se deduce de la
+  primera palabra del nombre. El detalle indica si es «por su etiqueta» o «deducido del nombre»
+  (ADR 0011).
+
 ## [0.2.0] - 2026-12-07
 
 Cubre el nivel 4 del plan: el recorrido en vivo. Cada mensaje real que pasa por LocalStack se

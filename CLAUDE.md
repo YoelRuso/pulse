@@ -15,7 +15,9 @@ Monorepo con pnpm workspaces:
   Escucha solo en `127.0.0.1:4700`.
   - `src/discovery/`: descubrimiento de la topología (ADR 0006). Hay un descubridor por servicio
     (`sns.ts`, `sqs.ts`, `lambda.ts`, `s3.ts`, `eventbridge.ts`, `scheduler.ts`), con un recolector que llama al SDK y un traductor puro.
-    `discover.ts` los ejecuta, une los fragmentos y anota los fallos. `clients.ts` es el único
+    `discover.ts` los ejecuta, une los fragmentos y anota los fallos. `tags.ts` lee las etiquetas
+    de los recursos y `domains.ts` (regla del dominio, pura) pone `group` y `groupSource` (ADR 0011).
+    `clients.ts` es el único
     sitio que crea clientes del AWS SDK. Se sirve en `GET /api/topology`.
   - Conexión con LocalStack elegible en marcha (ADR 0007): `GET/PUT /api/connection`, y
     `POST /api/connection/test` y `GET /api/connection/detect`, que usan `src/localstack/health.ts`.
