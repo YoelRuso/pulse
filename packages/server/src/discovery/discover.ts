@@ -4,14 +4,24 @@
 import type { DiscoveryIssue, GraphEdge, GraphNode, Topology } from '@pulse/shared';
 import { kindOfArn, resourceName } from './arn.js';
 import type { AwsClients } from './clients.js';
+import { eventBridgeDiscoverer } from './eventbridge.js';
 import type { Discoverer, Fragment } from './fragment.js';
 import { lambdaDiscoverer } from './lambda.js';
+import { s3Discoverer } from './s3.js';
+import { schedulerDiscoverer } from './scheduler.js';
 import { snsDiscoverer } from './sns.js';
 import { sqsDiscoverer } from './sqs.js';
 
 /** Los servicios que se saben descubrir. Añadir uno es añadir su descubridor a esta lista. */
 export function createDiscoverers(clients: AwsClients): Discoverer[] {
-  return [snsDiscoverer(clients.sns), sqsDiscoverer(clients.sqs), lambdaDiscoverer(clients.lambda)];
+  return [
+    snsDiscoverer(clients.sns),
+    sqsDiscoverer(clients.sqs),
+    lambdaDiscoverer(clients.lambda),
+    s3Discoverer(clients.s3),
+    eventBridgeDiscoverer(clients.events),
+    schedulerDiscoverer(clients.scheduler),
+  ];
 }
 
 /** LocalStack no responde: no hay nada que enseñar, ni siquiera un grafo a medias. */

@@ -1,6 +1,9 @@
 // Clientes del AWS SDK contra el LocalStack de la configuración. Es el único sitio que los crea,
 // así el endpoint validado por `loadConfig` es el único destino posible.
+import { EventBridgeClient } from '@aws-sdk/client-eventbridge';
 import { LambdaClient } from '@aws-sdk/client-lambda';
+import { S3Client } from '@aws-sdk/client-s3';
+import { SchedulerClient } from '@aws-sdk/client-scheduler';
 import { SNSClient } from '@aws-sdk/client-sns';
 import { SQSClient } from '@aws-sdk/client-sqs';
 import type { Config } from '../config.js';
@@ -9,6 +12,9 @@ export interface AwsClients {
   sns: SNSClient;
   sqs: SQSClient;
   lambda: LambdaClient;
+  s3: S3Client;
+  events: EventBridgeClient;
+  scheduler: SchedulerClient;
 }
 
 export function createClients(config: Config): AwsClients {
@@ -26,5 +32,9 @@ export function createClients(config: Config): AwsClients {
     // (`localhost.localstack.cloud`, que resuelve por DNS público). Así va siempre al endpoint.
     sqs: new SQSClient({ ...common, useQueueUrlAsEndpoint: false }),
     lambda: new LambdaClient(common),
+    // Igual que SQS: con el estilo de host virtual iría a `bucket.localhost`, no al endpoint.
+    s3: new S3Client({ ...common, forcePathStyle: true }),
+    events: new EventBridgeClient(common),
+    scheduler: new SchedulerClient(common),
   };
 }

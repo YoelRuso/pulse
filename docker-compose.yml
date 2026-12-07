@@ -9,7 +9,7 @@ services:
     ports:
       - '127.0.0.1:4566:4566'
     environment:
-      SERVICES: sns,sqs,lambda,s3,logs,iam,sts
+      SERVICES: sns,sqs,lambda,s3,events,scheduler,logs,iam,sts
       # Vacío si no hay token; si tu versión de LocalStack lo exige, ponlo en .env (no se sube).
       LOCALSTACK_AUTH_TOKEN: ${LOCALSTACK_AUTH_TOKEN:-}
     volumes:

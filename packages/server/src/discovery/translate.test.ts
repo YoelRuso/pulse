@@ -1,7 +1,10 @@
 // Traductores de cada servicio, con respuestas como las de LocalStack pero sin llamarlo.
 // Cuenta y región distintas de las de LocalStack por defecto: nada debe darlas por hechas.
 import { describe, expect, it } from 'vitest';
+import { translateEventBridge } from './eventbridge.js';
 import { translateLambda } from './lambda.js';
+import { bucketArn, translateS3 } from './s3.js';
+import { translateScheduler } from './scheduler.js';
 import { translateSns } from './sns.js';
 import { translateSqs } from './sqs.js';
 
@@ -130,11 +133,157 @@ describe('translateLambda', () => {
         { EventSourceArn: QUEUE, FunctionArn: `${FN}:3`, State: 'Enabled' },
         { EventSourceArn: DLQ, FunctionArn: FN, State: 'Disabled' },
       ],
+      invokeConfigs: [],
     });
     expect(f.nodes.map((n) => [n.id, n.label, n.subtitle])).toEqual([
       [FN, 'procesar', 'python3.12'],
       [arn('lambda', 'function:imagen'), 'imagen', 'Image'],
     ]);
     expect(f.edges).toEqual([expect.objectContaining({ source: QUEUE, target: FN })]);
+  });
+
+  it('enlaza la función con sus destinos de éxito y de fallo', () => {
+    const f = translateLambda({
+      functions: [{ FunctionName: 'procesar', FunctionArn: FN }],
+      mappings: [],
+      invokeConfigs: [
+        {
+          FunctionArn: `${FN}:$LATEST`,
+          DestinationConfig: {
+            OnSuccess: { Destination: TOPIC },
+            OnFailure: { Destination: DLQ },
+          },
+        },
+        { FunctionArn: FN, DestinationConfig: {} },
+      ],
+    });
+    expect(f.edges.map((e) => [e.source, e.target])).toEqual([
+      [FN, TOPIC],
+      [FN, DLQ],
+    ]);
+  });
+});
+
+describe('translateS3', () => {
+  it('crea un nodo por bucket y enlaza sus notificaciones', () => {
+    const f = translateS3([
+      {
+        name: 'recibos',
+        notifications: {
+          QueueConfigurations: [{ QueueArn: QUEUE, Events: ['s3:ObjectCreated:*'] }],
+          TopicConfigurations: [{ TopicArn: TOPIC, Events: ['s3:ObjectRemoved:*'] }],
+          LambdaFunctionConfigurations: [
+            { LambdaFunctionArn: `${FN}:prod`, Events: ['s3:ObjectCreated:*'] },
+          ],
+          EventBridgeConfiguration: {},
+        },
+      },
+      { name: 'vacio', notifications: {} },
+    ]);
+    expect(f.nodes.map((n) => [n.id, n.kind, n.label])).toEqual([
+      ['arn:aws:s3:::recibos', 'bucket', 'recibos'],
+      ['arn:aws:s3:::vacio', 'bucket', 'vacio'],
+    ]);
+    expect(f.edges.map((e) => [e.source, e.target])).toEqual([
+      [bucketArn('recibos'), QUEUE],
+      [bucketArn('recibos'), TOPIC],
+      [bucketArn('recibos'), FN],
+    ]);
+  });
+});
+
+describe('translateEventBridge', () => {
+  const DEFAULT_BUS = arn('events', 'event-bus/default');
+  const BUS = arn('events', 'event-bus/pedidos');
+
+  it('enlaza el bus con los destinos de sus reglas y omite el bus por defecto sin reglas', () => {
+    const f = translateEventBridge({
+      buses: [
+        { Name: 'default', Arn: DEFAULT_BUS },
+        { Name: 'pedidos', Arn: BUS },
+      ],
+      rules: [
+        {
+          rule: {
+            Name: 'nuevos',
+            Arn: arn('events', 'rule/pedidos/nuevos'),
+            EventBusName: 'pedidos',
+            EventPattern: '{"source":["tienda"]}',
+            State: 'ENABLED',
+          },
+          targets: [
+            { Id: '1', Arn: QUEUE },
+            { Id: '2', Arn: `${FN}:prod` },
+          ],
+        },
+        {
+          rule: {
+            Name: 'apagada',
+            Arn: arn('events', 'rule/pedidos/apagada'),
+            EventBusName: 'pedidos',
+            State: 'DISABLED',
+          },
+          targets: [{ Id: '1', Arn: TOPIC }],
+        },
+      ],
+    });
+    expect(f.nodes.map((n) => [n.id, n.kind, n.label])).toEqual([[BUS, 'eventbus', 'pedidos']]);
+    expect(f.edges.map((e) => [e.source, e.target])).toEqual([
+      [BUS, QUEUE],
+      [BUS, FN],
+    ]);
+  });
+
+  it('pinta una regla programada como programación y el bus por defecto si se usa', () => {
+    const RULE = arn('events', 'rule/cada-hora');
+    const f = translateEventBridge({
+      buses: [{ Name: 'default', Arn: DEFAULT_BUS }],
+      rules: [
+        {
+          rule: { Name: 'cada-hora', Arn: RULE, ScheduleExpression: 'rate(1 hour)' },
+          targets: [{ Id: '1', Arn: FN }],
+        },
+        {
+          rule: { Name: 'avisos', Arn: arn('events', 'rule/avisos'), EventPattern: '{}' },
+          targets: [{ Id: '1', Arn: TOPIC }],
+        },
+      ],
+    });
+    expect(f.nodes.map((n) => [n.id, n.kind, n.subtitle])).toEqual([
+      [RULE, 'schedule', 'rate(1 hour)'],
+      [DEFAULT_BUS, 'eventbus', 'Bus de eventos'],
+    ]);
+    expect(f.edges.map((e) => [e.source, e.target])).toEqual([
+      [RULE, FN],
+      [DEFAULT_BUS, TOPIC],
+    ]);
+  });
+});
+
+describe('translateScheduler', () => {
+  const schedule = (name: string) => arn('scheduler', `schedule/default/${name}`);
+
+  it('crea un nodo por programación y la enlaza con su destino', () => {
+    const f = translateScheduler([
+      { Name: 'informe', Arn: schedule('informe'), GroupName: 'default', Target: { Arn: QUEUE } },
+      {
+        Name: 'apagada',
+        Arn: schedule('apagada'),
+        GroupName: 'nocturnas',
+        State: 'DISABLED',
+        Target: { Arn: FN },
+      },
+      {
+        Name: 'universal',
+        Arn: schedule('universal'),
+        Target: { Arn: 'arn:aws:scheduler:::aws-sdk:sqs:sendMessage' },
+      },
+    ]);
+    expect(f.nodes.map((n) => [n.label, n.kind, n.subtitle])).toEqual([
+      ['informe', 'schedule', 'Programación'],
+      ['apagada', 'schedule', 'Grupo nocturnas'],
+      ['universal', 'schedule', 'Programación'],
+    ]);
+    expect(f.edges.map((e) => [e.source, e.target])).toEqual([[schedule('informe'), QUEUE]]);
   });
 });

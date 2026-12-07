@@ -91,10 +91,10 @@ Lo que se puede deducir de las APIs de LocalStack sin configuración:
 | Cola SQS, Kinesis, DynamoDB Streams → Lambda | `lambda:ListEventSourceMappings`                |
 | Bucket S3 → Lambda, SQS, SNS                 | `s3:GetBucketNotificationConfiguration`         |
 | Regla de EventBridge → destinos              | `events:ListRules` + `events:ListTargetsByRule` |
-| Schedule de EventBridge Scheduler → destino  | `scheduler:ListSchedules` + `GetSchedule`       |
+| Schedule de EventBridge Scheduler → destino  | `scheduler:ListSchedules`                       |
 | API Gateway → Lambda, HTTP                   | integraciones de cada ruta o método             |
 | Step Functions → estados y servicios         | definición de la máquina de estados             |
-| Lambda → destinos                            | `lambda:GetFunctionEventInvokeConfig`           |
+| Lambda → destinos                            | `lambda:ListFunctionEventInvokeConfigs`         |
 
 Lo que **no** se puede deducir y hay que añadir con configuración o con trazas:
 

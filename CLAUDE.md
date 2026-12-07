@@ -14,7 +14,7 @@ Monorepo con pnpm workspaces:
 - `packages/server`: backend Node + Fastify. Único componente que habla con LocalStack.
   Escucha solo en `127.0.0.1:4700`.
   - `src/discovery/`: descubrimiento de la topología (ADR 0006). Hay un descubridor por servicio
-    (`sns.ts`, `sqs.ts`, `lambda.ts`), con un recolector que llama al SDK y un traductor puro.
+    (`sns.ts`, `sqs.ts`, `lambda.ts`, `s3.ts`, `eventbridge.ts`, `scheduler.ts`), con un recolector que llama al SDK y un traductor puro.
     `discover.ts` los ejecuta, une los fragmentos y anota los fallos. `clients.ts` es el único
     sitio que crea clientes del AWS SDK. Se sirve en `GET /api/topology`.
   - Conexión con LocalStack elegible en marcha (ADR 0007): `GET/PUT /api/connection`, y
@@ -59,8 +59,8 @@ Monorepo con pnpm workspaces:
   - `src/main/project/`: lectura del proyecto observado por IPC (ADR 0005). Contiene `access.ts`
     (todo queda dentro de la carpeta elegida), `secrets.ts` (oculta los valores de `.env`) e
     `ipc.ts` (los canales).
-- `infra/localstack`: arquitectura de ejemplo (SNS → SQS con DLQ → Lambda) que se crea al
-  arrancar LocalStack. Es lo que Pulse observa durante el desarrollo.
+- `infra/localstack`: arquitectura de ejemplo (EventBridge → SNS → SQS con DLQ → Lambda, más un
+  bucket S3 y una programación de Scheduler) que se crea al arrancar LocalStack. Es lo que Pulse observa durante el desarrollo.
 
 ## Entorno de desarrollo
 

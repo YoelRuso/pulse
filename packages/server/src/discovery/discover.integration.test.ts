@@ -31,6 +31,9 @@ describe.runIf(up)('descubrimiento contra LocalStack', () => {
     expect(byLabel.get('demo-orders')?.kind).toBe('topic');
     expect(byLabel.get('demo-orders-dlq')?.dlq).toBe(true);
     expect(byLabel.get('demo-process-order')?.kind).toBe('lambda');
+    expect(byLabel.get('demo-receipts')?.kind).toBe('bucket');
+    expect(byLabel.get('default')?.kind).toBe('eventbus');
+    expect(byLabel.get('demo-nightly-report')?.kind).toBe('schedule');
 
     const edges = graph.edges.map((e) => `${e.source} -> ${e.target}`);
     expect(edges).toEqual(
@@ -39,6 +42,10 @@ describe.runIf(up)('descubrimiento contra LocalStack', () => {
         `${id('demo-orders')} -> ${id('demo-notifications-queue')}`,
         `${id('demo-orders-queue')} -> ${id('demo-orders-dlq')}`,
         `${id('demo-orders-queue')} -> ${id('demo-process-order')}`,
+        `${id('demo-process-order')} -> ${id('demo-orders-dlq')}`,
+        `${id('demo-receipts')} -> ${id('demo-notifications-queue')}`,
+        `${id('default')} -> ${id('demo-orders')}`,
+        `${id('demo-nightly-report')} -> ${id('demo-notifications-queue')}`,
       ]),
     );
   });
