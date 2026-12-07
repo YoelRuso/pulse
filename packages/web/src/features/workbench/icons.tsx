@@ -67,3 +67,9 @@ export const CollapseIcon = ({ side }: { side: 'left' | 'right' }) => (
     <path d={side === 'left' ? 'M12 5l-5 5 5 5' : 'M8 5l5 5-5 5'} />
   </svg>
 );
+
+export const ExecutionsIcon = () => (
+  <svg {...base}>
+    <path d="M3 10h3l2-5 4 10 2-5h3" />
+  </svg>
+);

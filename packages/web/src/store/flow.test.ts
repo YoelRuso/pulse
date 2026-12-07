@@ -35,7 +35,7 @@ describe('atenuación del recorrido', () => {
 });
 
 describe('setLiveStats', () => {
-  it('pone los contadores de las colas y borra la traza que hubiera', () => {
+  it('pone los contadores de las colas y borra la traza de la simulación que hubiera', () => {
     useFlowStore
       .getState()
       .setTrace({ completed: [hop('a', 'b')], inFlight: null, hopDurationMs: 0 });
@@ -46,5 +46,37 @@ describe('setLiveStats', () => {
     expect(s.stats).toEqual({
       q: { received: 0, sent: 0, errors: 0, queued: 4, inFlight: 1, delayed: 0 },
     });
+  });
+});
+
+describe('setLiveTrace', () => {
+  it('anima los saltos en vivo sin tocar los contadores de LocalStack, y conviven', () => {
+    const store = useFlowStore.getState();
+    store.setLiveStats({ q: { visible: 2, inFlight: 0, delayed: 0 } });
+    const moving = hop('a', 'b');
+    useFlowStore.getState().setLiveTrace({ completed: [], inFlight: moving, hopDurationMs: 1200 });
+    let s = useFlowStore.getState();
+    expect(s.inFlight).toBe(moving);
+    expect(s.edgeStates).toEqual({ 'a>b': 'active' });
+    expect(s.stats.q?.queued).toBe(2);
+    expect(s.statsSource).toBe('live');
+
+    // Llegan contadores nuevos a mitad del salto: la animación sigue.
+    const seq = s.inFlightSeq;
+    useFlowStore.getState().setLiveStats({ q: { visible: 3, inFlight: 0, delayed: 0 } });
+    s = useFlowStore.getState();
+    expect(s.inFlight).toBe(moving);
+    expect(s.inFlightSeq).toBe(seq);
+    expect(s.stats.q?.queued).toBe(3);
+  });
+
+  it('no arrastra los contadores de la simulación al modo en vivo', () => {
+    useFlowStore
+      .getState()
+      .setTrace({ completed: [hop('a', 'b')], inFlight: null, hopDurationMs: 0 });
+    useFlowStore
+      .getState()
+      .setLiveTrace({ completed: [hop('a', 'b')], inFlight: null, hopDurationMs: 0 });
+    expect(useFlowStore.getState().stats).toEqual({});
   });
 });

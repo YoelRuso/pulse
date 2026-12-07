@@ -136,7 +136,17 @@ export function ExecutionLog({
                         route
                       )}
                     </td>
-                    <td className="py-2 font-mono text-xs text-soft">{hop.transport}</td>
+                    <td className="py-2 font-mono text-xs text-soft">
+                      {hop.transport}
+                      {hop.evidence === 'inferred' && (
+                        <span
+                          className="ml-1.5 font-sans text-[11px] text-muted"
+                          title="Pulse lo deduce del grafo: el mensaje no nombra este paso"
+                        >
+                          (deducido)
+                        </span>
+                      )}
+                    </td>
                     <td className="py-2 font-mono text-xs text-warn">{hop.event ?? '—'}</td>
                     <td
                       className={`py-2 pr-4 text-xs font-semibold ${STATUS_LABEL[status].className}`}

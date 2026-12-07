@@ -14,6 +14,10 @@ cambiar la API.
 - El backend lee los logs de las Lambdas en CloudWatch Logs de LocalStack y añade cada invocación
   al recorrido como un salto origen → Lambda, con duración y error. Así se ve lo que una Lambda
   consume al momento. Se lee cada segundo y solo mientras alguien escucha (ADR 0010).
+- El modo En vivo anima en el lienzo cada mensaje real al llegar («Seguir en directo») y lista las
+  ejecuciones en una vista nueva del panel izquierdo; elegir una la repite. Los saltos deducidos se
+  pintan huecos y la tabla los marca como «(deducido)». Los contadores de las colas conviven con la
+  animación.
 
 ## [0.1.0] - 2026-12-07
 

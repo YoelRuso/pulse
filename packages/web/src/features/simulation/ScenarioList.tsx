@@ -1,6 +1,6 @@
 import type { Scenario } from '@pulse/shared';
 import type { Dispatch } from 'react';
-import type { PlayerAction, PlayerState } from './player.js';
+import type { PlayerAction, PlayerState } from '../playback/player.js';
 
 /** Los flujos de ejemplo, en el panel lateral. Elegir uno lo prepara; no lo ejecuta. */
 export function ScenarioList({
