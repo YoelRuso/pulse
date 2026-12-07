@@ -20,7 +20,17 @@ El README (sección 4) dejaba pendiente qué fuentes de observación entran prim
   - Un traductor puro, que convierte la respuesta en nodos y conexiones. Se prueba con respuestas
     de ejemplo, sin LocalStack.
 - **Añadir un servicio es añadir su descubridor** a la lista de `createDiscoverers`. Este nivel
-  empieza con SNS, SQS y Lambda.
+  empezó con SNS, SQS y Lambda. Después se añadieron S3 (notificaciones de cada bucket),
+  EventBridge, EventBridge Scheduler y los destinos de las Lambdas, con estos criterios:
+  - Una regla de EventBridge que filtra eventos se pinta como conexión del bus a cada destino.
+    Una regla programada (`ScheduleExpression`) no tiene bus de origen: se pinta como nodo
+    `schedule`.
+  - El bus `default` existe siempre. Solo se pinta si alguna regla activa lo usa.
+  - Las reglas, programaciones y asignaciones desactivadas no se pintan como conexión.
+  - Los destinos universales de Scheduler (`aws-sdk:servicio:acción`) llaman a una API, no a un
+    recurso. No se pintan.
+  - La notificación de S3 a EventBridge no se pinta como conexión: adónde llega el evento lo
+    deciden las reglas del bus.
 - **No se supone nada del entorno.** No se construyen ARN a mano: se usan los que devuelve
   LocalStack, así que la cuenta y la región pueden ser cualesquiera.
 - **Lo que no se conoce también se pinta.** Si una conexión apunta a un recurso que ningún
