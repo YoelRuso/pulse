@@ -1,10 +1,19 @@
 import fastifyStatic from '@fastify/static';
-import { Connection, type LocalStackHealth, type Topology } from '@pulse/shared';
+import {
+  Connection,
+  type LiveEvent,
+  type LocalStackHealth,
+  type QueueStats,
+  type Topology,
+} from '@pulse/shared';
 import Fastify from 'fastify';
+import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { parseLocalEndpoint, type Config } from './config.js';
 import { createClients } from './discovery/clients.js';
 import { createDiscoverers, discover, LocalStackUnreachableError } from './discovery/discover.js';
+import { LiveHub, type LiveHubOptions } from './live/hub.js';
+import { collectQueueStats, translateQueueStats } from './live/queueStats.js';
 import { detectLocalStacks, probeLocalStack, type Probe } from './localstack/health.js';
 
 export interface AppOptions {
@@ -16,21 +25,43 @@ export interface AppOptions {
   discoverTopology?: (connection: Connection) => Promise<Topology>;
   /** Salud de un LocalStack. Por defecto, su `/_localstack/health`. */
   probe?: Probe;
+  /** Contadores de las colas para el modo En vivo. Por defecto, los atributos de SQS. */
+  queueStats?: (connection: Connection) => Promise<Record<string, QueueStats>>;
+  /** Ritmo del vigilante del modo En vivo (las pruebas lo aceleran). */
+  live?: Pick<LiveHubOptions, 'statsMs' | 'topologyMs'>;
 }
 
+/** Ventanas que pueden escuchar `/api/events` a la vez. Pulse es de un usuario: sobra. */
+export const MAX_EVENT_STREAMS = 8;
+/** Comentario SSE para que nada corte la conexión por estar callada. */
+const HEARTBEAT_MS = 15_000;
+
 /**
- * Descubre con clientes del SDK para la conexión activa. Se rehacen solo cuando la conexión
+ * Lecturas contra la conexión activa con clientes del SDK. Se rehacen solo cuando la conexión
  * cambia: crear clientes cuesta poco, pero no tiene sentido hacerlo en cada petición.
  */
-function defaultDiscovery(config: Config): (connection: Connection) => Promise<Topology> {
-  let cached: { key: string; run: () => Promise<Topology> } | null = null;
-  return (connection) => {
+function defaultSources(config: Config) {
+  let cached: {
+    key: string;
+    topology: () => Promise<Topology>;
+    queueStats: () => Promise<Record<string, QueueStats>>;
+  } | null = null;
+  const forConnection = (connection: Connection) => {
     const key = `${connection.endpoint}|${connection.region}`;
     if (cached?.key !== key) {
-      const discoverers = createDiscoverers(createClients({ ...config, ...connection }));
-      cached = { key, run: () => discover(discoverers) };
+      const clients = createClients({ ...config, ...connection });
+      const discoverers = createDiscoverers(clients);
+      cached = {
+        key,
+        topology: () => discover(discoverers),
+        queueStats: async () => translateQueueStats(await collectQueueStats(clients.sqs)),
+      };
     }
-    return cached.run();
+    return cached;
+  };
+  return {
+    topology: (connection: Connection) => forConnection(connection).topology(),
+    queueStats: (connection: Connection) => forConnection(connection).queueStats(),
   };
 }
 
@@ -139,6 +170,8 @@ export function buildApp(config: Config, options: AppOptions = {}) {
       return undefined;
     }
     request.log.info({ endpoint: connection.endpoint, region: connection.region }, 'Conexión');
+    // Quien escucha en vivo pasa a ver el LocalStack nuevo sin reconectar.
+    hub.reset();
     return connection;
   });
 
@@ -162,7 +195,8 @@ export function buildApp(config: Config, options: AppOptions = {}) {
     detectLocalStacks(probe),
   );
 
-  const discoverTopology = options.discoverTopology ?? defaultDiscovery(config);
+  const defaults = defaultSources(config);
+  const discoverTopology = options.discoverTopology ?? defaults.topology;
   app.get('/api/topology', async (_request, reply): Promise<Topology | undefined> => {
     try {
       return await discoverTopology(connection);
@@ -174,6 +208,48 @@ export function buildApp(config: Config, options: AppOptions = {}) {
         .send({ error: `No se puede conectar con LocalStack en ${connection.endpoint}` });
       return undefined;
     }
+  });
+
+  // Modo En vivo (ADR 0008): un solo vigilante para todas las ventanas, que solo pregunta a
+  // LocalStack mientras alguna escucha. Solo lee: ni recibe ni borra mensajes.
+  const hub = new LiveHub(
+    { topology: discoverTopology, queueStats: options.queueStats ?? defaults.queueStats },
+    () => connection,
+    { ...options.live, onError: (error) => app.log.warn({ err: error }, 'Lectura en vivo') },
+  );
+  const streams = new Set<ServerResponse>();
+
+  app.get('/api/events', async (request, reply) => {
+    if (streams.size >= MAX_EVENT_STREAMS) {
+      return reply.code(503).send({ error: 'Hay demasiadas ventanas escuchando a la vez' });
+    }
+    // Respuesta que no termina: se escribe a mano, así que las cabeceras de `onSend` también.
+    reply.hijack();
+    const res = reply.raw;
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'Content-Security-Policy': CONTENT_SECURITY_POLICY,
+      'X-Content-Type-Options': 'nosniff',
+    });
+    // Si se corta, el navegador vuelve a intentarlo a los 3 s.
+    res.write('retry: 3000\n\n');
+    streams.add(res);
+    const send = (event: LiveEvent) => res.write(`data: ${JSON.stringify(event)}\n\n`);
+    const unsubscribe = hub.subscribe(send);
+    const heartbeat = setInterval(() => res.write(': latido\n\n'), HEARTBEAT_MS);
+    request.raw.on('close', () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+      streams.delete(res);
+    });
+  });
+
+  // Las respuestas abiertas no dejarían cerrar el servidor.
+  app.addHook('preClose', async () => {
+    hub.stop();
+    for (const res of streams) res.end();
   });
 
   if (options.staticDir) {

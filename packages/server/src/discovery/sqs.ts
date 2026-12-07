@@ -1,5 +1,10 @@
 // Colas SQS y su cola de mensajes fallidos: cola → DLQ (README, sección 3).
-import { GetQueueAttributesCommand, paginateListQueues, type SQSClient } from '@aws-sdk/client-sqs';
+import {
+  GetQueueAttributesCommand,
+  paginateListQueues,
+  type QueueAttributeName,
+  type SQSClient,
+} from '@aws-sdk/client-sqs';
 import { z } from 'zod';
 import { resourceName } from './arn.js';
 import { discoveredEdge, type Discoverer, type Fragment } from './fragment.js';
@@ -11,13 +16,23 @@ export interface QueueSnapshot {
 
 const ATTRIBUTES = ['QueueArn', 'RedrivePolicy', 'FifoQueue'] as const;
 
-export async function collectSqs(client: SQSClient): Promise<QueueSnapshot[]> {
+/**
+ * Las colas con los atributos pedidos. Leer atributos no recibe ni borra mensajes: no cambia nada
+ * de la cola.
+ */
+export async function collectSqs(
+  client: SQSClient,
+  attributeNames: readonly string[] = ATTRIBUTES,
+): Promise<QueueSnapshot[]> {
   const urls: string[] = [];
   for await (const page of paginateListQueues({ client }, {})) urls.push(...(page.QueueUrls ?? []));
   return Promise.all(
     urls.map(async (url) => {
       const res = await client.send(
-        new GetQueueAttributesCommand({ QueueUrl: url, AttributeNames: [...ATTRIBUTES] }),
+        new GetQueueAttributesCommand({
+          QueueUrl: url,
+          AttributeNames: [...attributeNames] as QueueAttributeName[],
+        }),
       );
       return { url, attributes: res.Attributes ?? {} };
     }),

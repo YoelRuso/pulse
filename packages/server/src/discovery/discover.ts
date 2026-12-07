@@ -37,7 +37,7 @@ export class LocalStackUnreachableError extends Error {
  * tiempo agotado). El SDK pone `$metadata` en todos sus errores, con `httpStatusCode` solo si el
  * servicio contestó. Un error sin `$metadata` no viene del SDK (un fallo de Pulse) y no cuenta.
  */
-function isNetworkError(error: unknown): boolean {
+export function isNetworkError(error: unknown): boolean {
   if (typeof error !== 'object' || error === null || !('$metadata' in error)) return false;
   const meta = (error as { $metadata?: { httpStatusCode?: number } }).$metadata;
   return meta?.httpStatusCode === undefined;
