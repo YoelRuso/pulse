@@ -1,6 +1,6 @@
 import type { Graph } from '@pulse/shared';
 import type { ReactNode } from 'react';
-import { useWorkbenchStore } from '../../store/workbench.js';
+import { useEffectiveSideView, useWorkbenchStore } from '../../store/workbench.js';
 import { ResourceList } from '../resources/ResourceList.js';
 import { PanelHeader } from './PanelHeader.js';
 
@@ -10,8 +10,8 @@ const TITLES = { scenarios: 'Escenarios', resources: 'Recursos' } as const;
  * Panel izquierdo: la vista elegida en la barra de actividad. Los recursos salen del grafo; la
  * vista de escenarios la pone la fuente de datos, porque solo ella sabe qué se puede ejecutar.
  */
-export function SidePanel({ graph, scenarioView }: { graph: Graph; scenarioView: ReactNode }) {
-  const view = useWorkbenchStore((s) => s.sideView);
+export function SidePanel({ graph, scenarioView }: { graph: Graph; scenarioView?: ReactNode }) {
+  const view = useEffectiveSideView(scenarioView !== undefined);
   const setSideOpen = useWorkbenchStore((s) => s.setSideOpen);
 
   return (

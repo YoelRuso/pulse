@@ -65,6 +65,10 @@ export const Topology = z.object({
 });
 export type Topology = z.infer<typeof Topology>;
 
+/** Cuerpo de las respuestas de error de la API: un mensaje para quien usa Pulse. */
+export const ApiError = z.object({ error: z.string() });
+export type ApiError = z.infer<typeof ApiError>;
+
 export const HopStatus = z.enum(['ok', 'error', 'dlq']);
 export type HopStatus = z.infer<typeof HopStatus>;
 

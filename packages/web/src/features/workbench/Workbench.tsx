@@ -48,8 +48,11 @@ function useSyncPanel(
 
 export interface WorkbenchProps {
   graph: Graph;
-  /** Contenido de la vista Escenarios del panel izquierdo; lo pone la fuente de datos. */
-  scenarioView: ReactNode;
+  /**
+   * Contenido de la vista Escenarios del panel izquierdo; lo pone la fuente de datos. Sin él (en
+   * vivo no hay escenarios) la vista desaparece de la barra de actividad.
+   */
+  scenarioView?: ReactNode;
   /** Zona central: controles, lienzo y tabla de ejecución. */
   children: ReactNode;
 }
@@ -82,7 +85,7 @@ function WideWorkbench({ graph, scenarioView, children }: WorkbenchProps) {
 
   return (
     <div className="flex min-h-0 flex-1">
-      <ActivityBar orientation="vertical" />
+      <ActivityBar orientation="vertical" hasScenarios={scenarioView !== undefined} />
       <Group
         id="pulse-workbench"
         orientation="horizontal"
@@ -143,7 +146,7 @@ function NarrowWorkbench({ graph, scenarioView, children }: WorkbenchProps) {
 
   return (
     <div className="flex flex-col">
-      <ActivityBar orientation="horizontal" />
+      <ActivityBar orientation="horizontal" hasScenarios={scenarioView !== undefined} />
       <div className="relative">
         {sideOpen && (
           <div

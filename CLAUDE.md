@@ -27,6 +27,10 @@ Monorepo con pnpm workspaces:
     (`usePlayer.ts`) y `SimulationView.tsx`, que monta la mesa de trabajo con un fixture. Una
     regla de ESLint impide importarla desde el resto del front: el lienzo y la mesa de trabajo no
     saben de dónde viene el grafo.
+  - `src/features/live/`: fuente de datos «en vivo». `topologyClient.ts` pide `/api/topology`
+    y valida la respuesta; `topologyState.ts` es el reducer puro y `useTopology.ts` el hook.
+    `LiveView.tsx` monta la mesa de trabajo sin escenarios. El modo activo (`dataSource`) se
+    guarda en `store/workbench.ts` y lo elige `App.tsx`.
   - `src/features/workbench/`: mesa de trabajo. Contiene la barra de actividad, el panel
     izquierdo y el panel del proyecto (Detalle, Archivos, Logs). Los paneles se pliegan y se
     redimensionan con `react-resizable-panels` v4. Los atajos son Ctrl+B y Ctrl+Alt+B.

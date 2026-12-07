@@ -19,7 +19,10 @@ export function SimulationView({ fixture }: { fixture: SimulationFixture }) {
 
   return (
     <>
-      <AppHeader projectName={fixture.name} />
+      <AppHeader
+        projectName={fixture.name}
+        status={{ tone: 'warn', text: 'Recorrido simulado con datos de ejemplo' }}
+      />
       <Workbench
         graph={graph}
         scenarioView={

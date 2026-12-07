@@ -45,7 +45,9 @@ export function ResourceList({ graph }: { graph: Graph }) {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        {groups.length === 0 ? (
+        {graph.nodes.length === 0 ? (
+          <p className="px-1 py-2 text-[13px] text-muted">Todavía no hay recursos.</p>
+        ) : groups.length === 0 ? (
           <p className="px-1 py-2 text-[13px] text-muted">Ningún recurso coincide con «{query}».</p>
         ) : (
           groups.map((g) => (

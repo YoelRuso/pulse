@@ -190,6 +190,7 @@
         "kind": "queue",
         "label": "historial-dlq",
         "subtitle": "SQS DLQ",
+        "dlq": true,
         "resource": "arn:aws:sqs:us-east-1:000000000000:historial-dlq",
         "group": "Viajes"
       },
