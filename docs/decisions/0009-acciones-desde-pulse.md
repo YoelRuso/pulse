@@ -1,4 +1,4 @@
-# 0009. Enviar mensajes desde Pulse
+# 0009. Lanzar acciones desde Pulse
 
 - Estado: aceptada
 - Fecha: 2026-12-07
@@ -14,23 +14,31 @@ invasivo», que dice que leer no cambia nada.
 
 ## Decisión
 
-- **Solo se envía cuando el usuario pulsa el botón.** Pulse no envía nada por su cuenta, no crea
-  recursos y no borra mensajes. Leer sigue sin cambiar nada; enviar es una acción explícita,
-  igual que lanzar `awslocal` a mano. La regla «No invasivo» se amplía en este sentido.
-- **Un formulario en el detalle del recurso, en vivo.** Se elige el tópico o la cola en el lienzo
-  y se le envía ahí mismo. La simulación y la demo publicada no lo tienen. Se recuerda el último
-  mensaje de cada recurso.
-- **`POST /api/actions/send`** con `{ action, target, body, groupId? }`, validado con
-  `SendRequest` de `shared`. En este nivel, `action` es `sns-publish` o `sqs-send`.
-- **Solo a lo que existe.** Antes de enviar, el backend busca el destino en LocalStack: el tópico
-  en `ListTopics` y la cola por su `QueueArn`. Si no está, responde 404 y no envía nada. El
+- **Solo se actúa cuando el usuario pulsa el botón.** Pulse no lanza nada por su cuenta, no crea
+  recursos y no borra mensajes. Leer sigue sin cambiar nada; una acción es explícita, igual que
+  lanzar `awslocal` a mano. La regla «No invasivo» se amplía en este sentido.
+- **Un formulario en el detalle del recurso, en vivo.** Se elige el recurso en el lienzo y se le
+  lanza la acción ahí mismo. La simulación y la demo publicada no lo tienen. Se recuerda lo último
+  escrito en cada recurso.
+- **`POST /api/actions/run`**, validado con `ActionRequest` de `shared`, una unión por `action`:
+  - `sns-publish` y `sqs-send`: un mensaje (`body`, y `groupId` en FIFO).
+  - `lambda-invoke`: una entrada JSON. La invocación es síncrona y devuelve la respuesta y el final
+    del log (`LogType: Tail`). Usa su propio cliente: 30 s de espera, porque una Lambda en frío
+    tarda en LocalStack, y sin reintentos, para no ejecutarla dos veces.
+  - `events-put`: `source`, `detail-type` y un `detail` que tiene que ser un objeto JSON. Los
+    orígenes `aws.` son de AWS y se rechazan.
+  - `s3-put`: una clave sin caracteres de control y un contenido de texto, como JSON o texto plano.
+- **Solo sobre lo que existe.** Antes de actuar, el backend busca el destino en LocalStack: el
+  tópico en `ListTopics`, la cola por su `QueueArn`, la función en `ListFunctions`, el bus en
+  `ListEventBuses` y el bucket en `ListBuckets`. Si no está, responde 404 y no hace nada. El
   destino tiene que ser un ARN que LocalStack conoce, nunca una URL que llegue de fuera.
 - **Defensas:**
   - Las de toda la API: `Host` y `Origin` locales, sin CORS y solo cuerpos JSON.
-  - Mensaje de 256 KiB como mucho, contado en bytes, como SNS y SQS.
-  - Un envío cada vez (409 si hay otro en curso).
+  - Mensaje, entrada, detalle o contenido de 256 KiB como mucho, contado en bytes.
+  - Una acción cada vez (409 si hay otra en curso).
   - En FIFO, el grupo es obligatorio y la deduplicación es nueva en cada envío.
-  - El log anota el destino, el tamaño y el `MessageId`, nunca el contenido.
+  - El log anota la acción, el destino, el tamaño y el id, nunca el contenido ni la respuesta.
+  - La respuesta de una Lambda se recorta a 64 KiB antes de llegar a la ventana.
   - Un rechazo de LocalStack se explica con el nombre del error, sin sus detalles.
 
 ## Alternativas descartadas
@@ -40,6 +48,8 @@ invasivo», que dice que leer no cambia nada.
 - **Que el front envíe directamente a LocalStack:** rompe «El navegador no habla con LocalStack».
 - **Una vista aparte «Acciones»** con selector de destino: encaja con las acciones guardadas, pero
   añade un paso. Se podrá revisar cuando lleguen.
+- **Invocar Lambdas de forma asíncrona (`Event`):** no hay respuesta que enseñar, y para eso ya
+  está enviar a la cola que la dispara.
 - **Enviar a cualquier ARN sin buscarlo:** más rápido, pero abre la ruta a destinos que no se
   han visto en la arquitectura.
 
@@ -47,6 +57,7 @@ invasivo», que dice que leer no cambia nada.
 
 - Lo enviado se procesa de verdad: dispara Lambdas, reintentos y DLQ, como en la arquitectura
   real. El formulario lo avisa.
-- Cada envío hace antes una lectura (`ListTopics` o los atributos de las colas). Con arquitecturas
-  pequeñas no se nota.
-- Lambda, EventBridge y S3 llegan en el siguiente PR con el mismo patrón: buscar antes de actuar.
+- Cada acción hace antes una lectura para buscar el destino. Con arquitecturas pequeñas no se nota.
+- La ventana enseña lo que la Lambda escribe en su log. Es código del propio proyecto en
+  LocalStack, pero si imprime secretos, se verán ahí.
+- Subir un objeto deja ese objeto en el bucket: Pulse no lo borra después.
