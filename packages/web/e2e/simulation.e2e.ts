@@ -69,3 +69,15 @@ test('la línea de tiempo del reproductor salta a cualquier paso', async ({ page
     '1 en cola',
   );
 });
+
+test('al ejecutar un flujo se atenúa lo que no participa', async ({ page }) => {
+  await page.goto('/');
+  const outside = page.getByRole('group', { name: 'Servicio Identidad' }).locator('> div');
+  const inside = page.getByRole('group', { name: 'Servicio Reservas' }).locator('> div');
+  await expect(outside).toHaveCSS('opacity', '1');
+
+  await page.getByRole('button', { name: 'Paso a paso' }).click();
+
+  await expect(outside).toHaveCSS('opacity', '0.3');
+  await expect(inside).toHaveCSS('opacity', '1');
+});

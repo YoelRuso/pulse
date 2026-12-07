@@ -18,6 +18,8 @@ export type Positions = Record<string, { x: number; y: number }>;
 export interface GroupBox {
   id: string;
   label: string;
+  /** Recursos que contiene, para la cabecera de la caja. */
+  count: number;
   x: number;
   y: number;
   width: number;
@@ -74,7 +76,7 @@ const SEGMENT = '~seg~';
 export const NO_DOMAIN = 'Sin dominio';
 
 /** Hueco arriba de cada caja para su nombre. */
-export const GROUP_LABEL_SPACE = 40;
+export const GROUP_LABEL_SPACE = 48;
 
 /**
  * Columna de cada tipo de recurso: quien origina a la izquierda, mensajería en el centro y
@@ -333,6 +335,7 @@ export function readLayout(result: ElkNode, graph: Graph): Layout {
       groups.push({
         id: child.id,
         label: child.labels?.[0]?.text ?? NO_DOMAIN,
+        count: (child.children ?? []).filter((c) => nodeIds.has(c.id)).length,
         x,
         y,
         width: child.width ?? 0,

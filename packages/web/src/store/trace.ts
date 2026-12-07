@@ -106,3 +106,18 @@ export function touchedNodes(completed: readonly Hop[], inFlight: Hop | null): S
   }
   return ids;
 }
+
+/** Recursos y conexiones de una lista de saltos (por ejemplo, los pasos de un escenario). */
+export function pathOf(hops: readonly Pick<Hop, 'from' | 'to'>[]): {
+  nodes: Set<string>;
+  edges: Set<string>;
+} {
+  const nodes = new Set<string>();
+  const edges = new Set<string>();
+  for (const { from, to } of hops) {
+    nodes.add(from);
+    nodes.add(to);
+    edges.add(edgeKey(from, to));
+  }
+  return { nodes, edges };
+}

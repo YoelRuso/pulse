@@ -13,6 +13,12 @@ import {
   type NodeStats,
 } from './trace.js';
 
+export interface TracePath {
+  nodes: ReadonlySet<string>;
+  /** Claves `edgeKey(origen, destino)`. */
+  edges: ReadonlySet<string>;
+}
+
 export interface FlowState {
   completed: readonly Hop[];
   inFlight: Hop | null;
@@ -24,6 +30,12 @@ export interface FlowState {
   activity: Record<string, NodeActivity>;
   edgeStates: Record<string, EdgeState>;
   selectedNodeId: string | null;
+  /**
+   * Los recursos y conexiones del recorrido elegido, si la fuente lo sabe de antemano (la
+   * simulación sí; en vivo no). Mientras hay traza, lo que queda fuera se atenúa.
+   */
+  path: TracePath | null;
+  setPath: (path: TracePath | null) => void;
   setTrace: (trace: {
     completed: readonly Hop[];
     inFlight: Hop | null;
@@ -58,6 +70,8 @@ export const useFlowStore = create<FlowState>()((set, get) => ({
   activity: {},
   edgeStates: {},
   selectedNodeId: null,
+  path: null,
+  setPath: (path) => set({ path }),
   setTrace: ({ completed, inFlight, hopDurationMs }) => {
     const prev = get();
     // Un salto nuevo, o el mismo con otra duración (cambio de velocidad): la animación se
@@ -81,3 +95,13 @@ export const useFlowStore = create<FlowState>()((set, get) => ({
 export const useNodeStats = (id: string) => useFlowStore((s) => s.stats[id] ?? EMPTY_STATS);
 export const useNodeActivity = (id: string) => useFlowStore((s) => s.activity[id] ?? 'idle');
 export const useEdgeState = (id: string) => useFlowStore((s) => s.edgeStates[id] ?? 'idle');
+
+/** Hay un recorrido elegido y en marcha (o ya hecho): lo que no participa se atenúa. */
+type DimInput = Pick<FlowState, 'path' | 'completed' | 'inFlight'>;
+const dimming = (s: DimInput) => s.path !== null && (s.completed.length > 0 || s.inFlight !== null);
+
+export const nodeDimmed = (s: DimInput, id: string) => dimming(s) && !s.path?.nodes.has(id);
+export const edgeDimmed = (s: DimInput, key: string) => dimming(s) && !s.path?.edges.has(key);
+
+export const useNodeDimmed = (id: string) => useFlowStore((s) => nodeDimmed(s, id));
+export const useEdgeDimmed = (key: string) => useFlowStore((s) => edgeDimmed(s, key));

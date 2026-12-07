@@ -73,7 +73,7 @@ function toNodes(
     position: { x: g.x, y: g.y },
     width: g.width,
     height: g.height,
-    data: { label: g.label },
+    data: { label: g.label, count: g.count },
     draggable: false,
     selectable: false,
     focusable: false,

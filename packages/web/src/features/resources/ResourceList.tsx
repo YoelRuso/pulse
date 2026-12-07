@@ -4,6 +4,7 @@ import type { Graph } from '@pulse/shared';
 import { useId, useMemo, useState } from 'react';
 import { useFlowStore } from '../../store/flow.js';
 import { useWorkbenchStore } from '../../store/workbench.js';
+import { KindIcon } from '../canvas/KindIcon.js';
 import { KIND_STYLES } from '../canvas/nodeKinds.js';
 import { filterResources } from './filterResources.js';
 
@@ -73,10 +74,10 @@ export function ResourceList({ graph }: { graph: Graph }) {
                       >
                         <span
                           aria-hidden="true"
-                          className="grid h-6 w-8 shrink-0 place-items-center rounded font-mono text-[9px] font-semibold"
+                          className="grid h-6 w-6 shrink-0 place-items-center rounded"
                           style={{ background: kind.bg, color: kind.fg }}
                         >
-                          {kind.tile}
+                          <KindIcon kind={n.kind} size={14} />
                         </span>
                         {/* Dos líneas antes de cortar: «Órdenes de mantenimiento» y «Órdenes de
                             recolocación» se distinguen aunque el panel sea estrecho. */}
