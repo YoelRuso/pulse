@@ -4,8 +4,8 @@ import {
   type LiveEvent,
   type LocalStackHealth,
   type QueueStats,
-  SendRequest,
-  type SendResult,
+  ActionRequest,
+  type ActionResult,
   type Topology,
 } from '@pulse/shared';
 import Fastify from 'fastify';
@@ -13,7 +13,13 @@ import type { ServerResponse } from 'node:http';
 import { z } from 'zod';
 import { parseLocalEndpoint, type Config } from './config.js';
 import { createClients } from './discovery/clients.js';
-import { awsSendPorts, sendMessage, TargetNotFoundError } from './actions/send.js';
+import {
+  ActionRejectedError,
+  awsActionPorts,
+  payloadOf,
+  runAction,
+  TargetNotFoundError,
+} from './actions/run.js';
 import {
   createDiscoverers,
   discover,
@@ -35,8 +41,8 @@ export interface AppOptions {
   probe?: Probe;
   /** Contadores de las colas para el modo En vivo. Por defecto, los atributos de SQS. */
   queueStats?: (connection: Connection) => Promise<Record<string, QueueStats>>;
-  /** Envío de un mensaje a petición del usuario (ADR 0009). Por defecto, a SNS o SQS. */
-  send?: (connection: Connection, request: SendRequest) => Promise<SendResult>;
+  /** Acción a petición del usuario (ADR 0009). Por defecto, contra LocalStack. */
+  runAction?: (connection: Connection, request: ActionRequest) => Promise<ActionResult>;
   /** Ritmo del vigilante del modo En vivo (las pruebas lo aceleran). */
   live?: Pick<LiveHubOptions, 'statsMs' | 'topologyMs'>;
 }
@@ -55,7 +61,7 @@ function defaultSources(config: Config) {
     key: string;
     topology: () => Promise<Topology>;
     queueStats: () => Promise<Record<string, QueueStats>>;
-    send: (request: SendRequest) => Promise<SendResult>;
+    runAction: (request: ActionRequest) => Promise<ActionResult>;
   } | null = null;
   const forConnection = (connection: Connection) => {
     const key = `${connection.endpoint}|${connection.region}`;
@@ -66,7 +72,7 @@ function defaultSources(config: Config) {
         key,
         topology: () => discover(discoverers),
         queueStats: async () => translateQueueStats(await collectQueueStats(clients.sqs)),
-        send: (request) => sendMessage(awsSendPorts(clients), request),
+        runAction: (request) => runAction(awsActionPorts(clients), request),
       };
     }
     return cached;
@@ -74,7 +80,8 @@ function defaultSources(config: Config) {
   return {
     topology: (connection: Connection) => forConnection(connection).topology(),
     queueStats: (connection: Connection) => forConnection(connection).queueStats(),
-    send: (connection: Connection, request: SendRequest) => forConnection(connection).send(request),
+    runAction: (connection: Connection, request: ActionRequest) =>
+      forConnection(connection).runAction(request),
   };
 }
 
@@ -82,7 +89,7 @@ function defaultSources(config: Config) {
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
- * Límite del cuerpo de `POST /api/actions/send`. El mensaje puede ocupar 256 KiB, y al ir dentro
+ * Límite del cuerpo de `POST /api/actions/run`. El mensaje puede ocupar 256 KiB, y al ir dentro
  * de un JSON cada carácter de control escapado ocupa más: se deja margen y el esquema decide.
  */
 const SEND_BODY_LIMIT = 2 * 1024 * 1024;
@@ -273,35 +280,39 @@ export function buildApp(config: Config, options: AppOptions = {}) {
     });
   });
 
-  // Acciones (ADR 0009): solo cuando el usuario pulsa «Enviar», y solo a lo que existe. El hook
+  // Acciones (ADR 0009): solo cuando el usuario pulsa el botón, y solo sobre lo que existe. El hook
   // `onRequest` ya exige `Host` y `Origin` locales; aquí se valida el cuerpo y el destino.
-  const send = options.send ?? defaults.send;
+  const run = options.runAction ?? defaults.runAction;
   let sending = false;
   app.post(
-    '/api/actions/send',
+    '/api/actions/run',
     { bodyLimit: SEND_BODY_LIMIT },
-    async (request, reply): Promise<SendResult | undefined> => {
-      const parsed = SendRequest.safeParse(request.body);
+    async (request, reply): Promise<ActionResult | undefined> => {
+      const parsed = ActionRequest.safeParse(request.body);
       if (!parsed.success) {
         await reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Envío no válido' });
         return undefined;
       }
-      // Un envío cada vez: un doble clic no manda dos mensajes.
+      // Una acción cada vez: un doble clic no manda dos mensajes ni invoca dos veces.
       if (sending) {
-        await reply.code(409).send({ error: 'Ya hay un envío en curso' });
+        await reply.code(409).send({ error: 'Ya hay una acción en curso' });
         return undefined;
       }
       sending = true;
-      const { action, target, body } = parsed.data;
+      const { action, target } = parsed.data;
       try {
-        const result = await send(connection, parsed.data);
+        const result = await run(connection, parsed.data);
         // El contenido no va al log: puede llevar datos de prueba que no son de nadie más.
         request.log.info(
-          { action, target, bytes: Buffer.byteLength(body), messageId: result.messageId },
-          'Mensaje enviado',
+          { action, target, bytes: Buffer.byteLength(payloadOf(parsed.data)), id: result.id },
+          'Acción lanzada',
         );
         return result;
       } catch (error) {
+        if (error instanceof ActionRejectedError) {
+          await reply.code(400).send({ error: error.message });
+          return undefined;
+        }
         if (error instanceof TargetNotFoundError) {
           await reply.code(404).send({ error: error.message });
           return undefined;
@@ -314,7 +325,7 @@ export function buildApp(config: Config, options: AppOptions = {}) {
         }
         const rejected = rejectedBy(error);
         if (rejected) {
-          await reply.code(400).send({ error: `LocalStack ha rechazado el mensaje (${rejected})` });
+          await reply.code(400).send({ error: `LocalStack ha rechazado la acción (${rejected})` });
           return undefined;
         }
         throw error;

@@ -12,6 +12,8 @@ export interface AwsClients {
   sns: SNSClient;
   sqs: SQSClient;
   lambda: LambdaClient;
+  /** Solo para invocar: una Lambda que arranca en frío en LocalStack tarda más de 5 s. */
+  lambdaInvoke: LambdaClient;
   s3: S3Client;
   events: EventBridgeClient;
   scheduler: SchedulerClient;
@@ -32,6 +34,12 @@ export function createClients(config: Config): AwsClients {
     // (`localhost.localstack.cloud`, que resuelve por DNS público). Así va siempre al endpoint.
     sqs: new SQSClient({ ...common, useQueueUrlAsEndpoint: false }),
     lambda: new LambdaClient(common),
+    lambdaInvoke: new LambdaClient({
+      ...common,
+      // Sin reintentos: una invocación repetida ejecuta dos veces la función.
+      maxAttempts: 1,
+      requestHandler: { connectionTimeout: 1000, requestTimeout: 30_000 },
+    }),
     // Igual que SQS: con el estilo de host virtual iría a `bucket.localhost`, no al endpoint.
     s3: new S3Client({ ...common, forcePathStyle: true }),
     events: new EventBridgeClient(common),

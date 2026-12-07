@@ -206,10 +206,10 @@ test('los contadores de las colas llegan en vivo y la DLQ con mensajes se pone e
 test('envía un mensaje a la cola elegida y explica un fallo del backend', async ({ page }) => {
   await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
   const sent: unknown[] = [];
-  await page.route('/api/actions/send', (route) => {
+  await page.route('/api/actions/run', (route) => {
     sent.push(route.request().postDataJSON());
     return sent.length === 1
-      ? route.fulfill({ json: { messageId: 'm-123' } })
+      ? route.fulfill({ json: { id: 'm-123' } })
       : route.fulfill({
           status: 404,
           json: {
@@ -218,10 +218,6 @@ test('envía un mensaje a la cola elegida y explica un fallo del backend', async
         });
   });
   await goLive(page);
-
-  // Un Lambda no recibe mensajes en este nivel: sin formulario.
-  await page.getByRole('group', { name: 'Lambda procesar' }).click();
-  await expect(page.getByRole('heading', { name: 'Enviar un mensaje' })).toHaveCount(0);
 
   await page.getByRole('group', { name: 'Cola SQS pedidos-cola' }).click();
   const form = page.getByRole('region', { name: 'Enviar un mensaje' });
@@ -243,4 +239,39 @@ test('envía un mensaje a la cola elegida y explica un fallo del backend', async
   const publish = page.getByRole('region', { name: 'Publicar un mensaje' });
   await publish.getByLabel('Mensaje').fill('hola');
   await expect(publish).toContainText('No es JSON');
+});
+
+test('invoca una Lambda y enseña su respuesta y su log, también cuando falla', async ({ page }) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  let calls = 0;
+  await page.route('/api/actions/run', (route) => {
+    calls += 1;
+    return route.fulfill({
+      json:
+        calls === 1
+          ? { id: 'req-1', output: '{"ok":true}', logs: 'START RequestId: req-1' }
+          : { id: 'req-2', output: '{"errorMessage":"Pedido marcado para fallar"}', failed: true },
+    });
+  });
+  await goLive(page);
+
+  await page.getByRole('group', { name: 'Lambda procesar' }).click();
+  const form = page.getByRole('region', { name: 'Invocar la función' });
+  // La entrada de una Lambda tiene que ser JSON: no se llega a enviar.
+  await form.getByLabel('Entrada').fill('hola');
+  await expect(form).toContainText('Tiene que ser JSON.');
+  await form.getByRole('button', { name: 'Invocar' }).click();
+  await expect(form.getByRole('status')).toContainText('tiene que ser JSON');
+  expect(calls).toBe(0);
+
+  await form.getByLabel('Entrada').fill('{"Records":[]}');
+  await form.getByRole('button', { name: 'Invocar' }).click();
+  const status = form.getByRole('status');
+  await expect(status).toContainText('Invocada: req-1');
+  await expect(status).toContainText('{"ok":true}');
+  await expect(status).toContainText('START RequestId: req-1');
+
+  await form.getByRole('button', { name: 'Invocar' }).click();
+  await expect(status).toContainText('La función ha fallado.');
+  await expect(status).toContainText('Pedido marcado para fallar');
 });
