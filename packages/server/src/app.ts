@@ -28,6 +28,7 @@ import {
   isNetworkError,
   LocalStackUnreachableError,
 } from './discovery/discover.js';
+import { awsTagReader } from './discovery/tags.js';
 import { LiveHub, type LiveHubOptions } from './live/hub.js';
 import { collectQueueStats, translateQueueStats } from './live/queueStats.js';
 import { detectLocalStacks, probeLocalStack, type Probe } from './localstack/health.js';
@@ -91,9 +92,10 @@ function defaultSources(config: Config) {
     if (cached?.key !== key) {
       const clients = createClients({ ...config, ...connection });
       const discoverers = createDiscoverers(clients);
+      const readTags = awsTagReader(clients);
       cached = {
         key,
-        topology: () => discover(discoverers),
+        topology: () => discover(discoverers, undefined, readTags),
         queueStats: async () => translateQueueStats(await collectQueueStats(clients.sqs)),
         peek: async () => translatePeek(await collectPeek(clients.sqs, connection.endpoint)),
         // Dónde se quedó la lectura y las invocaciones a medias: viven lo que viva la conexión.
