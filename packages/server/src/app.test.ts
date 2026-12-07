@@ -2,9 +2,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { QueueMessages } from '@pulse/shared';
 import type { Connection, Graph, SpyStatus, Topology } from '@pulse/shared';
 import { buildApp, CONTENT_SECURITY_POLICY } from './app.js';
 import { LocalStackUnreachableError } from './discovery/discover.js';
+import { PeekUnavailableError, type PeekedMessage } from './trace/peek.js';
 
 const config = {
   endpoint: 'http://localhost:4566',
@@ -403,5 +405,105 @@ describe('colas espía', () => {
     const { app, created } = setup();
     await app.close();
     expect(created[0]!.disabled).toBe(0);
+  });
+});
+
+describe('GET /api/queues/messages', () => {
+  const QUEUE_ID = 'arn:aws:sqs:eu-west-3:222222222222:pedidos';
+  const QUEUE_URL = 'http://sqs.eu-west-3.localhost:4599/222222222222/pedidos';
+  const SPY_ID = 'arn:aws:sqs:eu-west-3:222222222222:pulse-spy-topic-t-abc123';
+  const TOPIC_ID = 'arn:aws:sns:eu-west-3:222222222222:avisos';
+  const graph: Graph = {
+    nodes: [
+      { id: QUEUE_ID, kind: 'queue', label: 'pedidos', resource: QUEUE_URL },
+      {
+        id: SPY_ID,
+        kind: 'queue',
+        label: 'espía',
+        resource: 'http://sqs.eu-west-3.localhost:4599/222222222222/pulse-spy-topic-t-abc123',
+      },
+      { id: TOPIC_ID, kind: 'topic', label: 'avisos', resource: TOPIC_ID },
+    ],
+    edges: [],
+  };
+  const peeked: PeekedMessage[] = [
+    {
+      queue: QUEUE_ID,
+      messageId: 'm1',
+      body: '{"a":1}',
+      sentAt: '2026-12-07T10:00:00.000Z',
+      receiveCount: 1,
+    },
+    {
+      queue: QUEUE_ID,
+      messageId: 'm2',
+      body: 'texto',
+      sentAt: '2026-12-07T10:00:05.000Z',
+      receiveCount: 0,
+    },
+  ];
+
+  const setup = (read?: () => Promise<PeekedMessage[]>) => {
+    const calls: { url: string; queue: string }[] = [];
+    const app = buildApp(config, {
+      logLevel: 'silent',
+      discoverTopology: async () => ({ ...TOPOLOGY, graph }),
+      queueMessages: async (_c, url, queue) => {
+        calls.push({ url, queue });
+        return read ? read() : peeked;
+      },
+    });
+    const get = (query: string) =>
+      app.inject({ method: 'GET', url: `/api/queues/messages${query}` });
+    return { app, calls, get };
+  };
+
+  it('sin id responde 400', async () => {
+    const { get, calls } = setup();
+    expect((await get('')).statusCode).toBe(400);
+    expect((await get('?id=')).statusCode).toBe(400);
+    expect(calls).toEqual([]);
+  });
+
+  it('un id que no está en el grafo, que no es una cola o es una espía da 404 sin leer', async () => {
+    const { get, calls } = setup();
+    for (const id of ['arn:aws:sqs:eu-west-3:222222222222:otra', TOPIC_ID, SPY_ID]) {
+      const res = await get(`?id=${encodeURIComponent(id)}`);
+      expect(res.statusCode).toBe(404);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('una cola válida responde 200 con QueueMessages, y lee con la URL del nodo', async () => {
+    const { get, calls } = setup();
+    const res = await get(`?id=${encodeURIComponent(QUEUE_ID)}&url=http://evil.example/q`);
+    expect(res.statusCode).toBe(200);
+    const body = QueueMessages.parse(res.json());
+    expect(body.queue).toBe(QUEUE_ID);
+    expect(body.total).toBe(2);
+    expect(body.messages.map((m) => m.messageId)).toEqual(['m2', 'm1']);
+    // Solo se usa lo que descubrió el backend, nunca lo que mande el navegador.
+    expect(calls).toEqual([{ url: QUEUE_URL, queue: QUEUE_ID }]);
+  });
+
+  it('LocalStackUnreachableError responde 503', async () => {
+    const { get } = setup(async () => {
+      throw new LocalStackUnreachableError(new Error('ECONNREFUSED'));
+    });
+    const res = await get(`?id=${encodeURIComponent(QUEUE_ID)}`);
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({
+      error: 'No se puede conectar con LocalStack en http://localhost:4566',
+    });
+  });
+
+  it('PeekUnavailableError responde 502 con su mensaje', async () => {
+    const error = new PeekUnavailableError(404);
+    const { get } = setup(async () => {
+      throw error;
+    });
+    const res = await get(`?id=${encodeURIComponent(QUEUE_ID)}`);
+    expect(res.statusCode).toBe(502);
+    expect(res.json()).toEqual({ error: error.message });
   });
 });

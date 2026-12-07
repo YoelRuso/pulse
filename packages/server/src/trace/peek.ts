@@ -55,9 +55,53 @@ const list = <T>(value: T | T[] | null | undefined): T[] =>
   value === null || value === undefined ? [] : Array.isArray(value) ? value : [value];
 
 /**
- * `endpoint` ya validado como local por quien llama. Las colas se listan con el SDK y sus mensajes
- * se piden al mismo endpoint: la URL de la cola solo viaja como parámetro.
+ * Los mensajes de una cola. `endpoint` ya validado como local por quien llama; la URL de la cola
+ * es la que dio LocalStack al listarla y solo viaja como parámetro, nunca como destino.
  */
+export async function peekQueue(
+  endpoint: string,
+  url: string,
+  queue: string,
+  fetchFn: typeof fetch = fetch,
+  timeoutMs = 2000,
+): Promise<QueuePeek> {
+  const params = new URLSearchParams({
+    QueueUrl: url,
+    // También los que un consumidor tiene entre manos o van con retraso.
+    ShowInvisible: 'true',
+    ShowDelayed: 'true',
+  });
+  let res: Response;
+  try {
+    res = await fetchFn(`${endpoint}/_aws/sqs/messages?${params}`, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    // Tardar no es estar caído: una Lambda que arranca en frío puede ocupar a LocalStack.
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      throw new Error('LocalStack tarda en responder al leer los mensajes de una cola', {
+        cause: error,
+      });
+    }
+    throw new LocalStackUnreachableError(error);
+  }
+  if (res.status === 400) {
+    // La cola se ha borrado entre listarla y leerla: no hay nada que ver. Otro 400 es que esta
+    // versión no entiende la petición, y eso sí se cuenta.
+    if ((await res.text()).includes('NonExistentQueue')) return { queue, messages: [] };
+    throw new PeekUnavailableError(res.status);
+  }
+  if (!res.ok) throw new PeekUnavailableError(res.status);
+  const parsed = PeekBody.safeParse(await res.json());
+  if (!parsed.success) throw new PeekUnavailableError(res.status);
+  return {
+    queue,
+    messages: list(parsed.data.ReceiveMessageResponse.ReceiveMessageResult?.Message),
+  };
+}
+
+/** Los mensajes de todas las colas, salvo las espía. */
 export async function collectPeek(
   sqs: SQSClient,
   endpoint: string,
@@ -67,44 +111,9 @@ export async function collectPeek(
   // Las colas espía las lee su gestor (y las vacía): aquí no son parte de la arquitectura.
   const queues = (await collectSqs(sqs, ['QueueArn'])).filter(({ url }) => !isSpyName(url));
   return Promise.all(
-    queues.map(async ({ url, attributes }) => {
-      const params = new URLSearchParams({
-        QueueUrl: url,
-        // También los que un consumidor tiene entre manos o van con retraso.
-        ShowInvisible: 'true',
-        ShowDelayed: 'true',
-      });
-      let res: Response;
-      try {
-        res = await fetchFn(`${endpoint}/_aws/sqs/messages?${params}`, {
-          headers: { Accept: 'application/json' },
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-      } catch (error) {
-        // Tardar no es estar caído: una Lambda que arranca en frío puede ocupar a LocalStack.
-        if (error instanceof Error && error.name === 'TimeoutError') {
-          throw new Error('LocalStack tarda en responder al leer los mensajes de una cola', {
-            cause: error,
-          });
-        }
-        throw new LocalStackUnreachableError(error);
-      }
-      if (res.status === 400) {
-        // La cola se ha borrado entre listarla y leerla: no hay nada que ver. Otro 400 es que
-        // esta versión no entiende la petición, y eso sí se cuenta.
-        if ((await res.text()).includes('NonExistentQueue')) {
-          return { queue: attributes.QueueArn ?? url, messages: [] };
-        }
-        throw new PeekUnavailableError(res.status);
-      }
-      if (!res.ok) throw new PeekUnavailableError(res.status);
-      const parsed = PeekBody.safeParse(await res.json());
-      if (!parsed.success) throw new PeekUnavailableError(res.status);
-      return {
-        queue: attributes.QueueArn ?? url,
-        messages: list(parsed.data.ReceiveMessageResponse.ReceiveMessageResult?.Message),
-      };
-    }),
+    queues.map(({ url, attributes }) =>
+      peekQueue(endpoint, url, attributes.QueueArn ?? url, fetchFn, timeoutMs),
+    ),
   );
 }
 

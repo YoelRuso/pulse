@@ -4,6 +4,7 @@
 import type { DiscoveryIssue, GraphEdge, GraphNode, Topology } from '@pulse/shared';
 import { kindOfArn, resourceName } from './arn.js';
 import type { AwsClients } from './clients.js';
+import { assignDomains, type Tags } from './domains.js';
 import { eventBridgeDiscoverer } from './eventbridge.js';
 import type { Discoverer, Fragment } from './fragment.js';
 import { lambdaDiscoverer } from './lambda.js';
@@ -11,6 +12,7 @@ import { s3Discoverer } from './s3.js';
 import { schedulerDiscoverer } from './scheduler.js';
 import { snsDiscoverer } from './sns.js';
 import { sqsDiscoverer } from './sqs.js';
+import type { TagReader } from './tags.js';
 
 /** Los servicios que se saben descubrir. Añadir uno es añadir su descubridor a esta lista. */
 export function createDiscoverers(clients: AwsClients): Discoverer[] {
@@ -72,6 +74,8 @@ export function mergeFragments(fragments: readonly Fragment[]): Fragment {
 export async function discover(
   discoverers: readonly Discoverer[],
   now: () => Date = () => new Date(),
+  /** Etiquetas de los recursos, para su dominio. Sin ellas, el dominio sale del nombre. */
+  readTags?: TagReader,
 ): Promise<Topology> {
   const results = await Promise.allSettled(discoverers.map((d) => d.run()));
 
@@ -88,5 +92,10 @@ export async function discover(
     else issues.push({ service, message: message(r.reason) });
   });
 
-  return { graph: mergeFragments(fragments), issues, discoveredAt: now().toISOString() };
+  const merged = mergeFragments(fragments);
+  const tags: Map<string, Tags> = readTags
+    ? await readTags(merged.nodes).catch(() => new Map<string, Tags>())
+    : new Map<string, Tags>();
+  const graph = { ...merged, nodes: assignDomains(merged.nodes, tags) };
+  return { graph, issues, discoveredAt: now().toISOString() };
 }

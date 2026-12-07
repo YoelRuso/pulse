@@ -12,6 +12,15 @@ cambiar la API.
   llegar, y «Por recorrido» y las cajas de «Por dominio» ya no se cortan en filas, así que ninguna
   conexión vuelve hacia atrás. Las conexiones entre dos dominios van por un solo cable. Con
   UrbanMove, «Por dominio» pasa de 72 a 56 quiebres y «Por recorrido» de 32 a 16.
+### Modo En vivo
+
+- El detalle de una cola enseña los mensajes que tiene ahora, leídos sin consumirlos y
+  refrescados cada dos segundos; el de un tópico, un bus o una Lambda, los últimos que se han
+  visto llegar en las ejecuciones. Cada mensaje se despliega con su cuerpo formateado.
+- La vista «Por dominio» ya agrupa los recursos descubiertos en LocalStack. El dominio sale de la
+  etiqueta del recurso (`pulse:domain`, `domain` o `Domain`) y, si no la tiene, se deduce de la
+  primera palabra del nombre. El detalle indica si es «por su etiqueta» o «deducido del nombre»
+  (ADR 0011).
 
 ## [0.2.0] - 2026-12-07
 
