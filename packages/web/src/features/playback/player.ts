@@ -1,5 +1,6 @@
-// Reproductor de escenarios como función pura: sin React ni temporizadores, para poder probarlo.
-// El hook usePlayer pone los temporizadores y lleva el resultado al almacén.
+// Reproductor de cualquier recorrido (un escenario de la simulación o una ejecución real) como
+// función pura: sin React ni temporizadores, para poder probarlo. Quien lo usa pone los
+// temporizadores y lleva el resultado al almacén.
 
 export type Speed = 0.5 | 1 | 2;
 export const SPEEDS: readonly Speed[] = [0.5, 1, 2];

@@ -1,6 +1,6 @@
 import type { Scenario } from '@pulse/shared';
 import type { Dispatch } from 'react';
-import { completedCount, SPEEDS, type PlayerAction, type PlayerState } from './player.js';
+import { completedCount, SPEEDS, type PlayerAction, type PlayerState } from '../playback/player.js';
 
 const secondary =
   'min-h-8 rounded-lg border border-line bg-surface px-2.5 py-1 text-[13px] font-semibold text-ink transition-colors hover:border-soft/50 disabled:cursor-not-allowed disabled:opacity-50';

@@ -5,12 +5,13 @@ import { useEffect, useReducer, useRef } from 'react';
 import { useFlowStore } from '../../store/flow.js';
 import { pathOf } from '../../store/trace.js';
 import { buildMessage } from './envelope.js';
-import { completedCount, initialPlayer, playerReducer, type PlayerState } from './player.js';
-
-/** Lo que tarda un salto en llegar a velocidad 1×. */
-export const HOP_MS = 1200;
-/** Pausa entre un salto y el siguiente en reproducción continua. */
-const GAP_MS = 250;
+import {
+  completedCount,
+  initialPlayer,
+  playerReducer,
+  type PlayerState,
+} from '../playback/player.js';
+import { GAP_MS, HOP_MS } from '../playback/timing.js';
 
 function toHop(scenario: Scenario, index: number, at: Date, graph: Graph): Hop {
   const step = scenario.steps[index];
