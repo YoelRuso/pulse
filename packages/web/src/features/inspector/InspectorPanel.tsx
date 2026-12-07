@@ -79,10 +79,7 @@ function NodeDetail({
         // En vivo no hay saltos: Entrada y Salida dirían siempre que no hay mensajes.
         <section aria-label="Contadores en vivo" className="flex flex-col gap-3 px-4 py-3.5">
           <ResourceFacts facts={resourceFacts(node.kind, stats, source)} />
-          <p className="text-[11px] text-muted">
-            Leídos de LocalStack cada dos segundos. El contenido de cada mensaje aún no se ve en
-            vivo.
-          </p>
+          <p className="text-[11px] text-muted">Leídos de LocalStack cada dos segundos.</p>
         </section>
       ) : (
         <Tabs label="Vista del recurso" items={TABS} active={tab} onChange={onTabChange}>

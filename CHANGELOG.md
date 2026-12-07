@@ -6,6 +6,12 @@ cambiar la API.
 
 ## [Sin publicar]
 
+### Modo En vivo
+
+- El detalle de una cola enseña los mensajes que tiene ahora, leídos sin consumirlos y
+  refrescados cada dos segundos; el de un tópico, un bus o una Lambda, los últimos que se han
+  visto llegar en las ejecuciones. Cada mensaje se despliega con su cuerpo formateado.
+
 ## [0.2.0] - 2026-12-07
 
 Cubre el nivel 4 del plan: el recorrido en vivo. Cada mensaje real que pasa por LocalStack se

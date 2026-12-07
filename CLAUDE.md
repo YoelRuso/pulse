@@ -29,7 +29,8 @@ Monorepo con pnpm workspaces:
     de SNS, S3, EventBridge y destinos de Lambda, y `tracer.ts` (puro) los convierte en saltos
     agrupados por correlación. `lambdaLogs.ts` lee los logs de las Lambdas en CloudWatch Logs
     (`LogCursor`, `LambdaLogReader`) y `Tracer.ingestInvocations` los une al recorrido. El
-    vigilante los envía como eventos `trace`.
+    vigilante los envía como eventos `trace`. `queueMessages.ts` prepara lo que hay en una cola
+    para su detalle, que se sirve en `GET /api/queues/messages?id=` (solo colas descubiertas).
   - `src/spies/`: colas espía opcionales (ADR 0010). `naming.ts` define los nombres, la etiqueta
     y la política. `manager.ts` es `SpyManager`, con puertos `SpyPorts`: crea, lee y barre las
     espías. Se sirve en `GET/PUT /api/spies`.
@@ -60,7 +61,9 @@ Monorepo con pnpm workspaces:
     `setLiveTrace`; `ExecutionList.tsx` es la vista «Ejecuciones» del panel izquierdo (lógica pura
     en `executions.ts`) y lleva el interruptor «Colas espía», que usa `useSpies.ts` y
     `spiesClient.ts`. `ResourceActions.tsx` es el formulario de acciones de cada recurso (lógica pura en
-    `actionForm.ts`), que `LiveView` pone al pie del detalle con `nodeActions`.
+    `actionForm.ts`), que `LiveView` pone al pie del detalle con `nodeActions`, junto a
+    `NodeMessages.tsx`: los mensajes de una cola (`useQueueMessages.ts`) o los últimos que han
+    llegado a un tópico, bus o Lambda (`recentMessages.ts`, puro).
   - `src/features/workbench/`: mesa de trabajo. Contiene la barra de actividad, el panel
     izquierdo y el panel del proyecto (Detalle, Archivos, Logs). Los paneles se pliegan y se
     redimensionan con `react-resizable-panels` v4. Los atajos son Ctrl+B y Ctrl+Alt+B.

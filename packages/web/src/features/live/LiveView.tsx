@@ -17,6 +17,7 @@ import { useConnection } from './useConnection.js';
 import { useLiveEvents } from './useLiveEvents.js';
 import { useLivePlayback } from './useLivePlayback.js';
 import { useSpies } from './useSpies.js';
+import { NodeMessages } from './NodeMessages.js';
 import { ResourceActions } from './ResourceActions.js';
 import { useTopology } from './useTopology.js';
 
@@ -105,7 +106,12 @@ export function LiveView() {
       <AppHeader projectName="LocalStack" status={headerStatus(state, connection)} />
       <Workbench
         graph={graph}
-        nodeActions={(node) => <ResourceActions node={node} />}
+        nodeActions={(node) => (
+          <>
+            <NodeMessages node={node} executions={playback.executions} labelOf={labelOf} />
+            <ResourceActions node={node} />
+          </>
+        )}
         sourceViews={{
           executions: (
             <ExecutionList
