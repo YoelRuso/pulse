@@ -128,6 +128,7 @@ function FitOnLayout({ mode, padding }: { mode: LayoutMode | null; padding: Padd
 export function FlowCanvas({
   graph,
   dock,
+  onDismiss,
 }: {
   graph: Graph;
   /**
@@ -135,6 +136,11 @@ export function FlowCanvas({
    * los controles suben lo que mida para no quedar debajo.
    */
   dock?: ReactNode;
+  /**
+   * Quitar el recorrido que se ve. Se llama con Esc o con un clic en una zona vacía, si no hay un
+   * recurso elegido (entonces el primer clic o Esc solo lo deselecciona).
+   */
+  onDismiss?: () => void;
 }) {
   const dockRef = useRef<HTMLDivElement>(null);
   const dockHeight = useSize(dockRef).height;
@@ -207,7 +213,10 @@ export function FlowCanvas({
         const first = selected.find((n) => n.type === 'resource');
         if (first) selectNode(first.id);
       }}
-      onPaneClick={() => selectNode(null)}
+      onPaneClick={() => {
+        if (useFlowStore.getState().selectedNodeId !== null) selectNode(null);
+        else onDismiss?.();
+      }}
       nodesConnectable={false}
       deleteKeyCode={null}
       forceColorMode="dark"
@@ -244,6 +253,13 @@ export function FlowCanvas({
       ref={frameRef}
       className="relative h-full"
       style={{ '--canvas-dock': `${dockHeight}px` } as CSSProperties}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        if (useFlowStore.getState().selectedNodeId !== null) selectNode(null);
+        else if (onDismiss) onDismiss();
+        else return;
+        e.preventDefault();
+      }}
     >
       {nodes.length === 0 ? (
         <div className="grid h-full place-items-center text-sm text-muted" role="status">
@@ -253,7 +269,11 @@ export function FlowCanvas({
         canvas
       )}
       {dock && (
-        <div ref={dockRef} className="absolute inset-x-3 bottom-3 z-10 mx-auto max-w-4xl">
+        <div
+          ref={dockRef}
+          // Lo que no ocupa el contenido sigue siendo lienzo: se puede hacer clic a través.
+          className="pointer-events-none absolute inset-x-3 bottom-3 z-10 mx-auto max-w-4xl [&>*]:pointer-events-auto"
+        >
           {dock}
         </div>
       )}
