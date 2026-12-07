@@ -86,6 +86,14 @@ describe('discover', () => {
     ).rejects.toBeInstanceOf(LocalStackUnreachableError);
   });
 
+  it('un fallo de Pulse en todos los servicios no se confunde con LocalStack caído', async () => {
+    const topology = await discover(
+      [failing('SNS', new TypeError('x')), failing('SQS', new TypeError('y'))],
+      NOW,
+    );
+    expect(topology.issues).toHaveLength(2);
+  });
+
   it('si todos fallan pero LocalStack responde, devuelve las incidencias', async () => {
     const topology = await discover(
       [failing('SNS', serviceError('a')), failing('SQS', networkError())],

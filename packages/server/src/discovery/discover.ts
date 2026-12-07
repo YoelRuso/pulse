@@ -23,12 +23,14 @@ export class LocalStackUnreachableError extends Error {
 }
 
 /**
- * Un error de red no trae respuesta HTTP; uno del servicio (permiso, recurso que no existe…), sí.
- * Los errores del AWS SDK llevan la respuesta en `$metadata`.
+ * Error del AWS SDK sin respuesta HTTP: no se llegó a hablar con LocalStack (conexión rechazada,
+ * tiempo agotado). El SDK pone `$metadata` en todos sus errores, con `httpStatusCode` solo si el
+ * servicio contestó. Un error sin `$metadata` no viene del SDK (un fallo de Pulse) y no cuenta.
  */
 function isNetworkError(error: unknown): boolean {
-  const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
-  return status === undefined;
+  if (typeof error !== 'object' || error === null || !('$metadata' in error)) return false;
+  const meta = (error as { $metadata?: { httpStatusCode?: number } }).$metadata;
+  return meta?.httpStatusCode === undefined;
 }
 
 function message(error: unknown): string {
