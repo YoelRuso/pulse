@@ -57,6 +57,40 @@ test('el panel del proyecto empieza plegado y se abre al elegir un recurso', asy
   ).toBeVisible();
 });
 
+test('el riel derecho reabre el panel del proyecto plegado, en la vista elegida', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect.poll(() => widthOf(page, 'project')).toBe(0);
+  const rail = page.getByRole('navigation', { name: 'Panel del proyecto: vistas' });
+
+  // Plegado, el riel sigue a la vista: es la forma de volver a abrirlo.
+  await rail.getByRole('button', { name: 'Archivos' }).click();
+  await expect.poll(() => widthOf(page, 'project')).toBeGreaterThan(0);
+  const project = page.getByRole('complementary', { name: 'Panel del proyecto' });
+  await expect(project.getByRole('tab', { name: 'Archivos' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(rail.getByRole('button', { name: 'Archivos' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  // Otra vista cambia de pestaña sin cerrar; la vista abierta pliega el panel.
+  await rail.getByRole('button', { name: 'Detalle' }).click();
+  await expect(project.getByRole('tab', { name: 'Detalle' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await rail.getByRole('button', { name: 'Detalle' }).click();
+  await expect.poll(() => widthOf(page, 'project')).toBe(0);
+  await expect(rail.getByRole('button', { name: 'Detalle' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+});
+
 test('el separador cambia el ancho con las flechas del teclado', async ({ page }) => {
   await page.goto('/');
   const before = await widthOf(page, 'side');
