@@ -5,10 +5,17 @@ import {
   type SideView,
   type SourceView,
 } from '../../store/workbench.js';
-import { ConnectionIcon, ResourcesIcon, ScenariosIcon, SettingsIcon } from './icons.js';
+import {
+  ConnectionIcon,
+  ExecutionsIcon,
+  ResourcesIcon,
+  ScenariosIcon,
+  SettingsIcon,
+} from './icons.js';
 
 const VIEWS: readonly { id: SideView; label: string; icon: ReactNode }[] = [
   { id: 'scenarios', label: 'Escenarios', icon: <ScenariosIcon /> },
+  { id: 'executions', label: 'Ejecuciones', icon: <ExecutionsIcon /> },
   { id: 'resources', label: 'Recursos', icon: <ResourcesIcon /> },
   { id: 'connection', label: 'Conexión', icon: <ConnectionIcon /> },
 ];

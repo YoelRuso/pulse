@@ -90,10 +90,12 @@ function MovingMessage({
   const seq = useFlowStore((s) => s.inFlightSeq);
   const durationMs = useFlowStore((s) => s.hopDurationMs);
   const failed = useFlowStore((s) => s.inFlight?.status !== 'ok');
+  // En vivo, un salto que se deduce del grafo y no del mensaje (ADR 0010) se pinta hueco.
+  const inferred = useFlowStore((s) => s.inFlight?.evidence === 'inferred');
 
   return (
     <>
-      <Dot key={seq} path={path} durationMs={durationMs} failed={failed} />
+      <Dot key={seq} path={path} durationMs={durationMs} failed={failed} inferred={inferred} />
       {label && (
         <EdgeLabelRenderer>
           <div
@@ -101,6 +103,7 @@ function MovingMessage({
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
           >
             {label}
+            {inferred && <span className="text-muted"> · deducido</span>}
           </div>
         </EdgeLabelRenderer>
       )}
@@ -112,13 +115,26 @@ function MovingMessage({
  * Punto animado con SVG `<animateMotion>`: lo mueve el navegador, sin un render por fotograma.
  * Se monta con `begin="indefinite"` y arranca antes de pintarse para no aparecer en el origen.
  */
-function Dot({ path, durationMs, failed }: { path: string; durationMs: number; failed: boolean }) {
+function Dot({
+  path,
+  durationMs,
+  failed,
+  inferred,
+}: {
+  path: string;
+  durationMs: number;
+  failed: boolean;
+  inferred: boolean;
+}) {
   const motion = useRef<SVGAnimateMotionElement>(null);
   useLayoutEffect(() => {
     motion.current?.beginElement();
   }, []);
   return (
-    <circle r={5} className={`flow-dot ${failed ? 'flow-dot-error' : ''}`}>
+    <circle
+      r={5}
+      className={`flow-dot ${failed ? 'flow-dot-error' : ''} ${inferred ? 'flow-dot-inferred' : ''}`}
+    >
       <animateMotion
         ref={motion}
         dur={`${durationMs}ms`}
