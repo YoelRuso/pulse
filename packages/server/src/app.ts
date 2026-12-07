@@ -145,7 +145,13 @@ function originHostname(origin: string): string {
 }
 
 export function buildApp(config: Config, options: AppOptions = {}) {
-  const app = Fastify({ logger: { level: options.logLevel ?? 'info' } });
+  const app = Fastify({
+    logger: { level: options.logLevel ?? 'info' },
+    // Al cerrar se cortan todas las conexiones, no solo las ociosas: una ventana que aún escucha
+    // `/api/events` o una petición a medias no deben retener la salida (la app de escritorio
+    // espera a este cierre para terminar).
+    forceCloseConnections: true,
+  });
 
   // Contra DNS rebinding: una web maliciosa que resuelva su dominio a 127.0.0.1 llegaría con
   // su propio nombre en `Host`. Solo se atiende a quien llama por localhost.
