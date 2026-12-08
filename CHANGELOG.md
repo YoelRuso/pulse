@@ -6,6 +6,14 @@ cambiar la API.
 
 ## [Sin publicar]
 
+## [0.3.1] - 2026-12-08
+
+### Corregido
+
+- «Por dominio» ya no se queda con la primera palabra del nombre. Sin etiqueta, los recursos
+  conectados toman la palabra que comparten (con UrbanMove: `reservas`, `viajes`,
+  `adquisiciones`). La primera palabra solo se usa si no hay un tema claro (ADR 0011).
+
 ## [0.3.0] - 2026-12-07
 
 Mejoras de uso tras probar Pulse con una arquitectura real (UrbanMove): ver de nuevo toda la
@@ -118,6 +126,7 @@ con contadores en vivo, y acciones contra LocalStack.
 - `pnpm check` hace lo mismo que la CI: formato, lint, tipos, pruebas, build y E2E.
 - Decisiones documentadas en los ADR 0001 a 0009.
 
+[0.3.1]: https://github.com/YoelRuso/pulse/releases/tag/v0.3.1
 [0.3.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.3.0
 [0.2.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.2.0
 [0.1.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.1.0
