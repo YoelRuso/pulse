@@ -30,7 +30,12 @@ Hay que leerlos cada poco y llevarlos al front. El navegador no puede hablar con
 - **Defensas de la ruta:**
   - La misma comprobación de `Host` que el resto de la API.
   - Como mucho 8 conexiones a la vez.
-  - Un latido cada 15 s.
+  - Un latido cada 5 s. Es un evento SSE con nombre (`heartbeat`), no un comentario, para que el
+    front lo oiga. Si el backend cae detrás del proxy de Vite, el proxy puede dejar la conexión
+    abierta y muda; tras tres latidos sin señal, el front da el canal por perdido y lo reabre.
+- **El canal en el front** (`liveChannel.ts`) se vuelve a abrir solo, con espera creciente, cuando
+  el navegador se rinde (un error HTTP lo cierra para siempre) o cuando se queda mudo. Si un canal
+  que estaba abierto no vuelve en 5 s, la cabecera dice «Sin conexión con el backend».
   - Las cabeceras CSP y `nosniff`.
   - Al cerrar el servidor se cierran las conexiones abiertas.
 

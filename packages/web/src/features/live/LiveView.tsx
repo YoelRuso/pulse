@@ -3,7 +3,7 @@
 // ejecuciones que se observan en LocalStack (ADR 0010), que se animan al llegar.
 import type { Connection, DiscoveryIssue, Graph, LiveEvent } from '@pulse/shared';
 import { useCallback, useEffect } from 'react';
-import { AppHeader, type HeaderStatus } from '../../app/AppHeader.js';
+import { AppHeader } from '../../app/AppHeader.js';
 import { useFlowStore } from '../../store/flow.js';
 import { FlowCanvas } from '../canvas/FlowCanvas.js';
 import { ExecutionLog } from '../execution/ExecutionLog.js';
@@ -12,6 +12,7 @@ import { Workbench } from '../workbench/Workbench.js';
 import { sameConnection } from './connectionClient.js';
 import { ConnectionPanel } from './ConnectionPanel.js';
 import { ExecutionList } from './ExecutionList.js';
+import { headerStatus } from './headerStatus.js';
 import type { TopologyState } from './topologyState.js';
 import { useConnection } from './useConnection.js';
 import { useLiveEvents } from './useLiveEvents.js';
@@ -27,17 +28,6 @@ const secondary =
   'min-h-9 rounded-lg border border-line bg-surface px-3 py-1.5 text-[13px] font-semibold text-ink transition-colors hover:border-soft/50 disabled:cursor-not-allowed disabled:opacity-50';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('es-ES');
-
-function headerStatus(
-  { topology, loading, error }: TopologyState,
-  connection: Connection | null,
-): HeaderStatus {
-  const where = connection ? new URL(connection.endpoint).host : 'LocalStack';
-  if (error?.kind === 'unreachable') return { tone: 'err', text: `${where} no responde` };
-  if (error) return { tone: 'err', text: 'Sin conexión con el backend' };
-  if (topology) return { tone: 'ok', text: `Arquitectura descubierta en ${where}` };
-  return { tone: 'muted', text: loading ? 'Descubriendo…' : 'Sin datos' };
-}
 
 /** Identifica la conexión para volver a descubrir al cambiarla; `null` mientras se sincroniza. */
 function connectionKey(loading: boolean, connection: Connection | null): string | null {
@@ -71,7 +61,7 @@ export function LiveView() {
     [receive, receiveExecution],
   );
   // Sin backend (la demo publicada) no hay canal que abrir.
-  useLiveEvents(key === 'sin-backend' ? null : key, onLiveEvent);
+  const channel = useLiveEvents(key === 'sin-backend' ? null : key, onLiveEvent);
 
   // Cambiar a otro LocalStack vuelve a descubrir solo (cambia la clave). Confirmar el mismo
   // también: quien pulsa «Conectar» espera ver el estado de ahora.
@@ -103,7 +93,7 @@ export function LiveView() {
 
   return (
     <>
-      <AppHeader projectName="LocalStack" status={headerStatus(state, connection)} />
+      <AppHeader projectName="LocalStack" status={headerStatus(state, connection, channel)} />
       <Workbench
         graph={graph}
         nodeActions={(node) => (
