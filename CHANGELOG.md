@@ -6,6 +6,14 @@ cambiar la API.
 
 ## [Sin publicar]
 
+### Corregido
+
+- «Por dominio» agrupa de verdad por tema con UrbanMove: `viajes`, `reservas`, `adquisiciones`
+  y `reservations`, en vez de por la primera palabra (`urbanmove`, `disponibilidad`, `ingesta`…).
+  El tema sale ahora de cada tópico, bus o programación y lo heredan los recursos que hay detrás.
+  Antes salía del grupo conectado entero, y una Lambda que consume de varios temas lo unía todo
+  (ADR 0011).
+
 ## [0.3.1] - 2026-12-08
 
 ### Corregido
