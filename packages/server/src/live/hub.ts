@@ -63,7 +63,11 @@ export class LiveHub {
   private generation = 0;
   /** Lectura en curso de cada tipo y de qué generación, para no solaparlas. */
   private busy: Partial<Record<Reading, number>> = {};
-  private lastError = '';
+  /**
+   * El último fallo avisado de cada lectura. Va por separado: que los contadores respondan no
+   * arregla los logs, y si compartieran el registro el mismo fallo se avisaría en cada vuelta.
+   */
+  private lastError: Partial<Record<Reading, string>> = {};
 
   constructor(
     private readonly sources: LiveSources,
@@ -109,6 +113,7 @@ export class LiveHub {
     this.keys = {};
     this.reachable = null;
     this.busy = {};
+    this.lastError = {};
     this.graph = null;
     this.tracer.clear();
     if (this.timers.length > 0) {
@@ -159,11 +164,11 @@ export class LiveHub {
     if (recovered) void this.readTopology();
   }
 
-  private report(error: unknown): void {
+  private report(kind: Reading, error: unknown): void {
     const message = error instanceof Error ? error.message : String(error);
-    // Un servicio que falla falla en cada lectura: se cuenta una vez, no cada dos segundos.
-    if (message === this.lastError) return;
-    this.lastError = message;
+    // Un servicio que falla falla en cada lectura: se cuenta una vez, no cada segundo.
+    if (message === this.lastError[kind]) return;
+    this.lastError[kind] = message;
     this.onError(error);
   }
 
@@ -180,12 +185,12 @@ export class LiveHub {
       const data = await fetchData(connection);
       if (generation !== this.generation) return;
       this.setReachable(true, connection.endpoint);
-      this.lastError = '';
+      delete this.lastError[kind];
       onData(data);
     } catch (error) {
       if (generation !== this.generation) return;
       if (unreachable(error)) this.setReachable(false, connection.endpoint);
-      else this.report(error);
+      else this.report(kind, error);
     } finally {
       if (this.busy[kind] === generation) delete this.busy[kind];
     }
