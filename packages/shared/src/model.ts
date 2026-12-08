@@ -28,7 +28,7 @@ export const GraphNode = z.object({
   resource: z.string().optional(), // ARN, URL de cola, URL de salud…
   group: z.string().optional(),
   /** De dónde sale el dominio: la etiqueta del recurso o su nombre (ADR 0011). */
-  groupSource: z.enum(['tag', 'name']).optional(),
+  groupSource: z.enum(['tag', 'flow', 'name']).optional(),
   /** Es la cola de mensajes fallidos de otra (lo dice su `RedrivePolicy`). */
   dlq: z.boolean().optional(),
   position: z.object({ x: z.number(), y: z.number() }).optional(),

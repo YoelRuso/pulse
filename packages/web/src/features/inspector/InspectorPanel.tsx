@@ -20,7 +20,11 @@ const TABS: readonly TabItem<TabId>[] = [
 ];
 
 /** De dónde sale el dominio de un recurso en vivo (ADR 0011). */
-const GROUP_SOURCE = { tag: 'por su etiqueta', name: 'deducido del nombre' } as const;
+const GROUP_SOURCE = {
+  tag: 'por su etiqueta',
+  flow: 'deducido de sus conexiones',
+  name: 'deducido del nombre',
+} as const;
 
 type NodeActions = ((node: GraphNode) => ReactNode) | undefined;
 
