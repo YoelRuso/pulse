@@ -145,27 +145,31 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
 - Commits en formato Conventional Commits, en español: `feat(web): lienzo con React Flow`.
 - Una rama y un PR por tarea pequeña.
 
-## Ramas (Gitflow)
+## Ramas (ADR 0012)
 
-| Rama        | Sale de   | Se fusiona en      | Para qué                                         |
-| ----------- | --------- | ------------------ | ------------------------------------------------ |
-| `main`      | —         | —                  | Solo versiones publicadas, con etiqueta `vX.Y.Z` |
-| `develop`   | `main`    | —                  | Integración: aquí llegan todas las features      |
-| `feature/*` | `develop` | `develop`          | Cualquier tarea: código, docs, configuración     |
-| `release/*` | `develop` | `main` y `develop` | Preparar una versión (`release/0.1.0`)           |
-| `hotfix/*`  | `main`    | `main` y `develop` | Arreglo urgente sobre una versión publicada      |
+- **Una sola rama larga: `main`**, protegida: solo entra lo que pasa el check `check` de la CI.
+- Cada tarea va en una **rama corta desde `main`**, nombrada por tipo, en inglés y en kebab-case:
+  `feat/react-flow-canvas`, `fix/live-channel`, `chore/…`, `docs/…`.
+- Su **PR va contra `main` con la fusión automática activada** (`gh pr merge --auto --squash`): se
+  fusiona solo cuando pasa la CI. Claude puede abrirlo así sin preguntar en cada tarea.
+- **Commits directos a `main` solo para lo mínimo:** una errata o documentación que no toca código.
+- Un arreglo urgente es una tarea más: rama corta, PR y versión de parche.
 
-- Nunca se hace commit directo en `main` ni en `develop`: todo entra por PR.
-- Las ramas se nombran en inglés y en kebab-case: `feature/react-flow-canvas`.
-- Los PR de `feature/*` van contra `develop`.
+## Versiones
+
+1. PR `chore(release): X.Y.Z`: sube la versión de los `package.json` y pone fecha a la sección del
+   CHANGELOG (lo de «Sin publicar» pasa a `[X.Y.Z]`).
+2. Cuando está en `main`: `git tag vX.Y.Z` sobre ese commit y `git push origin vX.Y.Z`.
+3. El workflow `release.yml` comprueba la etiqueta, compila el instalador de Windows y crea la
+   Release de GitHub con las notas del CHANGELOG.
 
 ## Flujo de trabajo
 
 1. Tarea con diseño → plan primero, y no se toca código hasta que el usuario lo aprueba.
-2. Rama `feature/*` desde `develop` → implementación con pruebas → `pnpm check`.
+2. Rama corta desde `main` → implementación con pruebas → `pnpm check`.
 3. Cambios visuales → comprobarlos en el navegador con `pnpm dev`.
 4. Revisión con `/code-review` (y `/security-review` si toca el backend o LocalStack).
-5. PR → CI → el usuario revisa y hace merge.
+5. PR con fusión automática → la CI lo fusiona. El usuario puede revisarlo antes o después.
 6. Si sale una decisión importante, se documenta como ADR en `docs/decisions/`.
 
 ## Subagentes
