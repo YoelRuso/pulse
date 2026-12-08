@@ -96,6 +96,6 @@ export async function discover(
   const tags: Map<string, Tags> = readTags
     ? await readTags(merged.nodes).catch(() => new Map<string, Tags>())
     : new Map<string, Tags>();
-  const graph = { ...merged, nodes: assignDomains(merged.nodes, tags) };
+  const graph = { ...merged, nodes: assignDomains(merged.nodes, tags, merged.edges) };
   return { graph, issues, discoveredAt: now().toISOString() };
 }
