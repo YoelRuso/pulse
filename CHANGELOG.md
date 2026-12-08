@@ -6,11 +6,16 @@ cambiar la API.
 
 ## [Sin publicar]
 
+## [0.3.2] - 2026-12-08
+
+El modo En vivo aguanta los cortes del backend, «Por dominio» agrupa por el tema de cada flujo y
+las versiones se publican solas desde una etiqueta.
+
 ### Cambiado
 
 - Se pasa de Gitflow a una sola rama `main`: cada tarea entra con un PR que se fusiona solo al
   pasar la CI. Las versiones salen de una etiqueta `vX.Y.Z`, que compila el instalador de Windows
-  y crea la Release de GitHub con las notas de este registro (ADR 0012).
+  y crea la Release de GitHub con las notas de este registro (ADR 0012, #45).
 
 ### Corregido
 
@@ -18,14 +23,14 @@ cambiar la API.
   y `reservations`, en vez de por la primera palabra (`urbanmove`, `disponibilidad`, `ingesta`…).
   El tema sale ahora de cada tópico, bus o programación y lo heredan los recursos que hay detrás.
   Antes salía del grupo conectado entero, y una Lambda que consume de varios temas lo unía todo
-  (ADR 0011).
+  (ADR 0011, #44).
 - El modo En vivo ya no se queda congelado en silencio si el backend se cae o se reinicia: el
   canal de eventos se vuelve a abrir solo, y si el corte dura, la cabecera dice «Sin conexión con
   el backend · reintentando» en vez de «Arquitectura descubierta». Para notarlo, el latido del
   canal pasa a ser un evento que el front oye, cada 5 s. Si el backend vuelve mirando otro
-  LocalStack (el de por defecto), el front le pide otra vez el elegido (ADR 0008).
+  LocalStack (el de por defecto), el front le pide otra vez el elegido (ADR 0008, #43).
 - Un fallo de lectura que se repite (por ejemplo, un LocalStack sin CloudWatch Logs) se anota una
-  vez en el log del backend, y no cada segundo mientras las demás lecturas van bien.
+  vez en el log del backend, y no cada segundo mientras las demás lecturas van bien (#43).
 
 ## [0.3.1] - 2026-12-08
 
@@ -147,6 +152,7 @@ con contadores en vivo, y acciones contra LocalStack.
 - `pnpm check` hace lo mismo que la CI: formato, lint, tipos, pruebas, build y E2E.
 - Decisiones documentadas en los ADR 0001 a 0009.
 
+[0.3.2]: https://github.com/YoelRuso/pulse/releases/tag/v0.3.2
 [0.3.1]: https://github.com/YoelRuso/pulse/releases/tag/v0.3.1
 [0.3.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.3.0
 [0.2.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.2.0
