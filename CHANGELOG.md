@@ -8,6 +8,11 @@ cambiar la API.
 
 ### Corregido
 
+- «Por dominio» agrupa de verdad por tema con UrbanMove: `viajes`, `reservas`, `adquisiciones`
+  y `reservations`, en vez de por la primera palabra (`urbanmove`, `disponibilidad`, `ingesta`…).
+  El tema sale ahora de cada tópico, bus o programación y lo heredan los recursos que hay detrás.
+  Antes salía del grupo conectado entero, y una Lambda que consume de varios temas lo unía todo
+  (ADR 0011).
 - El modo En vivo ya no se queda congelado en silencio si el backend se cae o se reinicia: el
   canal de eventos se vuelve a abrir solo, y si el corte dura, la cabecera dice «Sin conexión con
   el backend · reintentando» en vez de «Arquitectura descubierta». Para notarlo, el latido del

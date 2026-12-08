@@ -6,8 +6,8 @@ import {
   commonPrefix,
   domainFromName,
   domainFromTags,
-  flowTheme,
   nameWords,
+  originThemes,
   type Tags,
 } from './domains.js';
 
@@ -268,13 +268,279 @@ describe('dominio por el tema del flujo', () => {
   it('las palabras genéricas no son un tema y la etiqueta sigue mandando', () => {
     const t = topic('pagos-events');
     const q = queue('envios-events');
-    expect(flowTheme([t.label, q.label], undefined)).toBeUndefined();
+    expect(originThemes([t, q], [link(t, q)], undefined).size).toBe(0);
     const out = assignDomains([t, queue('cobros-pagos')], new Map([[t.id, { domain: 'caja' }]]), [
       link(t, queue('cobros-pagos')),
     ]);
     expect(groups(out)).toEqual([
       ['caja', 'tag'],
       ['pagos', 'flow'],
+    ]);
+  });
+});
+
+describe('dominio por el tema de cada origen, con la arquitectura real de UrbanMove', () => {
+  // Los 27 recursos y 23 conexiones que descubre Pulse en el LocalStack de UrbanMove. La Lambda
+  // `ingesta-analitica` consume de tres temas y une los flujos: el tema no puede salir del grupo
+  // conectado entero, sino de cada origen.
+  const kinds: Record<string, GraphNode['kind']> = {
+    'reservations-events': 'topic',
+    'urbanmove-reservas-events': 'topic',
+    'urbanmove-viajes-events': 'topic',
+    'urbanmove-adquisiciones-events': 'topic',
+    'expiracion-reservas#schedule': 'schedule',
+    'expiracion-reservas': 'lambda',
+    'ingesta-analitica': 'lambda',
+    'urbanmove-datalake': 'bucket',
+  };
+  const labels = [
+    'reservations-events',
+    'urbanmove-reservas-events',
+    'urbanmove-viajes-events',
+    'urbanmove-adquisiciones-events',
+    'reservations-events-dlq',
+    'reservations-events-consumer',
+    'prueba-viajes-queue',
+    'inventario-adquisiciones-dlq',
+    'inventario-adquisiciones-queue',
+    'reservas-viajes-dlq',
+    'reservas-viajes-queue',
+    'disponibilidad-viajes-dlq',
+    'disponibilidad-reservas-dlq',
+    'disponibilidad-adquisiciones-dlq',
+    'disponibilidad-adquisiciones-queue',
+    'disponibilidad-reservas-queue',
+    'disponibilidad-viajes-queue',
+    'ingesta-viajes-dlq',
+    'ingesta-adquisiciones-dlq',
+    'ingesta-reservas-dlq',
+    'ingesta-viajes-queue',
+    'ingesta-reservas-queue',
+    'ingesta-adquisiciones-queue',
+    'expiracion-reservas',
+    'ingesta-analitica',
+    'urbanmove-datalake',
+    'expiracion-reservas#schedule',
+  ];
+  // La programación y la Lambda se llaman igual: el id las distingue, la etiqueta no.
+  const nodes: GraphNode[] = labels.map((key) => ({
+    id: key,
+    kind: kinds[key] ?? 'queue',
+    label: key.replace('#schedule', ''),
+  }));
+  const edges = [
+    ['reservations-events', 'reservations-events-consumer'],
+    ['urbanmove-reservas-events', 'disponibilidad-reservas-queue'],
+    ['urbanmove-viajes-events', 'disponibilidad-viajes-queue'],
+    ['urbanmove-adquisiciones-events', 'disponibilidad-adquisiciones-queue'],
+    ['urbanmove-viajes-events', 'prueba-viajes-queue'],
+    ['urbanmove-adquisiciones-events', 'inventario-adquisiciones-queue'],
+    ['urbanmove-viajes-events', 'reservas-viajes-queue'],
+    ['urbanmove-viajes-events', 'ingesta-viajes-queue'],
+    ['urbanmove-reservas-events', 'ingesta-reservas-queue'],
+    ['urbanmove-adquisiciones-events', 'ingesta-adquisiciones-queue'],
+    ['reservations-events-consumer', 'reservations-events-dlq'],
+    ['inventario-adquisiciones-queue', 'inventario-adquisiciones-dlq'],
+    ['reservas-viajes-queue', 'reservas-viajes-dlq'],
+    ['disponibilidad-adquisiciones-queue', 'disponibilidad-adquisiciones-dlq'],
+    ['disponibilidad-reservas-queue', 'disponibilidad-reservas-dlq'],
+    ['disponibilidad-viajes-queue', 'disponibilidad-viajes-dlq'],
+    ['ingesta-viajes-queue', 'ingesta-viajes-dlq'],
+    ['ingesta-reservas-queue', 'ingesta-reservas-dlq'],
+    ['ingesta-adquisiciones-queue', 'ingesta-adquisiciones-dlq'],
+    ['ingesta-viajes-queue', 'ingesta-analitica'],
+    ['ingesta-adquisiciones-queue', 'ingesta-analitica'],
+    ['ingesta-reservas-queue', 'ingesta-analitica'],
+    ['expiracion-reservas#schedule', 'expiracion-reservas'],
+  ].map(([source, target]) => ({
+    id: `${source}>${target}`,
+    source: source!,
+    target: target!,
+    origin: 'discovered' as const,
+  }));
+
+  const byGroup = (out: readonly GraphNode[]) => {
+    const groups: Record<string, string[]> = {};
+    for (const n of out) (groups[`${n.group} (${n.groupSource})`] ??= []).push(n.id);
+    for (const list of Object.values(groups)) list.sort();
+    return groups;
+  };
+
+  it('agrupa por tema: viajes, reservas, adquisiciones y reservations', () => {
+    expect(byGroup(assignDomains(nodes, new Map(), edges))).toEqual({
+      'viajes (flow)': [
+        'disponibilidad-viajes-dlq',
+        'disponibilidad-viajes-queue',
+        'ingesta-viajes-dlq',
+        'ingesta-viajes-queue',
+        'prueba-viajes-queue',
+        'reservas-viajes-dlq',
+        'reservas-viajes-queue',
+        'urbanmove-viajes-events',
+      ],
+      'reservas (flow)': [
+        'disponibilidad-reservas-dlq',
+        'disponibilidad-reservas-queue',
+        'expiracion-reservas',
+        'expiracion-reservas#schedule',
+        'ingesta-reservas-dlq',
+        'ingesta-reservas-queue',
+        'urbanmove-reservas-events',
+      ],
+      'adquisiciones (flow)': [
+        'disponibilidad-adquisiciones-dlq',
+        'disponibilidad-adquisiciones-queue',
+        'ingesta-adquisiciones-dlq',
+        'ingesta-adquisiciones-queue',
+        'inventario-adquisiciones-dlq',
+        'inventario-adquisiciones-queue',
+        'urbanmove-adquisiciones-events',
+      ],
+      'reservations (flow)': [
+        'reservations-events',
+        'reservations-events-consumer',
+        'reservations-events-dlq',
+      ],
+      // Recibe de los tres temas: no es de ninguno, va por su nombre.
+      'ingesta (name)': ['ingesta-analitica'],
+      // `urbanmove` empieza el nombre de varios orígenes con temas distintos: es el proyecto.
+      'datalake (name)': ['urbanmove-datalake'],
+    });
+  });
+
+  it('una cola va con el tema de su tópico aunque su nombre empiece por otro', () => {
+    const out = assignDomains(nodes, new Map(), edges);
+    expect(out.find((n) => n.id === 'reservas-viajes-queue')?.group).toBe('viajes');
+  });
+
+  it('la etiqueta de un recurso sigue mandando sobre el tema', () => {
+    const tags = new Map<string, Tags>([['reservations-events', { domain: 'reservas' }]]);
+    const out = assignDomains(nodes, tags, edges);
+    expect(out.find((n) => n.id === 'reservations-events')).toMatchObject({
+      group: 'reservas',
+      groupSource: 'tag',
+    });
+    // Sus colas no llevan etiqueta: siguen con el tema deducido.
+    expect(out.find((n) => n.id === 'reservations-events-dlq')?.group).toBe('reservations');
+  });
+});
+
+describe('originThemes', () => {
+  const queue = (label: string) => node('queue', label);
+  const topic = (label: string) => node('topic', label);
+  const link = (a: GraphNode, b: GraphNode) => ({
+    id: `${a.id}>${b.id}`,
+    source: a.id,
+    target: b.id,
+    origin: 'discovered' as const,
+  });
+
+  it('el tema de un origen es la palabra de su nombre que más se repite detrás de él', () => {
+    const t = topic('tienda-pedidos-events');
+    const a = queue('envios-pedidos-queue');
+    const b = queue('facturas-pedidos-queue');
+    expect(originThemes([t, a, b], [link(t, a), link(t, b)], undefined)).toEqual(
+      new Map([[t.id, 'pedidos']]),
+    );
+  });
+
+  it('un origen sin nada detrás no tiene tema', () => {
+    expect(originThemes([topic('pedidos-events')], [], undefined).size).toBe(0);
+  });
+
+  it('sin una palabra en más de la mitad no hay tema', () => {
+    const t = topic('central-bus');
+    const a = queue('pagos-cola');
+    const b = queue('envios-cola');
+    const c = queue('central-cola');
+    expect(originThemes([t, a, b, c], [link(t, a), link(t, b), link(t, c)], undefined).size).toBe(
+      0,
+    );
+  });
+
+  it('en un empate prefiere el tema de otro origen', () => {
+    const s = topic('expiracion-reservas');
+    const l = queue('expiracion-reservas-handler');
+    const t = topic('tienda-reservas-events');
+    const q = queue('avisos-reservas-queue');
+    const themes = originThemes([s, l, t, q], [link(s, l), link(t, q)], undefined);
+    expect(themes.get(s.id)).toBe('reservas');
+  });
+
+  it('no cuenta el prefijo del proyecto', () => {
+    const t = topic('demo-orders');
+    const q = queue('demo-orders-queue');
+    expect(originThemes([t, q], [link(t, q)], 'demo').get(t.id)).toBe('orders');
+  });
+});
+
+describe('orígenes sin tema y ciclos', () => {
+  const queue = (label: string) => node('queue', label);
+  const topic = (label: string) => node('topic', label);
+  const link = (a: GraphNode, b: GraphNode) => ({
+    id: `${a.id}>${b.id}`,
+    source: a.id,
+    target: b.id,
+    origin: 'discovered' as const,
+  });
+  const groups = (out: readonly GraphNode[]) => out.map((n) => [n.label, n.group, n.groupSource]);
+
+  it('si un origen no tiene tema, el tema sale de lo que hay debajo (bus default → tópico)', () => {
+    const bus = node('eventbus', 'default');
+    const t = topic('tienda-pedidos-events');
+    const a = queue('envios-pedidos-queue');
+    const b = queue('facturas-pedidos-queue');
+    const out = assignDomains([bus, t, a, b], new Map(), [link(bus, t), link(t, a), link(t, b)]);
+    expect(groups(out)).toEqual([
+      ['default', 'default', 'name'],
+      ['tienda-pedidos-events', 'pedidos', 'flow'],
+      ['envios-pedidos-queue', 'pedidos', 'flow'],
+      ['facturas-pedidos-queue', 'pedidos', 'flow'],
+    ]);
+  });
+
+  it('un origen sin tema no impide que dos tópicos de debajo tengan el suyo', () => {
+    const bus = node('eventbus', 'default');
+    const p = topic('tienda-pedidos-events');
+    const pq = queue('envios-pedidos-queue');
+    const u = topic('tienda-usuarios-events');
+    const uq = queue('avisos-usuarios-queue');
+    const out = assignDomains([bus, p, pq, u, uq], new Map(), [
+      link(bus, p),
+      link(bus, u),
+      link(p, pq),
+      link(u, uq),
+    ]);
+    expect(out.map((n) => n.group)).toEqual([
+      'default',
+      'pedidos',
+      'pedidos',
+      'usuarios',
+      'usuarios',
+    ]);
+  });
+
+  it('un ciclo sin nada que entre desde fuera también tiene tema', () => {
+    const q = queue('cobros-pagos-queue');
+    const fn = node('lambda', 'pagos-worker');
+    const t = topic('reintentos-pagos-topic');
+    const out = assignDomains([q, fn, t], new Map(), [link(q, fn), link(fn, t), link(t, q)]);
+    expect(groups(out)).toEqual([
+      ['cobros-pagos-queue', 'pagos', 'flow'],
+      ['pagos-worker', 'pagos', 'flow'],
+      ['reintentos-pagos-topic', 'pagos', 'flow'],
+    ]);
+  });
+
+  it('un ciclo sin ningún tema termina y cada recurso va por su nombre', () => {
+    const a = queue('cobros-cola');
+    const b = topic('avisos-topic');
+    const c = queue('envios-cola');
+    const out = assignDomains([a, b, c], new Map(), [link(a, b), link(b, c), link(c, a)]);
+    expect(out.map((n) => [n.group, n.groupSource])).toEqual([
+      ['cobros', 'name'],
+      ['avisos', 'name'],
+      ['envios', 'name'],
     ]);
   });
 });
