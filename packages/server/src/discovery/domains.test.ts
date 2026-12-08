@@ -473,3 +473,74 @@ describe('originThemes', () => {
     expect(originThemes([t, q], [link(t, q)], 'demo').get(t.id)).toBe('orders');
   });
 });
+
+describe('orígenes sin tema y ciclos', () => {
+  const queue = (label: string) => node('queue', label);
+  const topic = (label: string) => node('topic', label);
+  const link = (a: GraphNode, b: GraphNode) => ({
+    id: `${a.id}>${b.id}`,
+    source: a.id,
+    target: b.id,
+    origin: 'discovered' as const,
+  });
+  const groups = (out: readonly GraphNode[]) => out.map((n) => [n.label, n.group, n.groupSource]);
+
+  it('si un origen no tiene tema, el tema sale de lo que hay debajo (bus default → tópico)', () => {
+    const bus = node('eventbus', 'default');
+    const t = topic('tienda-pedidos-events');
+    const a = queue('envios-pedidos-queue');
+    const b = queue('facturas-pedidos-queue');
+    const out = assignDomains([bus, t, a, b], new Map(), [link(bus, t), link(t, a), link(t, b)]);
+    expect(groups(out)).toEqual([
+      ['default', 'default', 'name'],
+      ['tienda-pedidos-events', 'pedidos', 'flow'],
+      ['envios-pedidos-queue', 'pedidos', 'flow'],
+      ['facturas-pedidos-queue', 'pedidos', 'flow'],
+    ]);
+  });
+
+  it('un origen sin tema no impide que dos tópicos de debajo tengan el suyo', () => {
+    const bus = node('eventbus', 'default');
+    const p = topic('tienda-pedidos-events');
+    const pq = queue('envios-pedidos-queue');
+    const u = topic('tienda-usuarios-events');
+    const uq = queue('avisos-usuarios-queue');
+    const out = assignDomains([bus, p, pq, u, uq], new Map(), [
+      link(bus, p),
+      link(bus, u),
+      link(p, pq),
+      link(u, uq),
+    ]);
+    expect(out.map((n) => n.group)).toEqual([
+      'default',
+      'pedidos',
+      'pedidos',
+      'usuarios',
+      'usuarios',
+    ]);
+  });
+
+  it('un ciclo sin nada que entre desde fuera también tiene tema', () => {
+    const q = queue('cobros-pagos-queue');
+    const fn = node('lambda', 'pagos-worker');
+    const t = topic('reintentos-pagos-topic');
+    const out = assignDomains([q, fn, t], new Map(), [link(q, fn), link(fn, t), link(t, q)]);
+    expect(groups(out)).toEqual([
+      ['cobros-pagos-queue', 'pagos', 'flow'],
+      ['pagos-worker', 'pagos', 'flow'],
+      ['reintentos-pagos-topic', 'pagos', 'flow'],
+    ]);
+  });
+
+  it('un ciclo sin ningún tema termina y cada recurso va por su nombre', () => {
+    const a = queue('cobros-cola');
+    const b = topic('avisos-topic');
+    const c = queue('envios-cola');
+    const out = assignDomains([a, b, c], new Map(), [link(a, b), link(b, c), link(c, a)]);
+    expect(out.map((n) => [n.group, n.groupSource])).toEqual([
+      ['cobros', 'name'],
+      ['avisos', 'name'],
+      ['envios', 'name'],
+    ]);
+  });
+});

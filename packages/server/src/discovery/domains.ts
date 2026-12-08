@@ -78,11 +78,16 @@ function downstream(id: string, succs: ReadonlyMap<string, string[]>): Set<strin
 }
 
 /**
- * El tema de cada origen (un recurso al que no le escribe nadie: un tópico, un bus, una
- * programación). Es la palabra de su nombre que más se repite entre él y lo que hay detrás, si
- * está en más de la mitad de esos nombres y al menos en dos. En un empate gana la que ya es el
- * tema de otro origen (`expiracion-reservas` → `reservas`) y, si no, la que va antes en el nombre.
- * No se mira el grupo conectado entero: un consumidor de varios temas lo uniría todo.
+ * El tema de cada origen. Un origen es un recurso al que no le escribe nadie (normalmente un
+ * tópico, un bus o una programación). Su tema es la palabra de su nombre que más se repite entre él
+ * y lo que hay detrás, si está en más de la mitad de esos nombres y al menos en dos. En un empate
+ * gana la que ya es el tema de otro origen (`expiracion-reservas` → `reservas`) y, si no, la que
+ * va antes en el nombre. No se mira el grupo conectado entero: un consumidor de varios temas lo
+ * uniría todo.
+ * - Un origen sin tema (el bus `default`) no tapa lo que hay debajo: sus destinos pasan a ser
+ *   orígenes, y así hacia abajo hasta dar con un tema.
+ * - Un ciclo al que no entra nada desde fuera no tiene recurso sin predecesor: se toma como origen
+ *   su primer recurso.
  */
 export function originThemes(
   nodes: readonly GraphNode[],
@@ -92,8 +97,8 @@ export function originThemes(
   const { preds, succs } = linksOf(nodes, edges);
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const tied = new Map<string, string[]>();
-  for (const origin of nodes) {
-    if (preds.has(origin.id)) continue;
+  /** Las palabras de su nombre que pueden ser su tema; vacío si ninguna. */
+  const candidates = (origin: GraphNode): string[] => {
     const flow = [origin.id, ...downstream(origin.id, succs)].map((id) =>
       nameWords(byId.get(id)?.label ?? ''),
     );
@@ -102,9 +107,27 @@ export function originThemes(
       .map((word) => ({ word, count: flow.filter((words) => words.includes(word)).length }))
       .filter(({ count }) => count >= 2 && count * 2 > flow.length);
     const max = Math.max(...counts.map((c) => c.count));
-    const best = counts.filter((c) => c.count === max).map((c) => c.word);
-    if (best.length > 0) tied.set(origin.id, best);
-  }
+    return counts.filter((c) => c.count === max).map((c) => c.word);
+  };
+  // Lo que ya cuelga de algún origen, con tema o sin él, y los que ya se han probado como origen
+  // (sin esto, un ciclo de recursos sin tema no acabaría nunca).
+  const covered = new Set<string>();
+  const tried = new Set<string>();
+  const visit = (start: string) => {
+    const pending = [start];
+    for (let id = pending.shift(); id !== undefined; id = pending.shift()) {
+      const origin = byId.get(id);
+      if (origin === undefined || tried.has(id)) continue;
+      tried.add(id);
+      covered.add(id);
+      for (const below of downstream(id, succs)) covered.add(below);
+      const best = candidates(origin);
+      if (best.length > 0) tied.set(id, best);
+      else pending.push(...(succs.get(id) ?? []));
+    }
+  };
+  for (const node of nodes) if (!preds.has(node.id)) visit(node.id);
+  for (const node of nodes) if (!covered.has(node.id)) visit(node.id);
   const clear = new Set([...tied.values()].filter((words) => words.length === 1).flat());
   const themes = new Map<string, string>();
   for (const [id, words] of tied) {

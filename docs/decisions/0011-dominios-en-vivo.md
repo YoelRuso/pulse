@@ -19,7 +19,12 @@ en «Sin dominio».
    - Se hacen 8 peticiones a la vez.
    - Si una lectura falla, ese recurso se queda sin etiquetas y el descubrimiento sigue.
 2. **Sin etiqueta, se hereda el tema de su origen.**
-   - Un origen es un recurso al que no le escribe nadie: un tópico, un bus o una programación.
+   - Un origen es un recurso al que no le escribe nadie: normalmente un tópico, un bus o una
+     programación, pero puede ser cualquiera (una cola sin publicador conocido, por ejemplo).
+   - Si un origen no tiene tema (el bus `default`), sus destinos pasan a ser orígenes, y así hacia
+     abajo hasta dar con un tema. Si no, un bus genérico por encima de los tópicos dejaría todo
+     sin tema.
+   - Un ciclo al que no entra nada desde fuera toma como origen su primer recurso.
    - Su tema es la palabra de su nombre que más se repite entre él y todo lo que hay detrás de él.
      Tiene que estar en más de la mitad de esos nombres y al menos en dos.
    - No cuentan el prefijo del proyecto ni las palabras genéricas (`queue`, `dlq`, `events`,
