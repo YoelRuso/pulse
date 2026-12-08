@@ -36,7 +36,7 @@ function connectionKey(loading: boolean, connection: Connection | null): string 
 }
 
 export function LiveView() {
-  const { loading: syncing, connection, apply } = useConnection();
+  const { loading: syncing, connection, apply, confirm } = useConnection();
   const key = connectionKey(syncing, connection);
   const state = useTopology(key);
   const { topology, loading, refresh, receive } = state;
@@ -51,14 +51,19 @@ export function LiveView() {
       if (event.type === 'stats') useFlowStore.getState().setLiveStats(event.queues);
       else if (event.type === 'topology') receive({ kind: 'ok', topology: event.topology });
       else if (event.type === 'trace') receiveExecution(event.execution);
-      else if (!event.reachable) {
-        receive({
-          kind: 'unreachable',
-          message: `No se puede conectar con LocalStack en ${event.endpoint}`,
-        });
+      else {
+        // Un backend que se ha reiniciado mira el LocalStack por defecto: se le vuelve a pedir el
+        // elegido. Al cambiarlo, el backend lo reparte todo de nuevo por este mismo canal.
+        confirm(event.endpoint);
+        if (!event.reachable) {
+          receive({
+            kind: 'unreachable',
+            message: `No se puede conectar con LocalStack en ${event.endpoint}`,
+          });
+        }
       }
     },
-    [receive, receiveExecution],
+    [confirm, receive, receiveExecution],
   );
   // Sin backend (la demo publicada) no hay canal que abrir.
   const channel = useLiveEvents(key === 'sin-backend' ? null : key, onLiveEvent);

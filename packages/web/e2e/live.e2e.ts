@@ -172,6 +172,45 @@ test('el panel Conexión cambia de LocalStack y vuelve a descubrir', async ({ pa
   await expect.poll(() => connection.endpoint).toBe('http://localhost:4567');
 });
 
+test('si el backend se reinicia con otro LocalStack, el front le vuelve a pedir el elegido', async ({
+  page,
+}) => {
+  let connection = DEFAULT_CONNECTION;
+  const puts: string[] = [];
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await goLive(page);
+  await page.route('/api/connection', (route) => {
+    if (route.request().method() === 'PUT') {
+      connection = route.request().postDataJSON() as typeof connection;
+      puts.push(connection.endpoint);
+    }
+    return route.fulfill({ json: connection });
+  });
+  await page.reload();
+
+  // El usuario elige el LocalStack del 4567.
+  await page
+    .getByRole('navigation', { name: 'Herramientas' })
+    .getByRole('button', { name: 'Conexión' })
+    .click();
+  const panel = page.getByRole('region', { name: 'Conexión' });
+  await panel.getByLabel('Endpoint').fill('http://localhost:4567');
+  await panel.getByRole('button', { name: 'Conectar' }).click();
+  await expect(panel.getByRole('status')).toContainText('Conectado a http://localhost:4567');
+
+  // El backend se reinicia: vuelve al de por defecto, y el canal se reabre y lo cuenta.
+  connection = DEFAULT_CONNECTION;
+  puts.length = 0;
+  await page.route('/api/events', (route) =>
+    route.fulfill({
+      headers: { 'Content-Type': 'text/event-stream' },
+      body: `data: ${JSON.stringify({ type: 'health', reachable: true, endpoint: connection.endpoint })}\n\n`,
+    }),
+  );
+  await expect.poll(() => puts, { timeout: 25_000 }).toContain('http://localhost:4567');
+  expect(connection.endpoint).toBe('http://localhost:4567');
+});
+
 test('si el canal en vivo se corta y no vuelve, la cabecera lo dice, y al volver se recupera', async ({
   page,
 }) => {
