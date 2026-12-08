@@ -6,6 +6,7 @@ import {
   commonPrefix,
   domainFromName,
   domainFromTags,
+  flowTheme,
   nameWords,
   type Tags,
 } from './domains.js';
@@ -221,5 +222,59 @@ describe('assignDomains', () => {
 
   it('con una lista vacía devuelve una lista vacía', () => {
     expect(assignDomains([], noTags)).toEqual([]);
+  });
+});
+
+describe('dominio por el tema del flujo', () => {
+  const noTags = new Map<string, Tags>();
+  const queue = (label: string) => node('queue', label);
+  const topic = (label: string) => node('topic', label);
+  const link = (a: GraphNode, b: GraphNode) => ({
+    id: `${a.id}>${b.id}`,
+    source: a.id,
+    target: b.id,
+    origin: 'discovered' as const,
+  });
+  const groups = (out: readonly GraphNode[]) => out.map((n) => [n.group, n.groupSource]);
+
+  it('un tópico y sus colas toman la palabra que comparten, no la primera', () => {
+    const t = topic('urbanmove-viajes-events');
+    const q = queue('disponibilidad-viajes-queue');
+    const dlq = queue('disponibilidad-viajes-dlq');
+    const p = queue('prueba-viajes-queue');
+    const out = assignDomains([t, q, dlq, p], noTags, [link(t, q), link(q, dlq), link(t, p)]);
+    expect(groups(out)).toEqual(Array(4).fill(['viajes', 'flow']));
+  });
+
+  it('en un empate gana la palabra que va antes', () => {
+    const a = queue('expiracion-reservas-schedule');
+    const b = queue('expiracion-reservas-handler');
+    const out = assignDomains([a, b, queue('pagos-cola')], noTags, [link(a, b)]);
+    expect(out[0]?.group).toBe('expiracion');
+  });
+
+  it('sin una palabra en más de la mitad, cada uno va por su nombre', () => {
+    const bus = topic('central');
+    const a = queue('pagos-cola');
+    const b = queue('envios-cola');
+    const out = assignDomains([bus, a, b], noTags, [link(bus, a), link(bus, b)]);
+    expect(groups(out)).toEqual([
+      ['central', 'name'],
+      ['pagos', 'name'],
+      ['envios', 'name'],
+    ]);
+  });
+
+  it('las palabras genéricas no son un tema y la etiqueta sigue mandando', () => {
+    const t = topic('pagos-events');
+    const q = queue('envios-events');
+    expect(flowTheme([t.label, q.label], undefined)).toBeUndefined();
+    const out = assignDomains([t, queue('cobros-pagos')], new Map([[t.id, { domain: 'caja' }]]), [
+      link(t, queue('cobros-pagos')),
+    ]);
+    expect(groups(out)).toEqual([
+      ['caja', 'tag'],
+      ['pagos', 'flow'],
+    ]);
   });
 });
