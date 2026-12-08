@@ -6,6 +6,12 @@ cambiar la API.
 
 ## [Sin publicar]
 
+### Cambiado
+
+- Se pasa de Gitflow a una sola rama `main`: cada tarea entra con un PR que se fusiona solo al
+  pasar la CI. Las versiones salen de una etiqueta `vX.Y.Z`, que compila el instalador de Windows
+  y crea la Release de GitHub con las notas de este registro (ADR 0012).
+
 ### Corregido
 
 - «Por dominio» agrupa de verdad por tema con UrbanMove: `viajes`, `reservas`, `adquisiciones`

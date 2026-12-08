@@ -1,0 +1,53 @@
+# Publicar una versión (ADR 0012): al subir una etiqueta `vX.Y.Z` desde `main`, compila el
+# instalador de Windows y crea la Release de GitHub con las notas de esa versión del CHANGELOG.
+name: Publicación
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Hace falta la historia para comprobar que la etiqueta está en `main`.
+          fetch-depth: 0
+      - name: La etiqueta está en main y coincide con la versión
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
+            echo "::error::$GITHUB_REF_NAME no apunta a un commit de main"; exit 1; }
+          version="$(node -p "require('./package.json').version")"
+          [ "v$version" = "$GITHUB_REF_NAME" ] || {
+            echo "::error::La etiqueta $GITHUB_REF_NAME no es la versión $version de package.json"; exit 1; }
+      - name: Notas de la versión desde el CHANGELOG
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" 'index($0, "## [" v "]") == 1 {f=1; next} f && /^## \[/ {exit} f' \
+            CHANGELOG.md | sed '/./,$!d' > notes.md
+          [ -s notes.md ] || { echo "::error::El CHANGELOG no tiene la sección [${GITHUB_REF_NAME#v}]"; exit 1; }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # El instalador sin firmar, como hasta ahora (ADR 0004). `--publish never`: la Release la crea
+      # el paso siguiente, no electron-builder.
+      - run: pnpm desktop:dist --publish never
+      - name: Release en GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" packages/desktop/release/*.exe \
+            --title "Pulse ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag
