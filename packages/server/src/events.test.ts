@@ -1,5 +1,5 @@
 // `GET /api/events` con un servidor de verdad: la respuesta no termina, así que `inject` no sirve.
-import type { LiveEvent, Topology } from '@pulse/shared';
+import { HEARTBEAT_EVENT, type LiveEvent, type Topology } from '@pulse/shared';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp, MAX_EVENT_STREAMS } from './app.js';
@@ -27,7 +27,7 @@ afterEach(async () => {
   app = null;
 });
 
-async function start(visible: () => number = () => 2) {
+async function start(visible: () => number = () => 2, heartbeatMs?: number) {
   app = buildApp(config, {
     logLevel: 'silent',
     discoverTopology: async () => TOPOLOGY,
@@ -35,6 +35,7 @@ async function start(visible: () => number = () => 2) {
     peek: async () => [],
     invocations: async () => [],
     live: { statsMs: 50, topologyMs: 1000 },
+    ...(heartbeatMs !== undefined ? { heartbeatMs } : {}),
   });
   await app.listen({ port: 0, host: '127.0.0.1' });
   const { port } = app.server.address() as AddressInfo;
@@ -60,7 +61,10 @@ function eventReader(res: Response) {
       const blocks = buffer.split('\n\n');
       buffer = blocks.pop() ?? '';
       for (const block of blocks) {
-        const data = block.split('\n').find((line) => line.startsWith('data: '));
+        const lines = block.split('\n');
+        // Los eventos con nombre (el latido) no son `LiveEvent`.
+        if (lines.some((line) => line.startsWith('event: '))) continue;
+        const data = lines.find((line) => line.startsWith('data: '));
         if (data) pending.push(JSON.parse(data.slice(6)) as LiveEvent);
       }
     }
@@ -89,6 +93,18 @@ describe('GET /api/events', () => {
     visible = 5;
     const [next] = await read(1);
     expect(next).toMatchObject({ type: 'stats', queues: { q: { visible: 5 } } });
+  });
+
+  it('late con un evento con nombre, que el front puede oír', async () => {
+    const res = await open(await start(() => 2, 20));
+    const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+    let text = '';
+    while (!text.includes(`event: ${HEARTBEAT_EVENT}\n`)) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += value;
+    }
+    expect(text).toContain(`event: ${HEARTBEAT_EVENT}\ndata: {}\n\n`);
   });
 
   it('rechaza un Host que no es local, como el resto de la API', async () => {

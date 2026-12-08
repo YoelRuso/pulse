@@ -1,7 +1,7 @@
 import type { Connection } from '@pulse/shared';
 import { describe, expect, it } from 'vitest';
 import { connectionApi, type ApiResult } from './connectionClient.js';
-import { syncConnection } from './useConnection.js';
+import { needsResync, syncConnection } from './useConnection.js';
 
 const DEFAULT: Connection = { endpoint: 'http://localhost:4566', region: 'us-east-1' };
 const SAVED: Connection = { endpoint: 'http://localhost:4567', region: 'eu-south-2' };
@@ -84,5 +84,23 @@ describe('connectionApi', () => {
   it('valida lo que llega', async () => {
     const result = await connectionApi.detect(respond(200, [{ endpoint: 1 }]));
     expect(result.ok).toBe(false);
+  });
+});
+
+describe('needsResync', () => {
+  it('pide de nuevo la conexión si el backend mira otro LocalStack', () => {
+    expect(needsResync('http://localhost:4566', SAVED, false)).toBe(true);
+  });
+
+  it('no hace nada si el backend mira el elegido', () => {
+    expect(needsResync('http://localhost:4567', SAVED, false)).toBe(false);
+  });
+
+  it('no se cruza con un cambio de conexión en curso', () => {
+    expect(needsResync('http://localhost:4566', SAVED, true)).toBe(false);
+  });
+
+  it('sin conexión elegida no hay nada que pedir', () => {
+    expect(needsResync('http://localhost:4566', null, false)).toBe(false);
   });
 });

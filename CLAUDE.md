@@ -57,8 +57,10 @@ Monorepo con pnpm workspaces:
     (`ConnectionPanel.tsx`). `useConnection.ts` sincroniza la conexión guardada con el backend
     antes de descubrir. El modo activo (`dataSource`) y la conexión elegida (`savedConnection`) se
     guardan en `store/workbench.ts`, y `App.tsx` elige la vista. Cada fuente pone sus vistas del
-    panel izquierdo con `sourceViews`. `useLiveEvents.ts` abre el `EventSource` de `/api/events`
-    y `liveEvents.ts` valida cada mensaje; los contadores entran con `setLiveStats`.
+    panel izquierdo con `sourceViews`. `useLiveEvents.ts` abre el canal de `/api/events` con
+    `liveChannel.ts` (lo reabre si se corta o se queda mudo, con el latido de `shared`) y
+    `liveEvents.ts` valida cada mensaje; los contadores entran con `setLiveStats`. La cabecera sale
+    de `headerStatus.ts`.
     `useLivePlayback.ts` guarda las ejecuciones que llegan (`trace`, ADR 0010) y las anima con
     `setLiveTrace`; `ExecutionList.tsx` es la vista «Ejecuciones» del panel izquierdo (lógica pura
     en `executions.ts`) y lleva el interruptor «Colas espía», que usa `useSpies.ts` y

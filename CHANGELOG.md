@@ -13,6 +13,13 @@ cambiar la API.
   El tema sale ahora de cada tópico, bus o programación y lo heredan los recursos que hay detrás.
   Antes salía del grupo conectado entero, y una Lambda que consume de varios temas lo unía todo
   (ADR 0011).
+- El modo En vivo ya no se queda congelado en silencio si el backend se cae o se reinicia: el
+  canal de eventos se vuelve a abrir solo, y si el corte dura, la cabecera dice «Sin conexión con
+  el backend · reintentando» en vez de «Arquitectura descubierta». Para notarlo, el latido del
+  canal pasa a ser un evento que el front oye, cada 5 s. Si el backend vuelve mirando otro
+  LocalStack (el de por defecto), el front le pide otra vez el elegido (ADR 0008).
+- Un fallo de lectura que se repite (por ejemplo, un LocalStack sin CloudWatch Logs) se anota una
+  vez en el log del backend, y no cada segundo mientras las demás lecturas van bien.
 
 ## [0.3.1] - 2026-12-08
 

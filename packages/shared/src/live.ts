@@ -3,6 +3,15 @@
 import { z } from 'zod';
 import { Execution, Topology } from './model.js';
 
+/**
+ * Latido del canal: un evento SSE con este nombre, aparte de los `LiveEvent`. Lo oye el front (un
+ * comentario SSE no llegaría a JavaScript) y así sabe que el canal sigue vivo aunque no cambie
+ * nada. Hace falta porque un proxy puede dejar la conexión abierta y muda si el backend cae.
+ */
+export const HEARTBEAT_EVENT = 'heartbeat';
+/** Cada cuánto late el canal. */
+export const HEARTBEAT_MS = 5000;
+
 const Count = z.number().int().min(0);
 
 /** Lo que dice SQS de una cola. Son aproximaciones: la propia SQS no da números exactos. */
