@@ -179,6 +179,51 @@ describe('LiveHub', () => {
     ]);
     hub.stop();
   });
+
+  it('un fallo se cuenta una vez aunque otra lectura vaya bien entre medias', async () => {
+    const { state } = setup();
+    const errors: unknown[] = [];
+    // Los logs fallan siempre (LocalStack sin CloudWatch) y los contadores responden bien.
+    const sources: LiveSources = {
+      queueStats: async () => state.stats,
+      topology: async () => state.topology,
+      invocations: () => Promise.reject(new Error('CloudWatch Logs no está activo')),
+    };
+    const hub = new LiveHub(sources, () => A, {
+      statsMs: 1000,
+      traceMs: 1000,
+      onError: (e) => errors.push(e),
+      now: () => AT,
+    });
+    hub.subscribe(() => undefined);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(errors).toHaveLength(1);
+    hub.stop();
+  });
+
+  it('un fallo que se arregla y vuelve se cuenta otra vez', async () => {
+    const { state } = setup();
+    const errors: unknown[] = [];
+    let failing = true;
+    const sources: LiveSources = {
+      queueStats: () =>
+        failing ? Promise.reject(new Error('SQS no está activo')) : Promise.resolve(state.stats),
+      topology: async () => state.topology,
+    };
+    const hub = new LiveHub(sources, () => A, {
+      statsMs: 1000,
+      onError: (e) => errors.push(e),
+      now: () => AT,
+    });
+    hub.subscribe(() => undefined);
+    await vi.advanceTimersByTimeAsync(3000);
+    failing = false;
+    await vi.advanceTimersByTimeAsync(2000);
+    failing = true;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(errors).toHaveLength(2);
+    hub.stop();
+  });
 });
 
 describe('LiveHub: recorrido en vivo', () => {

@@ -1,6 +1,8 @@
 import fastifyStatic from '@fastify/static';
 import {
   Connection,
+  HEARTBEAT_EVENT,
+  HEARTBEAT_MS,
   type LiveEvent,
   type LocalStackHealth,
   type QueueStats,
@@ -73,6 +75,8 @@ export interface AppOptions {
   spies?: (connection: Connection) => Spies;
   /** Ritmo del vigilante del modo En vivo (las pruebas lo aceleran). */
   live?: Pick<LiveHubOptions, 'statsMs' | 'topologyMs' | 'traceMs'>;
+  /** Ritmo del latido de `/api/events` (las pruebas lo aceleran). */
+  heartbeatMs?: number;
 }
 
 export type Spies = Pick<SpyManager, 'status' | 'enable' | 'disable' | 'poll'>;
@@ -82,8 +86,6 @@ const SPY_CLEANUP_MS = 2500;
 
 /** Ventanas que pueden escuchar `/api/events` a la vez. Pulse es de un usuario: sobra. */
 export const MAX_EVENT_STREAMS = 8;
-/** Comentario SSE para que nada corte la conexión por estar callada. */
-const HEARTBEAT_MS = 15_000;
 
 /**
  * Lecturas contra la conexión activa con clientes del SDK. Se rehacen solo cuando la conexión
@@ -346,7 +348,12 @@ export function buildApp(config: Config, options: AppOptions = {}) {
     streams.add(res);
     const send = (event: LiveEvent) => res.write(`data: ${JSON.stringify(event)}\n\n`);
     const unsubscribe = hub.subscribe(send);
-    const heartbeat = setInterval(() => res.write(': latido\n\n'), HEARTBEAT_MS);
+    // El latido evita que nada corte la conexión por estar callada, y le dice al front que el
+    // canal sigue vivo.
+    const heartbeat = setInterval(
+      () => res.write(`event: ${HEARTBEAT_EVENT}\ndata: {}\n\n`),
+      options.heartbeatMs ?? HEARTBEAT_MS,
+    );
     request.raw.on('close', () => {
       clearInterval(heartbeat);
       unsubscribe();
