@@ -6,6 +6,12 @@ cambiar la API.
 
 ## [Sin publicar]
 
+## [0.4.0] - 2026-12-09
+
+Cada proyecto se describe en su `pulse.config.json`, con sus propios servicios y su salud, y el
+lienzo se puede ordenar a mano: cajas que siguen a sus recursos, conexiones que rodean lo que hay
+en medio y tramos que se arrastran.
+
 ### Añadido
 
 - Las cajas de «Por dominio» siguen a sus recursos: al arrastrar uno, la caja crece o encoge
@@ -175,6 +181,7 @@ con contadores en vivo, y acciones contra LocalStack.
 - `pnpm check` hace lo mismo que la CI: formato, lint, tipos, pruebas, build y E2E.
 - Decisiones documentadas en los ADR 0001 a 0009.
 
+[0.4.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.4.0
 [0.3.2]: https://github.com/YoelRuso/pulse/releases/tag/v0.3.2
 [0.3.1]: https://github.com/YoelRuso/pulse/releases/tag/v0.3.1
 [0.3.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.3.0
