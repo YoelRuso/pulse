@@ -31,6 +31,10 @@ export interface CanvasLayoutState {
   saved: Record<string, SavedPositions>;
   /** Igual que `saved`, para las conexiones ajustadas a mano. */
   routes: Record<string, SavedRoutes>;
+  /** Las cajas plegadas de cada lienzo y forma. Sin entrada, las de por defecto (`collapse.ts`). */
+  folded: Record<string, string[]>;
+  /** Deja plegadas justo estas cajas. */
+  setFolded: (slot: string, boxes: readonly string[]) => void;
   /** Guarda dónde han quedado estos recursos. */
   savePositions: (slot: string, positions: SavedPositions) => void;
   /** Guarda la ruta que el usuario le ha dado a una conexión. */
@@ -67,6 +71,14 @@ export const canvasLayoutReducers = {
     }
     return out;
   },
+  restoreFolded(saved: unknown): Record<string, string[]> {
+    if (!isObject(saved)) return {};
+    const out: Record<string, string[]> = {};
+    for (const [slot, boxes] of Object.entries(saved)) {
+      if (Array.isArray(boxes)) out[slot] = boxes.filter((b): b is string => typeof b === 'string');
+    }
+    return out;
+  },
   restoreRoutes(saved: unknown): Record<string, SavedRoutes> {
     if (!isObject(saved)) return {};
     const out: Record<string, SavedRoutes> = {};
@@ -94,6 +106,19 @@ export const useCanvasLayoutStore = create<CanvasLayoutState>()(
     (set) => ({
       saved: {},
       routes: {},
+      folded: {},
+      setFolded: (slot, boxes) =>
+        set((s) => {
+          const { [slot]: _old, ...rest } = s.folded;
+          const merged = { ...rest, [slot]: [...boxes] };
+          const slots = Object.keys(merged);
+          return {
+            folded:
+              slots.length <= MAX_SAVED_LAYOUTS
+                ? merged
+                : Object.fromEntries(slots.slice(-MAX_SAVED_LAYOUTS).map((k) => [k, merged[k]!])),
+          };
+        }),
       savePositions: (slot, positions) =>
         set((s) => ({ saved: canvasLayoutReducers.save(s.saved, slot, positions) })),
       saveRoute: (slot, edgeId, route) =>
@@ -113,13 +138,14 @@ export const useCanvasLayoutStore = create<CanvasLayoutState>()(
     }),
     {
       name: 'pulse-canvas-layout',
-      partialize: (s) => ({ saved: s.saved, routes: s.routes }),
+      partialize: (s) => ({ saved: s.saved, routes: s.routes, folded: s.folded }),
       merge: (saved, current) => {
-        const stored = saved as { saved?: unknown; routes?: unknown } | undefined;
+        const stored = saved as { saved?: unknown; routes?: unknown; folded?: unknown } | undefined;
         return {
           ...current,
           saved: canvasLayoutReducers.restore(stored?.saved),
           routes: canvasLayoutReducers.restoreRoutes(stored?.routes),
+          folded: canvasLayoutReducers.restoreFolded(stored?.folded),
         };
       },
     },

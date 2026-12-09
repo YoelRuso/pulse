@@ -36,8 +36,18 @@ export function canvasRoutes(
   memberOf: ReadonlyMap<string, readonly string[]> | null,
   manual: Readonly<Record<string, Route>> = {},
 ): Record<string, Route> {
+  // Los recursos y las cajas plegadas (`collapse.ts`): las dos cosas tienen puntos de conexión.
   const resources = new Map(
-    nodes.filter((n) => n.type === 'resource').map((n) => [n.id, n.position]),
+    nodes
+      .filter((n) => n.type === 'resource' || n.type === 'folded')
+      .map((n) => [
+        n.id,
+        {
+          ...n.position,
+          width: n.type === 'folded' ? (n.width ?? NODE_WIDTH) : NODE_WIDTH,
+          height: n.type === 'folded' ? (n.height ?? NODE_HEIGHT) : NODE_HEIGHT,
+        },
+      ]),
   );
   const routes: Record<string, Route> = {};
   const requests: RouteRequest[] = [];
@@ -45,8 +55,8 @@ export function canvasRoutes(
     const s = resources.get(e.source);
     const t = resources.get(e.target);
     if (!s || !t) continue;
-    const from = { x: s.x + NODE_WIDTH, y: s.y + NODE_HEIGHT / 2 };
-    const to = { x: t.x, y: t.y + NODE_HEIGHT / 2 };
+    const from = { x: s.x + s.width, y: s.y + s.height / 2 };
+    const to = { x: t.x, y: t.y + t.height / 2 };
     const own = manual[e.id];
     if (own) {
       routes[e.id] = fitRoute(own, from, to);
@@ -70,9 +80,7 @@ export function canvasRoutes(
   if (requests.length === 0) return routes;
 
   const obstacles: Obstacle[] = [];
-  for (const [id, p] of resources) {
-    obstacles.push({ id, x: p.x, y: p.y, width: NODE_WIDTH, height: NODE_HEIGHT });
-  }
+  for (const [id, p] of resources) obstacles.push({ id, ...p });
   if (memberOf) {
     const contents = new Map<string, Set<string>>();
     for (const [resource, boxes] of memberOf) {

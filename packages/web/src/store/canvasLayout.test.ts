@@ -57,3 +57,16 @@ describe('canvasLayoutReducers.restoreRoutes', () => {
     ).toEqual({ slot: { e1: ok } });
   });
 });
+
+describe('canvasLayoutReducers.restoreFolded', () => {
+  it('se queda con las listas de ids y descarta lo demás', () => {
+    expect(
+      canvasLayoutReducers.restoreFolded({
+        'a|service': ['svc:x', 3, 'grp:y'],
+        'b|domain': 'svc:x',
+        'c|service': [],
+      }),
+    ).toEqual({ 'a|service': ['svc:x', 'grp:y'], 'c|service': [] });
+    expect(canvasLayoutReducers.restoreFolded(null)).toEqual({});
+  });
+});

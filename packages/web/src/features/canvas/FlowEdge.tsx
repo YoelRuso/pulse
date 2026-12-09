@@ -16,7 +16,7 @@ import {
   type PointerEvent,
 } from 'react';
 import { useCanvasLayoutStore } from '../../store/canvasLayout.js';
-import { useEdgeDimmed, useEdgeState, useFlowStore } from '../../store/flow.js';
+import { useEdgesDimmed, useEdgesState, useFlowStore } from '../../store/flow.js';
 import { edgeKey } from '../../store/trace.js';
 import { roundedPath, routeMidpoint, snapRoute, type Point, type Route } from './edgePath.js';
 import { editableRoute, moveSegment, segmentHandles } from './editRoute.js';
@@ -36,6 +36,13 @@ export type FlowEdgeType = Edge<
     editing: boolean;
     /** Dónde se guarda lo que se ajuste (`layoutSlot`). */
     slot: string;
+    /**
+     * Las conexiones reales que lleva (`edgeKey`), si junta varias o toca una caja plegada
+     * (`collapse.ts`). Sin ellas, es la suya.
+     */
+    keys?: string[] | undefined;
+    /** Cuántas conexiones reales junta: con más de una se dice en la línea. */
+    count?: number | undefined;
   },
   'flow'
 >;
@@ -61,9 +68,11 @@ function FlowEdgeComponent({
   data,
 }: EdgeProps<FlowEdgeType>) {
   // La traza se indexa por origen y destino, no por el id de la conexión (puede ser un ARN).
-  const key = edgeKey(source, target);
-  const state = useEdgeState(key);
-  const dimmed = useEdgeDimmed(key);
+  const own = edgeKey(source, target);
+  const keys = useMemo(() => data?.keys ?? [own], [data?.keys, own]);
+  const state = useEdgesState(keys);
+  const dimmed = useEdgesDimmed(keys);
+  const count = data?.count ?? 1;
   const elkRoute = data?.route;
   const jumps = data?.jumps;
   // Mientras se arrastra un asa, la ruta que se ve es la de la vista previa.
@@ -100,7 +109,18 @@ function FlowEdgeComponent({
         path={path}
         className={`${STROKE[state]} ${dimmed ? 'edge-dimmed' : ''} ${data?.configured ? 'edge-configured' : ''} ${editing ? 'edge-editing' : ''}`}
       />
-      {active && <MovingMessage hopKey={key} path={path} labelX={labelX} labelY={labelY} />}
+      {active && <MovingMessage hopKeys={keys} path={path} labelX={labelX} labelY={labelY} />}
+      {!active && count > 1 && (
+        <EdgeLabelRenderer>
+          <div
+            className="nodrag nopan pointer-events-none absolute rounded-full border border-line bg-canvas px-1.5 font-mono text-[10px] text-muted"
+            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
+            title={`${count} conexiones juntas`}
+          >
+            ×{count}
+          </div>
+        </EdgeLabelRenderer>
+      )}
       {editing && data && (
         <SegmentHandles
           edgeId={id}
@@ -221,18 +241,18 @@ function SegmentHandles({
 
 /** El mensaje que viaja por la conexión y la etiqueta con su evento. */
 function MovingMessage({
-  hopKey,
+  hopKeys,
   path,
   labelX,
   labelY,
 }: {
-  hopKey: string;
+  hopKeys: readonly string[];
   path: string;
   labelX: number;
   labelY: number;
 }) {
   const label = useFlowStore((s) =>
-    s.inFlight && edgeKey(s.inFlight.from, s.inFlight.to) === hopKey
+    s.inFlight && hopKeys.includes(edgeKey(s.inFlight.from, s.inFlight.to))
       ? (s.inFlight.event ?? s.inFlight.transport)
       : null,
   );

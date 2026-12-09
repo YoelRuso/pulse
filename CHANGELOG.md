@@ -6,6 +6,16 @@ cambiar la API.
 
 ## [Sin publicar]
 
+### Añadido
+
+- Cajas plegables en «Por servicio» y «Por dominio». Una caja plegada es una tarjeta con lo que
+  tiene dentro («3 colas · 3 DLQ»), los mensajes en cola y un aviso si hay mensajes en sus DLQ. Sus
+  conexiones se juntan en una línea con su número (×3). Un clic la despliega y «Plegar», en la
+  cabecera de cada caja, la vuelve a plegar; también hay «Plegar todo» y «Desplegar todo».
+  «Por servicio» empieza con todo plegado y lo plegado se recuerda por proyecto y forma. Un
+  mensaje que pasa por una caja plegada la ilumina, y elegir un recurso que está dentro la
+  despliega (ADR 0015).
+
 ### Cambiado
 
 - «Por servicio» ordena también los proyectos sin servicios configurados: una cola que nadie

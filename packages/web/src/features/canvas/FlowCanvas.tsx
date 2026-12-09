@@ -28,12 +28,16 @@ import { useFlowStore } from '../../store/flow.js';
 import { touchedNodes } from '../../store/trace.js';
 import { useWorkbenchStore } from '../../store/workbench.js';
 import { canvasRoutes } from './canvasRoutes.js';
+import { boxSummary, FOLDED_EDGE, foldedBoxes, foldGraph, outerBoxes } from './collapse.js';
 import { DomainNode, type DomainNodeType } from './DomainNode.js';
 import { findJumps, type Route } from './edgePath.js';
 import { FlowEdge, type FlowEdgeType } from './FlowEdge.js';
 import { FocusNode } from './FocusNode.js';
+import { FoldedNode, type FoldedNodeType } from './FoldedNode.js';
 import { marginOf, membersBounds, refitBoxes, type Margin } from './groupBoxes.js';
 import {
+  FOLDED_HEIGHT,
+  FOLDED_WIDTH,
   GROUP_LABEL_SPACE,
   gridLayout,
   layoutGraph,
@@ -47,7 +51,7 @@ import { KIND_STYLES } from './nodeKinds.js';
 import { ResourceNode, type ResourceNodeType } from './ResourceNode.js';
 
 // Fuera del componente para que React Flow no los vea cambiar en cada render.
-const nodeTypes: NodeTypes = { resource: ResourceNode, domain: DomainNode };
+const nodeTypes: NodeTypes = { resource: ResourceNode, domain: DomainNode, folded: FoldedNode };
 const edgeTypes: EdgeTypes = { flow: FlowEdge };
 
 const ARIA_LABELS: Partial<AriaLabelConfig> = {
@@ -59,7 +63,10 @@ const ARIA_LABELS: Partial<AriaLabelConfig> = {
   'minimap.ariaLabel': 'Minimapa',
 };
 
-type CanvasNode = ResourceNodeType | DomainNodeType;
+type CanvasNode = ResourceNodeType | DomainNodeType | FoldedNodeType;
+
+/** Ninguna caja plegada. */
+const NONE: ReadonlySet<string> = new Set();
 type Padding = NonNullable<FitViewOptions['padding']>;
 
 /** Color del minimapa para los recursos que no ha tocado el recorrido en curso. */
@@ -99,51 +106,80 @@ function toNodes(
   groups: GroupBox[] = [],
   saved: SavedPositions = {},
   members: ReadonlyMap<string, readonly string[]> = new Map(),
+  folded: ReadonlySet<string> = NONE,
+  onFold?: (box: string) => void,
 ): CanvasNode[] {
   const membersOf = (box: string) =>
     graph.nodes
       .filter((n) => members.get(n.id)?.includes(box) && positions[n.id])
       .map((n) => positions[n.id]!);
+  const hidden = (id: string) => folded.has(members.get(id)?.[0] ?? '');
+  // Las cajas plegadas son una tarjeta: se arrastran como un recurso y se despliegan con un clic.
+  const cards = groups
+    .filter((g) => g.folded)
+    .map((g): FoldedNodeType => {
+      const inside = graph.nodes.filter((n) => members.get(n.id)?.[0] === g.id);
+      return {
+        id: g.id,
+        type: 'folded',
+        position: saved[g.id] ?? { x: g.x, y: g.y },
+        width: FOLDED_WIDTH,
+        height: FOLDED_HEIGHT,
+        ariaLabel: `${g.label} plegado: ${boxSummary(inside)}. Intro para desplegar`,
+        data: {
+          label: g.label,
+          note: g.note,
+          summary: boxSummary(inside),
+          members: inside.map((n) => n.id),
+          dlqs: inside.filter((n) => n.dlq).map((n) => n.id),
+        },
+      };
+    });
   // Las cajas van primero para quedar debajo de los recursos.
-  const boxes = groups.map((g): DomainNodeType => ({
-    id: g.id,
-    type: 'domain',
-    position: { x: g.x, y: g.y },
-    width: g.width,
-    height: g.height,
-    data: {
-      label: g.label,
-      count: g.count,
-      note: g.note,
-      section: g.parent !== null,
-      margin: (() => {
-        const min = g.parent === null ? MIN_MARGIN : MIN_SECTION_MARGIN;
-        const bounds = membersBounds(membersOf(g.id));
-        return bounds ? marginOf(g, bounds, min) : min;
-      })(),
-    },
-    draggable: false,
-    selectable: false,
-    focusable: false,
-    // Solo fondo: los clics pasan al lienzo (por ejemplo, para deseleccionar).
-    style: { pointerEvents: 'none' },
-  }));
-  const resources = graph.nodes.map((n): ResourceNodeType => ({
-    id: n.id,
-    type: 'resource',
-    position: saved[n.id] ?? positions[n.id] ?? n.position ?? { x: 0, y: 0 },
-    // El dominio también se anuncia: en «Por dominio» la caja solo se ve.
-    ariaLabel: `${KIND_STYLES[n.kind].name} ${n.label}${n.group ? `, dominio ${n.group}` : ''}`,
-    data: {
-      label: n.label,
-      subtitle: n.subtitle,
-      kind: n.kind,
-      // La marca la pone quien conoce la cola: el descubrimiento (por su RedrivePolicy) o el
-      // fixture. Adivinarla por el nombre fallaría con cualquier otra convención.
-      dlq: n.dlq ?? false,
-    },
-  }));
-  const nodes: CanvasNode[] = [...boxes, ...resources];
+  const boxes = groups
+    .filter((g) => !g.folded)
+    .map((g): DomainNodeType => ({
+      id: g.id,
+      type: 'domain',
+      position: { x: g.x, y: g.y },
+      width: g.width,
+      height: g.height,
+      data: {
+        label: g.label,
+        count: g.count,
+        note: g.note,
+        section: g.parent !== null,
+        onFold: g.parent === null && onFold ? () => onFold(g.id) : undefined,
+        margin: (() => {
+          const min = g.parent === null ? MIN_MARGIN : MIN_SECTION_MARGIN;
+          const bounds = membersBounds(membersOf(g.id));
+          return bounds ? marginOf(g, bounds, min) : min;
+        })(),
+      },
+      draggable: false,
+      selectable: false,
+      focusable: false,
+      // Solo fondo: los clics pasan al lienzo (por ejemplo, para deseleccionar).
+      style: { pointerEvents: 'none' },
+    }));
+  const resources = graph.nodes
+    .filter((n) => !hidden(n.id))
+    .map((n): ResourceNodeType => ({
+      id: n.id,
+      type: 'resource',
+      position: saved[n.id] ?? positions[n.id] ?? n.position ?? { x: 0, y: 0 },
+      // El dominio también se anuncia: en «Por dominio» la caja solo se ve.
+      ariaLabel: `${KIND_STYLES[n.kind].name} ${n.label}${n.group ? `, dominio ${n.group}` : ''}`,
+      data: {
+        label: n.label,
+        subtitle: n.subtitle,
+        kind: n.kind,
+        // La marca la pone quien conoce la cola: el descubrimiento (por su RedrivePolicy) o el
+        // fixture. Adivinarla por el nombre fallaría con cualquier otra convención.
+        dlq: n.dlq ?? false,
+      },
+    }));
+  const nodes: CanvasNode[] = [...boxes, ...cards, ...resources];
   return groups.length > 0 ? refitBoxes(nodes, members) : nodes;
 }
 
@@ -215,6 +251,15 @@ export function FlowCanvas({
   // La conexión elegida con un clic: enseña sus asas para ajustarla.
   const [editingEdge, setEditingEdge] = useState<string | null>(null);
   const savePositions = useCanvasLayoutStore((s) => s.savePositions);
+  const storedFolded = useCanvasLayoutStore((s) => s.folded[slot]);
+  const setFolded = useCanvasLayoutStore((s) => s.setFolded);
+  // Las cajas plegadas que se piden ahora; `appliedFolded`, las que ya están en el lienzo.
+  const folded = useMemo(
+    () => foldedBoxes(storedFolded, membership(graph, layoutMode), layoutMode),
+    [storedFolded, graph, layoutMode],
+  );
+  const foldedKey = [...folded].sort().join('\n');
+  const [appliedFolded, setAppliedFolded] = useState<ReadonlySet<string>>(NONE);
   const resetLayout = useCanvasLayoutStore((s) => s.reset);
   // Cambia con «Reordenar»: vuelve a pedir la disposición a ELK.
   const [relayout, setRelayout] = useState(0);
@@ -231,16 +276,20 @@ export function FlowCanvas({
   const [elkRoutes, setRoutes] = useState<Record<string, Route>>({});
   // Con los recursos donde están ahora: lo que se ha movido, y lo que cruza de un dominio a otro,
   // se traza rodeando recursos y cajas (`canvasRoutes.ts`).
+  const view = useMemo(
+    () => foldGraph(graph, members, appliedFolded),
+    [graph, members, appliedFolded],
+  );
   const edges = useMemo(() => {
     const routes = canvasRoutes(
-      graph.edges,
+      view.edges,
       nodes,
       elkRoutes,
       members.size > 0 ? members : null,
       manualRoutes,
     );
     const jumps = findJumps(routes);
-    return graph.edges.map((e): FlowEdgeType => ({
+    return view.edges.map((e): FlowEdgeType => ({
       id: e.id,
       source: e.source,
       target: e.target,
@@ -249,26 +298,67 @@ export function FlowCanvas({
       data: {
         route: routes[e.id],
         jumps: jumps[e.id] ?? [],
-        configured: e.origin === 'configured',
+        configured: e.configured,
         editing: e.id === editingEdge,
         slot,
+        // Solo si junta varias o toca una caja plegada: si no, la conexión es la suya.
+        keys: e.id.startsWith(FOLDED_EDGE) ? e.keys : undefined,
+        count: e.count,
       },
     }));
-  }, [graph, nodes, elkRoutes, members, manualRoutes, editingEdge, slot]);
+  }, [view, nodes, elkRoutes, members, manualRoutes, editingEdge, slot]);
+  const unfold = useCallback(
+    (box: string) => {
+      if (folded.has(box))
+        setFolded(
+          slot,
+          [...folded].filter((b) => b !== box),
+        );
+    },
+    [folded, setFolded, slot],
+  );
+  const fold = useCallback(
+    (box: string) => {
+      if (!folded.has(box)) setFolded(slot, [...folded, box]);
+    },
+    [folded, setFolded, slot],
+  );
+  // Si se elige un recurso que está dentro de una caja plegada (en la lista o en la ejecución),
+  // su caja se despliega para enseñarlo.
+  const selectedId = useFlowStore((s) => s.selectedNodeId);
+  useEffect(() => {
+    const box = selectedId === null ? undefined : view.hidden.get(selectedId);
+    if (box) unfold(box);
+  }, [selectedId, view, unfold]);
   const selectNode = useFlowStore((s) => s.selectNode);
+  // El botón «Plegar» de cada caja: con la lista de plegadas de ahora, sin volver a repartir.
+  const foldRef = useRef(fold);
+  useEffect(() => {
+    foldRef.current = fold;
+  }, [fold]);
 
   useEffect(() => {
     let cancelled = false;
     // Se lee al repartir, no se escucha: guardar un arrastre no tiene que volver a repartir.
     const saved = useCanvasLayoutStore.getState().saved[layoutSlot(layoutKey, layoutMode)];
-    layoutGraph(graph, layoutMode).then(
+    const folding = new Set(foldedKey ? foldedKey.split('\n') : []);
+    layoutGraph(graph, layoutMode, folding).then(
       (layout) => {
         if (cancelled || !layout) return;
         setNodes(
-          toNodes(graph, layout.positions, layout.groups, saved, membership(graph, layoutMode)),
+          toNodes(
+            graph,
+            layout.positions,
+            layout.groups,
+            saved,
+            membership(graph, layoutMode),
+            folding,
+            (box) => foldRef.current(box),
+          ),
         );
         setRoutes(layout.routes);
         setAppliedMode(layoutMode);
+        setAppliedFolded(folding);
       },
       (error: unknown) => {
         // Sin ELK el lienzo sigue siendo útil: una rejilla por columnas de tipo.
@@ -277,12 +367,13 @@ export function FlowCanvas({
         setNodes(toNodes(graph, gridLayout(graph), [], saved));
         setRoutes({});
         setAppliedMode(layoutMode);
+        setAppliedFolded(NONE);
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [graph, layoutMode, layoutKey, relayout, setNodes]);
+  }, [graph, layoutMode, layoutKey, relayout, foldedKey, setNodes]);
 
   const canvas = (
     <ReactFlow<CanvasNode, FlowEdgeType>
@@ -293,19 +384,22 @@ export function FlowCanvas({
       onNodesChange={onNodesChange}
       // Lo movido a mano se recuerda para este lienzo y esta forma de repartir.
       onNodeDragStop={(_event, _node, dragged) => {
-        const resources = dragged.filter((n) => n.type === 'resource');
+        const resources = dragged.filter((n) => n.type === 'resource' || n.type === 'folded');
         if (resources.length === 0) return;
         savePositions(slot, Object.fromEntries(resources.map((n) => [n.id, n.position])));
       }}
       onNodeClick={(_, node) => {
         setEditingEdge(null);
         if (node.type === 'resource') selectNode(node.id);
+        else if (node.type === 'folded') unfold(node.id);
       }}
       onEdgeClick={(_, edge) => setEditingEdge(edge.id)}
       // Con teclado (Intro o Espacio sobre un nodo) React Flow selecciona sin hacer clic.
       onSelectionChange={({ nodes: selected }) => {
         const first = selected.find((n) => n.type === 'resource');
         if (first) selectNode(first.id);
+        const card = selected.find((n) => n.type === 'folded');
+        if (card) unfold(card.id);
       }}
       onPaneClick={() => {
         if (editingEdge !== null) setEditingEdge(null);
@@ -328,6 +422,7 @@ export function FlowCanvas({
           zoomable
           className="pulse-minimap"
           nodeColor={(n) => {
+            if (n.type === 'folded') return '#8b95a3';
             if (n.type !== 'resource') return 'transparent';
             return touched.size === 0 || touched.has(n.id)
               ? KIND_STYLES[n.data.kind].fg
@@ -338,6 +433,8 @@ export function FlowCanvas({
         />
       )}
       <LayoutPicker
+        onFoldAll={members.size > 0 ? () => setFolded(slot, outerBoxes(members)) : undefined}
+        onUnfoldAll={members.size > 0 ? () => setFolded(slot, []) : undefined}
         onReset={
           moved
             ? () => {

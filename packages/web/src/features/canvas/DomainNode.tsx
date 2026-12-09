@@ -14,6 +14,8 @@ export type DomainNodeType = Node<
     note?: string | undefined;
     /** Subcaja de «Por servicio» (Publica, Colas, DLQ…): dentro de la caja de su servicio. */
     section: boolean;
+    /** Pliega la caja en una tarjeta (`collapse.ts`); solo en las cajas de primer nivel. */
+    onFold?: (() => void) | undefined;
     /** Hueco entre los recursos y el borde: con él se reajusta al moverlos (`groupBoxes.ts`). */
     margin: Margin;
   },
@@ -40,7 +42,7 @@ function DomainNodeComponent({ data }: NodeProps<DomainNodeType>) {
         className="flex items-center gap-2 rounded-t-xl border-b border-[#525c69]/70 bg-soft/[0.06] px-4"
         style={{ height: GROUP_LABEL_SPACE - 12 }}
       >
-        <p className="truncate text-xs font-semibold tracking-wide text-soft uppercase">
+        <p className="min-w-0 shrink truncate text-xs font-semibold tracking-wide text-soft uppercase">
           {data.label}
         </p>
         <span className="shrink-0 rounded-full bg-canvas/70 px-2 py-px font-mono text-[10px] text-muted">
@@ -48,11 +50,27 @@ function DomainNodeComponent({ data }: NodeProps<DomainNodeType>) {
         </span>
         {data.note && (
           <span
-            className="shrink-0 text-[10px] text-muted italic"
+            // Es lo primero que se corta: el nombre importa más.
+            className="min-w-0 shrink-[2] truncate text-[10px] text-muted italic"
             title="No está configurado: se deduce del nombre de sus colas"
           >
             {data.note}
           </span>
+        )}
+        {data.onFold && (
+          <button
+            type="button"
+            // La caja deja pasar los clics al lienzo; el botón no.
+            className="nodrag nopan pointer-events-auto ml-auto shrink-0 rounded px-1.5 py-0.5 text-[11px] text-muted hover:bg-soft/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            aria-label={`Plegar ${data.label}`}
+            title="Plegar en una tarjeta"
+            onClick={(e) => {
+              e.stopPropagation();
+              data.onFold?.();
+            }}
+          >
+            − Plegar
+          </button>
         )}
       </div>
     </div>

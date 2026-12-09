@@ -3,6 +3,7 @@
 // Cada nodo y cada conexión se suscriben a su propio trozo, así un salto no re-renderiza todo.
 import type { Hop, QueueStats, ServiceHealth } from '@pulse/shared';
 import { create } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
 import {
   EMPTY_STATS,
   deriveActivity,
@@ -178,3 +179,59 @@ export const edgeDimmed = (s: DimInput, key: string) => dimming(s) && !s.path?.e
 
 export const useNodeDimmed = (id: string) => useFlowStore((s) => nodeDimmed(s, id));
 export const useEdgeDimmed = (key: string) => useFlowStore((s) => edgeDimmed(s, key));
+
+/** De más a menos llamativo: una conexión que junta varias se pinta como la más viva. */
+const EDGE_RANK: Record<EdgeState, number> = {
+  'active-error': 4,
+  active: 3,
+  error: 2,
+  done: 1,
+  idle: 0,
+};
+
+/** El estado más vivo de varias conexiones (las que junta una caja plegada). */
+export function strongestEdgeState(states: readonly EdgeState[]): EdgeState {
+  return states.reduce<EdgeState>((a, b) => (EDGE_RANK[b] > EDGE_RANK[a] ? b : a), 'idle');
+}
+
+export const useEdgesState = (keys: readonly string[]) =>
+  useFlowStore((s) => strongestEdgeState(keys.map((k) => s.edgeStates[k] ?? 'idle')));
+export const useEdgesDimmed = (keys: readonly string[]) =>
+  useFlowStore((s) => keys.every((k) => edgeDimmed(s, k)));
+
+/** Lo que pasa dentro de una caja plegada, sumado: así la tarjeta avisa sin desplegarse. */
+export interface FoldedActivity {
+  activity: NodeActivity;
+  /** Mensajes esperando en sus colas, sin contar las DLQ. */
+  queued: number;
+  /** Mensajes en sus DLQ. */
+  inDlq: number;
+  /** Mensajes que han pasado por ella en el recorrido. */
+  count: number;
+  errors: number;
+  dimmed: boolean;
+}
+
+export const useFoldedActivity = (
+  members: readonly string[],
+  dlqs: readonly string[],
+): FoldedActivity =>
+  useFlowStore(
+    useShallow((s) => {
+      const activities = members.map((id) => s.activity[id] ?? 'idle');
+      const stats = members.map((id) => s.stats[id] ?? EMPTY_STATS);
+      const dlq = new Set(dlqs);
+      return {
+        activity: activities.includes('error')
+          ? 'error'
+          : activities.includes('running')
+            ? 'running'
+            : 'idle',
+        queued: members.reduce((n, id, i) => n + (dlq.has(id) ? 0 : stats[i]!.queued), 0),
+        inDlq: members.reduce((n, id, i) => n + (dlq.has(id) ? stats[i]!.queued : 0), 0),
+        count: stats.reduce((n, st) => n + (st.received || st.sent), 0),
+        errors: stats.reduce((n, st) => n + st.errors, 0),
+        dimmed: members.every((id) => nodeDimmed(s, id)),
+      };
+    }),
+  );
