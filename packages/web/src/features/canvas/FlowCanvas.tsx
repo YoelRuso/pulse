@@ -27,6 +27,7 @@ import { layoutSlot, useCanvasLayoutStore, type SavedPositions } from '../../sto
 import { useFlowStore } from '../../store/flow.js';
 import { touchedNodes } from '../../store/trace.js';
 import { useWorkbenchStore } from '../../store/workbench.js';
+import { canvasRoutes } from './canvasRoutes.js';
 import { DomainNode, type DomainNodeType } from './DomainNode.js';
 import { findJumps, type Route } from './edgePath.js';
 import { FlowEdge, type FlowEdgeType } from './FlowEdge.js';
@@ -212,9 +213,17 @@ export function FlowCanvas({
   );
   // Forma de repartir que ya está en el lienzo (la elegida puede estar aún calculándose).
   const [appliedMode, setAppliedMode] = useState<LayoutMode | null>(null);
-  // Rutas de ELK por id de conexión. Vacío si ELK falla: entonces se trazan en escalera.
-  const [routes, setRoutes] = useState<Record<string, Route>>({});
+  // Rutas de ELK por id de conexión. Vacío si ELK falla: entonces las traza el trazador propio.
+  const [elkRoutes, setRoutes] = useState<Record<string, Route>>({});
+  // Con los recursos donde están ahora: lo que se ha movido, y lo que cruza de un dominio a otro,
+  // se traza rodeando recursos y cajas (`canvasRoutes.ts`).
   const edges = useMemo(() => {
+    const routes = canvasRoutes(
+      graph.edges,
+      nodes,
+      elkRoutes,
+      appliedMode === 'domain' ? members : null,
+    );
     const jumps = findJumps(routes);
     return graph.edges.map((e): FlowEdgeType => ({
       id: e.id,
@@ -228,7 +237,7 @@ export function FlowCanvas({
         configured: e.origin === 'configured',
       },
     }));
-  }, [graph, routes]);
+  }, [graph, nodes, elkRoutes, appliedMode, members]);
   const selectNode = useFlowStore((s) => s.selectNode);
 
   useEffect(() => {

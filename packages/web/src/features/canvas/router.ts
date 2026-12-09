@@ -1,0 +1,312 @@
+// Trazador de conexiones propio: rutas en ángulo recto que rodean los recursos y las cajas de otros
+// dominios. ELK traza bien el reparto inicial, pero no sabe nada de lo que el usuario mueve
+// después ni de las cajas cuando una conexión salta de un dominio a otro; esto sí.
+//
+// Cómo funciona: los bordes de los obstáculos (inflados con un margen), los puntos de salida y
+// llegada y los huecos entre ellos dan una rejilla irregular de carriles. Sobre ella se busca con
+// A* el camino más corto, contando cada giro como un tramo extra: así sale la ruta con menos
+// esquinas que no atraviesa nada. Puro, sin React, para probarlo solo.
+import type { Point, Route } from './edgePath.js';
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface RouteRequest {
+  id: string;
+  /** Recurso de origen y de destino: sus cajas de dominio no estorban a esta conexión. */
+  source: string;
+  target: string;
+  /** Punto de salida (borde derecho del origen) y de llegada (borde izquierdo del destino). */
+  from: Point;
+  to: Point;
+}
+
+export interface Obstacle extends Rect {
+  id: string;
+  /** Una caja de dominio: no estorba a las conexiones que salen o llegan a algo de dentro. */
+  contains?: ReadonlySet<string>;
+}
+
+/** Hueco que se deja alrededor de cada recurso. */
+const NODE_PAD = 14;
+/** Hueco alrededor de las cajas: las conexiones pasan por el pasillo entre ellas. */
+const BOX_PAD = 10;
+/** Tramo recto al salir de un recurso y al llegar al siguiente, antes del primer giro. */
+export const STUB = 20;
+/** Lo que cuesta un giro, en píxeles de recorrido: prefiere rodeos cortos a escaleras. */
+const BEND_COST = 60;
+/** Lo que cuesta, por píxel, ir por un carril que ya usa una conexión de otro origen. */
+const SHARE_COST = 1.5;
+
+type Dir = 0 | 1 | 2 | 3; // derecha, abajo, izquierda, arriba
+const DX = [1, 0, -1, 0];
+const DY = [0, 1, 0, -1];
+
+const inflate = (r: Rect, pad: number): Rect => ({
+  x: r.x - pad,
+  y: r.y - pad,
+  width: r.width + 2 * pad,
+  height: r.height + 2 * pad,
+});
+
+/** Estrictamente dentro: el borde (ya inflado) es un carril válido. */
+const inside = (r: Rect, x: number, y: number) =>
+  x > r.x + 0.5 && x < r.x + r.width - 0.5 && y > r.y + 0.5 && y < r.y + r.height - 0.5;
+
+/** Valores únicos y ordenados, con el punto medio de cada hueco como carril extra. */
+function lanes(values: number[]): number[] {
+  const sorted = [...new Set(values.map((v) => Math.round(v)))].sort((a, b) => a - b);
+  const out: number[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const v = sorted[i]!;
+    out.push(v);
+    const next = sorted[i + 1];
+    if (next !== undefined && next - v > 2 * STUB) out.push(Math.round((v + next) / 2));
+  }
+  return out;
+}
+
+/** Primer índice cuyo valor es mayor o igual que `v` (los valores van ordenados). */
+function firstAbove(values: readonly number[], v: number): number {
+  let lo = 0;
+  let hi = values.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (values[mid]! < v) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Montículo binario mínimo de pares (prioridad, valor). */
+class Heap {
+  private keys: number[] = [];
+  private values: number[] = [];
+  get size() {
+    return this.keys.length;
+  }
+  push(key: number, value: number) {
+    const k = this.keys;
+    const v = this.values;
+    let i = k.length;
+    k.push(key);
+    v.push(value);
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (k[p]! <= key) break;
+      k[i] = k[p]!;
+      v[i] = v[p]!;
+      i = p;
+    }
+    k[i] = key;
+    v[i] = value;
+  }
+  pop(): number {
+    const k = this.keys;
+    const v = this.values;
+    const top = v[0]!;
+    const lastK = k.pop()!;
+    const lastV = v.pop()!;
+    if (k.length > 0) {
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1;
+        if (l >= k.length) break;
+        const r = l + 1;
+        const c = r < k.length && k[r]! < k[l]! ? r : l;
+        if (k[c]! >= lastK) break;
+        k[i] = k[c]!;
+        v[i] = v[c]!;
+        i = c;
+      }
+      k[i] = lastK;
+      v[i] = lastV;
+    }
+    return top;
+  }
+}
+
+/** Quita los puntos repetidos y los que están en medio de un tramo recto. */
+export function simplify(route: Route): Route {
+  const out: Point[] = [];
+  for (const p of route) {
+    const last = out.at(-1);
+    if (last && last.x === p.x && last.y === p.y) continue;
+    const prev = out.at(-2);
+    if (
+      prev &&
+      last &&
+      ((prev.x === last.x && last.x === p.x) || (prev.y === last.y && last.y === p.y))
+    ) {
+      out[out.length - 1] = p;
+      continue;
+    }
+    out.push(p);
+  }
+  return out;
+}
+
+/** Ruta en escalera, sin mirar obstáculos: por si no hay camino. */
+function stairs(from: Point, to: Point): Route {
+  const a = { x: from.x + STUB, y: from.y };
+  const b = { x: to.x - STUB, y: to.y };
+  if (a.x <= b.x) {
+    const mid = Math.round((a.x + b.x) / 2);
+    return simplify([from, { x: mid, y: from.y }, { x: mid, y: to.y }, to]);
+  }
+  const midY = Math.round((from.y + to.y) / 2);
+  return simplify([from, a, { x: a.x, y: midY }, { x: b.x, y: midY }, b, to]);
+}
+
+/**
+ * Traza cada conexión pedida rodeando los obstáculos. Las conexiones se trazan en orden; un carril
+ * que ya usa otra de distinto origen cuesta más, para que no se monten. Las que salen del mismo
+ * recurso sí comparten tronco.
+ */
+export function routeEdges(
+  requests: readonly RouteRequest[],
+  obstacles: readonly Obstacle[],
+): Record<string, Route> {
+  const routes: Record<string, Route> = {};
+  if (requests.length === 0) return routes;
+  const rects = obstacles.map((o) => ({
+    ...o,
+    box: inflate(o, o.contains ? BOX_PAD : NODE_PAD),
+  }));
+
+  const xs = lanes([
+    ...rects.flatMap((r) => [r.box.x, r.box.x + r.box.width]),
+    ...requests.flatMap((r) => [r.from.x + STUB, r.to.x - STUB]),
+  ]);
+  const ys = lanes([
+    ...rects.flatMap((r) => [r.box.y, r.box.y + r.box.height]),
+    ...requests.flatMap((r) => [r.from.y, r.to.y]),
+  ]);
+  const xIndex = new Map(xs.map((x, i) => [x, i]));
+  const yIndex = new Map(ys.map((y, i) => [y, i]));
+  const W = xs.length;
+  const H = ys.length;
+  // Carriles usados: por tramo entre dos puntos vecinos de la rejilla, qué orígenes pasan.
+  const used = new Map<number, Set<string>>();
+  const segKey = (p: number, dir: Dir) =>
+    dir === 0 || dir === 1 ? p * 2 + (dir & 1) : (p - (dir === 2 ? 1 : W)) * 2 + (dir & 1);
+
+  // Cuántos obstáculos tapan cada punto y cada tramo (`seg[segKey]`). Se cuenta una vez; cada
+  // conexión solo descuenta las cajas que no le estorban, en vez de mirar todo otra vez.
+  const cover = (r: Rect, sign: 1 | -1, cells: Int16Array, segs: Int16Array) => {
+    const i0 = firstAbove(xs, r.x);
+    const i1 = firstAbove(xs, r.x + r.width);
+    const j0 = firstAbove(ys, r.y);
+    const j1 = firstAbove(ys, r.y + r.height);
+    for (let j = Math.max(0, j0 - 1); j < Math.min(H, j1 + 1); j++) {
+      for (let i = Math.max(0, i0 - 1); i < Math.min(W, i1 + 1); i++) {
+        const p = j * W + i;
+        const x = xs[i]!;
+        const y = ys[j]!;
+        if (inside(r, x, y)) cells[p]! += sign;
+        if (i + 1 < W && inside(r, (x + xs[i + 1]!) / 2, y)) segs[p * 2]! += sign;
+        if (j + 1 < H && inside(r, x, (y + ys[j + 1]!) / 2)) segs[p * 2 + 1]! += sign;
+      }
+    }
+  };
+  const baseCells = new Int16Array(W * H);
+  const baseSegs = new Int16Array(W * H * 2);
+  for (const r of rects) cover(r.box, 1, baseCells, baseSegs);
+
+  for (const req of requests) {
+    // El origen y el destino también estorban: la ruta sale y entra por su tramo recto, que
+    // queda fuera, y no puede cruzarlos por en medio. Sus cajas de dominio, no.
+    const cells = baseCells.slice();
+    const segs = baseSegs.slice();
+    for (const r of rects) {
+      if (r.contains && (r.contains.has(req.source) || r.contains.has(req.target))) {
+        cover(r.box, -1, cells, segs);
+      }
+    }
+    const start = { x: Math.round(req.from.x + STUB), y: Math.round(req.from.y) };
+    const goal = { x: Math.round(req.to.x - STUB), y: Math.round(req.to.y) };
+    const sx = xIndex.get(start.x);
+    const sy = yIndex.get(start.y);
+    const gx = xIndex.get(goal.x);
+    const gy = yIndex.get(goal.y);
+    if (sx === undefined || sy === undefined || gx === undefined || gy === undefined) {
+      routes[req.id] = stairs(req.from, req.to);
+      continue;
+    }
+    const startP = sy * W + sx;
+    const goalP = gy * W + gx;
+
+    // Un punto está libre si no cae dentro de nada; el inicio y el final, siempre.
+    const free = (q: number) => q === startP || q === goalP || cells[q] === 0;
+
+    const best = new Float64Array(W * H * 4).fill(Infinity);
+    const from = new Int32Array(W * H * 4).fill(-1);
+    const heap = new Heap();
+    const h = (p: number) =>
+      Math.abs(xs[p % W]! - goal.x) + Math.abs(ys[Math.floor(p / W)]! - goal.y);
+    const startState = startP * 4 + 0;
+    best[startState] = 0;
+    heap.push(h(startP), startState);
+    let reached = -1;
+    while (heap.size > 0) {
+      const state = heap.pop();
+      const p = state >> 2;
+      const dir = (state & 3) as Dir;
+      const cost = best[state]!;
+      if (p === goalP) {
+        reached = state;
+        break;
+      }
+      const i = p % W;
+      const j = Math.floor(p / W);
+      for (let d = 0 as Dir; d < 4; d = (d + 1) as Dir) {
+        // No se da media vuelta.
+        if (d === ((dir + 2) & 3)) continue;
+        const ni = i + DX[d]!;
+        const nj = j + DY[d]!;
+        if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+        const q = nj * W + ni;
+        if (!free(q)) continue;
+        // Si el inicio o el final quedan dentro de algo (recursos muy juntos), se deja salir.
+        const trapped = (p === startP && cells[startP]! > 0) || (q === goalP && cells[goalP]! > 0);
+        if (segs[segKey(p, d)]! > 0 && !trapped) continue;
+        const length = Math.abs(xs[ni]! - xs[i]!) + Math.abs(ys[nj]! - ys[j]!);
+        const others = used.get(segKey(p, d));
+        const shared = others && !(others.size === 1 && others.has(req.source));
+        // Al destino se entra hacia la derecha: llegar en otra dirección es un giro más.
+        const arrival = q === goalP && d !== 0 ? BEND_COST : 0;
+        const step = length * (shared ? 1 + SHARE_COST : 1) + (d === dir ? 0 : BEND_COST) + arrival;
+        const next = q * 4 + d;
+        if (cost + step < best[next]!) {
+          best[next] = cost + step;
+          from[next] = state;
+          heap.push(cost + step + h(q), next);
+        }
+      }
+    }
+    if (reached < 0) {
+      routes[req.id] = stairs(req.from, req.to);
+      continue;
+    }
+    const points: Point[] = [];
+    for (let s = reached; s >= 0; s = from[s]!) {
+      const p = s >> 2;
+      points.push({ x: xs[p % W]!, y: ys[Math.floor(p / W)]! });
+      const prev = from[s]!;
+      if (prev >= 0) {
+        const pp = prev >> 2;
+        const d = (s & 3) as Dir;
+        const set = used.get(segKey(pp, d)) ?? new Set<string>();
+        set.add(req.source);
+        used.set(segKey(pp, d), set);
+      }
+    }
+    points.reverse();
+    routes[req.id] = simplify([req.from, ...points, req.to]);
+  }
+  return routes;
+}

@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest';
+import { canvasRoutes } from './canvasRoutes.js';
+import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
+
+const resource = (id: string, x: number, y: number) => ({
+  id,
+  type: 'resource',
+  position: { x, y },
+});
+const mid = NODE_HEIGHT / 2;
+const edge = { id: 'e', source: 'a', target: 'b' };
+const elk = {
+  e: [
+    { x: NODE_WIDTH, y: mid },
+    { x: 400, y: mid },
+  ],
+};
+
+describe('canvasRoutes', () => {
+  it('usa la ruta de ELK si los recursos siguen donde los dejó', () => {
+    const nodes = [resource('a', 0, 0), resource('b', 400, 0)];
+    expect(canvasRoutes([edge], nodes, elk, null).e).toBe(elk.e);
+  });
+
+  it('si se mueve un recurso, la traza de nuevo hasta donde está', () => {
+    const nodes = [resource('a', 0, 0), resource('b', 400, 300)];
+    const route = canvasRoutes([edge], nodes, elk, null).e;
+    expect(route).not.toBe(elk.e);
+    expect(route?.[0]).toEqual({ x: NODE_WIDTH, y: mid });
+    expect(route?.at(-1)).toEqual({ x: 400, y: 300 + mid });
+  });
+
+  it('entre dominios no usa la de ELK, aunque nada se haya movido', () => {
+    const nodes = [resource('a', 0, 0), resource('b', 400, 0)];
+    const members = new Map([
+      ['a', 'group:A'],
+      ['b', 'group:B'],
+    ]);
+    expect(canvasRoutes([edge], nodes, elk, members).e).not.toBe(elk.e);
+    const same = new Map([
+      ['a', 'group:A'],
+      ['b', 'group:A'],
+    ]);
+    expect(canvasRoutes([edge], nodes, elk, same).e).toBe(elk.e);
+  });
+
+  it('sin ruta de ELK también se traza', () => {
+    const nodes = [resource('a', 0, 0), resource('b', 400, 0)];
+    expect(canvasRoutes([edge], nodes, {}, null).e).toEqual([
+      { x: NODE_WIDTH, y: mid },
+      { x: 400, y: mid },
+    ]);
+  });
+
+  it('una conexión a un recurso que no está se queda sin ruta', () => {
+    expect(canvasRoutes([edge], [resource('a', 0, 0)], {}, null)).toEqual({});
+  });
+});

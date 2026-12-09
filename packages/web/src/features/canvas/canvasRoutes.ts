@@ -1,0 +1,83 @@
+// Qué ruta lleva cada conexión del lienzo, con los recursos donde están ahora. La de ELK vale
+// mientras sus dos extremos siguen donde ELK los dejó; si el usuario mueve uno, o la conexión
+// salta de un dominio a otro, la traza `router.ts` rodeando recursos y cajas. Puro.
+import type { Route } from './edgePath.js';
+import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
+import { routeEdges, type Obstacle, type RouteRequest } from './router.js';
+
+export interface CanvasEdge {
+  id: string;
+  source: string;
+  target: string;
+}
+
+export interface CanvasRect {
+  id: string;
+  type?: string | undefined;
+  position: { x: number; y: number };
+  width?: number | undefined;
+  height?: number | undefined;
+}
+
+/** Tolerancia para dar por buena la ruta de ELK: sus puertos están justo en el borde. */
+const SAME_POINT = 1;
+
+/**
+ * Rutas de todas las conexiones. `memberOf` (recurso → caja) solo va en «Por dominio»: entonces
+ * las conexiones entre cajas las traza siempre el trazador, que rodea las cajas de en medio.
+ */
+export function canvasRoutes(
+  edges: readonly CanvasEdge[],
+  nodes: readonly CanvasRect[],
+  elkRoutes: Readonly<Record<string, Route>>,
+  memberOf: ReadonlyMap<string, string> | null,
+): Record<string, Route> {
+  const resources = new Map(
+    nodes.filter((n) => n.type === 'resource').map((n) => [n.id, n.position]),
+  );
+  const routes: Record<string, Route> = {};
+  const requests: RouteRequest[] = [];
+  for (const e of edges) {
+    const s = resources.get(e.source);
+    const t = resources.get(e.target);
+    if (!s || !t) continue;
+    const from = { x: s.x + NODE_WIDTH, y: s.y + NODE_HEIGHT / 2 };
+    const to = { x: t.x, y: t.y + NODE_HEIGHT / 2 };
+    const elk = elkRoutes[e.id];
+    const crossing = memberOf !== null && memberOf.get(e.source) !== memberOf.get(e.target);
+    const first = elk?.[0];
+    const last = elk?.at(-1);
+    const fresh =
+      first &&
+      last &&
+      Math.abs(first.x - from.x) <= SAME_POINT &&
+      Math.abs(first.y - from.y) <= SAME_POINT &&
+      Math.abs(last.x - to.x) <= SAME_POINT &&
+      Math.abs(last.y - to.y) <= SAME_POINT;
+    if (elk && fresh && !crossing) routes[e.id] = elk;
+    else requests.push({ id: e.id, source: e.source, target: e.target, from, to });
+  }
+  if (requests.length === 0) return routes;
+
+  const obstacles: Obstacle[] = [];
+  for (const [id, p] of resources) {
+    obstacles.push({ id, x: p.x, y: p.y, width: NODE_WIDTH, height: NODE_HEIGHT });
+  }
+  if (memberOf) {
+    const contents = new Map<string, Set<string>>();
+    for (const [resource, box] of memberOf) {
+      contents.set(box, (contents.get(box) ?? new Set()).add(resource));
+    }
+    for (const n of nodes) {
+      if (n.type !== 'domain' || n.width === undefined || n.height === undefined) continue;
+      obstacles.push({
+        id: n.id,
+        ...n.position,
+        width: n.width,
+        height: n.height,
+        contains: contents.get(n.id) ?? new Set(),
+      });
+    }
+  }
+  return { ...routes, ...routeEdges(requests, obstacles) };
+}
