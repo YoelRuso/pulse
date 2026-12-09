@@ -6,6 +6,13 @@ cambiar la API.
 
 ## [Sin publicar]
 
+### Añadido
+
+- Vista «Por servicio»: cada servicio en su caja, con subcajas para lo que lo dispara, lo que
+  publica, las colas que lee y sus DLQ. Una cola va con quien la lee y su DLQ con ella; lo que no
+  es de ningún servicio va a una caja por su dominio. Las cajas se ordenan de quien publica a quien
+  lee, y caja y subcaja siguen a sus recursos al moverlos (ADR 0015).
+
 ## [0.5.0] - 2026-12-09
 
 La app de escritorio empieza en una pantalla de proyectos recientes, y un proyecto nuevo se

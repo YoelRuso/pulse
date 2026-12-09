@@ -68,18 +68,20 @@ const sameRect = (a: Rect, n: PlacedNode) =>
 
 /**
  * Ajusta cada caja (`type: 'domain'`, con `data.margin`) a los recursos que contiene según
- * `memberOf` (id de recurso → id de caja). Una caja que no cambia se devuelve tal cual, para que
- * React Flow no la vuelva a pintar.
+ * `memberOf` (id de recurso → las cajas que lo contienen, de fuera adentro). Cada caja se ajusta a
+ * todos sus recursos, también los de sus subcajas: como su margen ya cuenta el de la subcaja,
+ * caja y subcaja crecen a la vez. Una caja que no cambia se devuelve tal cual, para que React
+ * Flow no la vuelva a pintar.
  */
 export function refitBoxes<T extends PlacedNode>(
   nodes: readonly T[],
-  memberOf: ReadonlyMap<string, string>,
+  memberOf: ReadonlyMap<string, readonly string[]>,
 ): T[] {
   const members = new Map<string, { x: number; y: number }[]>();
   for (const n of nodes) {
-    const box = memberOf.get(n.id);
-    if (box === undefined) continue;
-    members.set(box, [...(members.get(box) ?? []), n.position]);
+    for (const box of memberOf.get(n.id) ?? []) {
+      members.set(box, [...(members.get(box) ?? []), n.position]);
+    }
   }
   let changed = false;
   const next = nodes.map((n) => {

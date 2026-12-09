@@ -33,13 +33,13 @@ describe('canvasRoutes', () => {
   it('entre dominios no usa la de ELK, aunque nada se haya movido', () => {
     const nodes = [resource('a', 0, 0), resource('b', 400, 0)];
     const members = new Map([
-      ['a', 'group:A'],
-      ['b', 'group:B'],
+      ['a', ['group:A']],
+      ['b', ['group:B']],
     ]);
     expect(canvasRoutes([edge], nodes, elk, members).e).not.toBe(elk.e);
     const same = new Map([
-      ['a', 'group:A'],
-      ['b', 'group:A'],
+      ['a', ['group:A']],
+      ['b', ['group:A']],
     ]);
     expect(canvasRoutes([edge], nodes, elk, same).e).toBe(elk.e);
   });

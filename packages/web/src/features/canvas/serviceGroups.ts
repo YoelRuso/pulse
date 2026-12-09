@@ -12,7 +12,7 @@
 import type { Graph, GraphNode } from '@pulse/shared';
 
 /** Subcajas de una caja, en el orden en que se pintan de izquierda a derecha. */
-export const SECTIONS = ['service', 'publishes', 'queues', 'dlq', 'other'] as const;
+export const SECTIONS = ['triggers', 'service', 'publishes', 'queues', 'dlq', 'other'] as const;
 export type Section = (typeof SECTIONS)[number];
 
 /** Por qué un recurso está en esa caja: se cuenta en el detalle del recurso. */
@@ -92,6 +92,8 @@ export function sectionOf(node: GraphNode): Section {
   if (node.kind === 'topic' || node.kind === 'eventbus' || node.kind === 'stream')
     return 'publishes';
   if (node.kind === 'queue') return node.dlq ? 'dlq' : 'queues';
+  // Lo que dispara al servicio va delante de él.
+  if (node.kind === 'schedule') return 'triggers';
   return 'other';
 }
 
@@ -185,7 +187,8 @@ export function serviceGroups(graph: Graph): ServiceLayout {
 
   // 6. Lo demás (programaciones, buckets…): con el dueño al que llama.
   for (const n of graph.nodes) {
-    if (placement.has(n.id) || sectionOf(n) !== 'other') continue;
+    const section = sectionOf(n);
+    if (placement.has(n.id) || (section !== 'other' && section !== 'triggers')) continue;
     const called = (succs.get(n.id) ?? []).map(boxOfNode).find((b) => b !== undefined);
     if (called) place(n, called, 'calls');
   }

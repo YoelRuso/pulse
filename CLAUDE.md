@@ -50,6 +50,7 @@ Monorepo con pnpm workspaces:
   - `src/store/`: almacén Zustand con la traza de saltos (`flow.ts`) y los cálculos puros sobre
     ella (`trace.ts`). El lienzo solo lee de aquí.
   - `src/features/canvas/`: lienzo, nodo de recurso, conexión animada y disposición con ELK.
+    `serviceGroups.ts` (puro) reparte la vista «Por servicio» en cajas y subcajas (ADR 0015).
   - `src/features/playback/`: el reproductor puro (`player.ts`) y sus tiempos (`timing.ts`), que
     comparten la simulación y el recorrido en vivo.
   - `src/features/simulation/`: fuente de datos «simulación». Contiene los escenarios
