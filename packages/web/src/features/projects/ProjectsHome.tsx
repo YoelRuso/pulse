@@ -3,28 +3,11 @@
 // disco. Las rutas no llegan a la ventana; cada proyecto viene con un id opaco (ADR 0005).
 import type { ProjectInfo, RecentProject } from '@pulse/shared';
 import { useEffect, useMemo, useState } from 'react';
-import { hasCustomTitleBar, projectApi } from '../../platform.js';
+import { projectApi } from '../../platform.js';
 import { useProjectStore } from '../../store/project.js';
 import { useWorkbenchStore } from '../../store/workbench.js';
 import { openedAgo } from './openedAgo.js';
-
-const Logo = () => (
-  <svg
-    width="26"
-    height="26"
-    viewBox="0 0 28 28"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    className="text-accent"
-    aria-hidden="true"
-  >
-    <circle cx="6" cy="14" r="3" />
-    <circle cx="22" cy="7" r="3" />
-    <circle cx="22" cy="21" r="3" />
-    <path d="M9 13l10-5M9 15l10 5" />
-  </svg>
-);
+import { ScreenHeader } from './ScreenHeader.js';
 
 const FolderIcon = () => (
   <svg
@@ -68,6 +51,7 @@ export function ProjectsHome() {
   const reloadProject = useProjectStore((s) => s.reload);
   const setDataSource = useWorkbenchStore((s) => s.setDataSource);
   const setHomeOpen = useWorkbenchStore((s) => s.setHomeOpen);
+  const setWizardOpen = useWorkbenchStore((s) => s.setWizardOpen);
   const now = new Date();
 
   useEffect(() => {
@@ -88,17 +72,17 @@ export function ProjectsHome() {
     reloadProject();
     setDataSource('live');
     setHomeOpen(false);
+    // Sin ninguna configuración, se ofrece el asistente (ADR 0014). «Ahora no» lo cierra.
+    api
+      .config()
+      .then((status) => status.source === null && setWizardOpen(true))
+      .catch(() => undefined);
   };
   const fail = (message: string) => () => setError(message);
 
   return (
     <div className="flex min-h-dvh flex-col lg:h-dvh">
-      <header
-        className={`flex items-center gap-2.5 border-b border-line bg-panel px-5 ${hasCustomTitleBar() ? 'titlebar h-14 pr-40' : 'py-3'}`}
-      >
-        <Logo />
-        <h1 className="text-base font-bold">Pulse</h1>
-      </header>
+      <ScreenHeader />
 
       <main className="flex-1 overflow-auto">
         <div className="mx-auto grid max-w-4xl gap-10 px-6 py-12 md:grid-cols-[1fr_17rem]">
@@ -228,6 +212,23 @@ export function ProjectsHome() {
                 <span>
                   <span className="block font-semibold text-ink">Volver a {openName}</span>
                   <span className="block text-[12px] text-muted">Sigue donde lo dejaste</span>
+                </span>
+              </button>
+            )}
+            {openName !== null && (
+              <button
+                type="button"
+                className={action}
+                onClick={() => {
+                  setHomeOpen(false);
+                  setWizardOpen(true);
+                }}
+              >
+                <span>
+                  <span className="block font-semibold text-ink">Configurar {openName}…</span>
+                  <span className="block text-[12px] text-muted">
+                    Servicios y conexiones que Pulse encuentra en la carpeta
+                  </span>
                 </span>
               </button>
             )}

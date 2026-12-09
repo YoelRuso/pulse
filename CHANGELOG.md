@@ -13,6 +13,12 @@ cambiar la API.
   `pulse.config.json`), «Abrir carpeta…» y la simulación. Se vuelve a ella con el botón Proyectos
   de la barra. Un proyecto se puede quitar de la lista sin tocar su carpeta. El último proyecto
   recordado por versiones anteriores pasa a la lista.
+- Asistente de configuración: al abrir un proyecto sin `pulse.config.json`, Pulse analiza su
+  carpeta (Spring Boot, Node, docker compose, Terraform) y propone sus servicios con puerto y ruta
+  de salud, las llamadas HTTP entre ellos, quién publica en qué tópico y quién consume qué cola, y
+  el endpoint y la región de LocalStack. Cada propuesta dice de qué fichero y línea sale. Lo que
+  se marca se guarda en Pulse, sin tocar el proyecto; «Exportar a pulse.config.json» lo escribe en
+  la raíz y pregunta antes de sustituir uno que ya exista (ADR 0014).
 
 ## [0.4.0] - 2026-12-09
 

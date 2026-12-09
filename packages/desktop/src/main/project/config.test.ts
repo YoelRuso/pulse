@@ -25,7 +25,11 @@ async function open(folder: string, setup?: (root: string) => Promise<void>) {
 describe('readProjectConfig', () => {
   it('sin fichero devuelve el nombre de la carpeta y ninguna configuración', async () => {
     const project = await open('sin-fichero');
-    expect(await readProjectConfig(project)).toEqual({ name: 'sin-fichero', config: null });
+    expect(await readProjectConfig(project)).toEqual({
+      name: 'sin-fichero',
+      config: null,
+      source: null,
+    });
   });
 
   it('lee un fichero válido y usa el nombre del fichero', async () => {
@@ -54,6 +58,7 @@ describe('readProjectConfig', () => {
       name: 'es-carpeta',
       config: null,
       issue: 'No se pudo leer pulse.config.json: no se puede abrir',
+      source: 'project',
     });
   });
 

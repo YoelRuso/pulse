@@ -2,10 +2,13 @@
 // (packages/desktop/src/preload). En el navegador no existe.
 import {
   DirListing,
+  ExportResult,
   FileContent,
   ProjectAnalysis,
+  ProjectConfigStatus,
   ProjectInfo,
   RecentProject,
+  type ProjectConfig,
 } from '@pulse/shared';
 
 interface ProjectBridge {
@@ -18,6 +21,9 @@ interface ProjectBridge {
   openRecent: (id: string) => Promise<unknown>;
   forget: (id: string) => Promise<unknown>;
   analyze: () => Promise<unknown>;
+  config: () => Promise<unknown>;
+  saveConfig: (config: unknown) => Promise<unknown>;
+  exportConfig: (overwrite: boolean) => Promise<unknown>;
 }
 
 export interface PulseBridge {
@@ -67,6 +73,14 @@ export function projectApi() {
     forget: async (id: string) => RecentProject.array().parse(await bridge.forget(id)),
     /** Lo que propone el análisis de la carpeta para su `pulse.config.json`. */
     analyze: async () => ProjectAnalysis.parse(await bridge.analyze()),
+    /** De dónde sale la configuración del proyecto abierto y cuál es (ADR 0014). */
+    config: async () => ProjectConfigStatus.parse(await bridge.config()),
+    /** Guarda en Pulse la configuración revisada en el asistente y la aplica. */
+    saveConfig: async (config: ProjectConfig) =>
+      ProjectConfigStatus.parse(await bridge.saveConfig(config)),
+    /** Escribe `pulse.config.json` en el proyecto; con `false` no pisa uno que ya exista. */
+    exportConfig: async (overwrite: boolean) =>
+      ExportResult.parse(await bridge.exportConfig(overwrite)),
   };
 }
 
