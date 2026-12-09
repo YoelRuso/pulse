@@ -10,10 +10,20 @@ import {
   type AriaLabelConfig,
   type EdgeTypes,
   type NodeTypes,
+  type OnNodesChange,
   type FitViewOptions,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+import { layoutSlot, useCanvasLayoutStore, type SavedPositions } from '../../store/canvasLayout.js';
 import { useFlowStore } from '../../store/flow.js';
 import { touchedNodes } from '../../store/trace.js';
 import { useWorkbenchStore } from '../../store/workbench.js';
@@ -21,7 +31,8 @@ import { DomainNode, type DomainNodeType } from './DomainNode.js';
 import { findJumps, type Route } from './edgePath.js';
 import { FlowEdge, type FlowEdgeType } from './FlowEdge.js';
 import { FocusNode } from './FocusNode.js';
-import { gridLayout, layoutGraph, type GroupBox } from './layout.js';
+import { marginOf, membersBounds, refitBoxes, type Margin } from './groupBoxes.js';
+import { boxIdOf, GROUP_LABEL_SPACE, gridLayout, layoutGraph, type GroupBox } from './layout.js';
 import type { LayoutMode } from './layoutModes.js';
 import { LayoutPicker } from './LayoutPicker.js';
 import { KIND_STYLES } from './nodeKinds.js';
@@ -65,11 +76,21 @@ function useSize(ref: React.RefObject<HTMLElement | null>): { width: number; hei
   return size;
 }
 
+/** Lo mínimo entre los recursos y el borde de una caja: el hueco del nombre arriba. */
+const MIN_MARGIN: Margin = { top: GROUP_LABEL_SPACE, right: 20, bottom: 20, left: 20 };
+
+/**
+ * Los nodos del lienzo. `saved` es lo que el usuario movió a mano: gana a lo que calculó ELK. Las
+ * cajas guardan el margen que les dio ELK y se ajustan a sus recursos ya colocados.
+ */
 function toNodes(
   graph: Graph,
   positions: Record<string, { x: number; y: number }>,
   groups: GroupBox[] = [],
+  saved: SavedPositions = {},
 ): CanvasNode[] {
+  const membersOf = (box: string) =>
+    graph.nodes.filter((n) => boxIdOf(n) === box && positions[n.id]).map((n) => positions[n.id]!);
   // Las cajas van primero para quedar debajo de los recursos.
   const boxes = groups.map((g): DomainNodeType => ({
     id: g.id,
@@ -77,7 +98,14 @@ function toNodes(
     position: { x: g.x, y: g.y },
     width: g.width,
     height: g.height,
-    data: { label: g.label, count: g.count },
+    data: {
+      label: g.label,
+      count: g.count,
+      margin: (() => {
+        const bounds = membersBounds(membersOf(g.id));
+        return bounds ? marginOf(g, bounds, MIN_MARGIN) : MIN_MARGIN;
+      })(),
+    },
     draggable: false,
     selectable: false,
     focusable: false,
@@ -87,7 +115,7 @@ function toNodes(
   const resources = graph.nodes.map((n): ResourceNodeType => ({
     id: n.id,
     type: 'resource',
-    position: positions[n.id] ?? n.position ?? { x: 0, y: 0 },
+    position: saved[n.id] ?? positions[n.id] ?? n.position ?? { x: 0, y: 0 },
     // El dominio también se anuncia: en «Por dominio» la caja solo se ve.
     ariaLabel: `${KIND_STYLES[n.kind].name} ${n.label}${n.group ? `, dominio ${n.group}` : ''}`,
     data: {
@@ -99,7 +127,13 @@ function toNodes(
       dlq: n.dlq ?? false,
     },
   }));
-  return [...boxes, ...resources];
+  const nodes: CanvasNode[] = [...boxes, ...resources];
+  return groups.length > 0 ? refitBoxes(nodes, memberMap(graph)) : nodes;
+}
+
+/** Caja de cada recurso en «Por dominio» (id de recurso → id de caja). */
+function memberMap(graph: Graph): Map<string, string> {
+  return new Map(graph.nodes.map((n) => [n.id, boxIdOf(n)]));
 }
 
 /**
@@ -127,10 +161,16 @@ function FitOnLayout({ mode, padding }: { mode: LayoutMode | null; padding: Padd
 
 export function FlowCanvas({
   graph,
+  layoutKey,
   dock,
   onDismiss,
 }: {
   graph: Graph;
+  /**
+   * Qué lienzo es (un proyecto, un escenario): lo que se mueve a mano se recuerda con esta clave y
+   * la forma de repartir.
+   */
+  layoutKey: string;
   /**
    * Lo que flota sobre la parte baja del lienzo (el reproductor de la simulación). El minimapa y
    * los controles suben lo que mida para no quedar debajo.
@@ -156,8 +196,20 @@ export function FlowCanvas({
     () => ({ x: '6%', top: '6%', bottom: dockHeight ? `${dockHeight + 24}px` : '6%' }),
     [dockHeight],
   );
-  const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>([]);
+  const [nodes, setNodes] = useNodesState<CanvasNode>([]);
   const layoutMode = useWorkbenchStore((s) => s.layoutMode);
+  const slot = layoutSlot(layoutKey, layoutMode);
+  const moved = useCanvasLayoutStore((s) => slot in s.saved);
+  const savePositions = useCanvasLayoutStore((s) => s.savePositions);
+  const resetLayout = useCanvasLayoutStore((s) => s.reset);
+  // Cambia con «Reordenar»: vuelve a pedir la disposición a ELK.
+  const [relayout, setRelayout] = useState(0);
+  const members = useMemo(() => memberMap(graph), [graph]);
+  // Las cajas siguen a sus recursos mientras se arrastran (en las otras formas no hay cajas).
+  const onNodesChange = useCallback<OnNodesChange<CanvasNode>>(
+    (changes) => setNodes((current) => refitBoxes(changes.applyTo(current), members)),
+    [members, setNodes],
+  );
   // Forma de repartir que ya está en el lienzo (la elegida puede estar aún calculándose).
   const [appliedMode, setAppliedMode] = useState<LayoutMode | null>(null);
   // Rutas de ELK por id de conexión. Vacío si ELK falla: entonces se trazan en escalera.
@@ -181,10 +233,12 @@ export function FlowCanvas({
 
   useEffect(() => {
     let cancelled = false;
+    // Se lee al repartir, no se escucha: guardar un arrastre no tiene que volver a repartir.
+    const saved = useCanvasLayoutStore.getState().saved[layoutSlot(layoutKey, layoutMode)];
     layoutGraph(graph, layoutMode).then(
       (layout) => {
         if (cancelled || !layout) return;
-        setNodes(toNodes(graph, layout.positions, layout.groups));
+        setNodes(toNodes(graph, layout.positions, layout.groups, saved));
         setRoutes(layout.routes);
         setAppliedMode(layoutMode);
       },
@@ -192,7 +246,7 @@ export function FlowCanvas({
         // Sin ELK el lienzo sigue siendo útil: una rejilla por columnas de tipo.
         console.error('No se pudo calcular la disposición', error);
         if (cancelled) return;
-        setNodes(toNodes(graph, gridLayout(graph)));
+        setNodes(toNodes(graph, gridLayout(graph), [], saved));
         setRoutes({});
         setAppliedMode(layoutMode);
       },
@@ -200,7 +254,7 @@ export function FlowCanvas({
     return () => {
       cancelled = true;
     };
-  }, [graph, layoutMode, setNodes]);
+  }, [graph, layoutMode, layoutKey, relayout, setNodes]);
 
   const canvas = (
     <ReactFlow<CanvasNode, FlowEdgeType>
@@ -209,6 +263,12 @@ export function FlowCanvas({
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
+      // Lo movido a mano se recuerda para este lienzo y esta forma de repartir.
+      onNodeDragStop={(_event, _node, dragged) => {
+        const resources = dragged.filter((n) => n.type === 'resource');
+        if (resources.length === 0) return;
+        savePositions(slot, Object.fromEntries(resources.map((n) => [n.id, n.position])));
+      }}
       onNodeClick={(_, node) => {
         if (node.type === 'resource') selectNode(node.id);
       }}
@@ -246,7 +306,16 @@ export function FlowCanvas({
           nodeBorderRadius={6}
         />
       )}
-      <LayoutPicker />
+      <LayoutPicker
+        onReset={
+          moved
+            ? () => {
+                resetLayout(slot);
+                setRelayout((n) => n + 1);
+              }
+            : undefined
+        }
+      />
       <FocusNode />
       <FitOnLayout mode={appliedMode} padding={fitPadding} />
     </ReactFlow>

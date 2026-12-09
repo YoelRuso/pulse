@@ -262,7 +262,7 @@ function domainGraph(graph: Graph, resource: (n: Graph['nodes'][number]) => ElkN
 }
 
 /** Id de la caja de un recurso en «Por dominio». */
-function boxIdOf(n: Graph['nodes'][number]): string {
+export function boxIdOf(n: Graph['nodes'][number]): string {
   return GROUP_PREFIX + (n.group || NO_DOMAIN);
 }
 
