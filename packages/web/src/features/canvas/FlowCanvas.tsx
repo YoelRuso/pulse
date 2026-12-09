@@ -114,6 +114,7 @@ function toNodes(
     data: {
       label: g.label,
       count: g.count,
+      note: g.note,
       section: g.parent !== null,
       margin: (() => {
         const min = g.parent === null ? MIN_MARGIN : MIN_SECTION_MARGIN;

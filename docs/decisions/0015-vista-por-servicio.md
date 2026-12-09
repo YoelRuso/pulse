@@ -38,6 +38,20 @@ En SQS, una cola es de quien la lee: su nombre suele empezar por el del servicio
 5. **La pertenencia a cajas pasa a ser una cadena** (caja y subcaja). Con ella las cajas siguen a
    sus recursos en los dos niveles, y el trazador sabe qué cajas no estorban a una conexión.
 
+## Servicios deducidos del nombre
+
+Sin servicios configurados, casi todo caía en cajas por dominio y las colas de un mismo servicio
+quedaban repartidas. Por eso:
+
+- Una cola que nadie conocido lee es del servicio de su primera palabra, salvo que esa palabra
+  esté en el nombre del tópico que la alimenta (sería el proyecto o el tema, como `urbanmove-`).
+  Esa caja no tiene nodo de servicio y su cabecera dice «deducido del nombre».
+- Un dominio que se llama como un servicio deducido va con él (su tópico pasa a «Publica»), y una
+  Lambda sola que lo nombra, también.
+- Cuando el servicio se configura con el asistente, él es el dueño y la deducción no hace falta.
+
+Además, después de ELK cada DLQ se pone a la altura de su cola y las subcajas se reajustan.
+
 ## Consecuencias
 
 - Cada servicio se ve con lo que publica, lo que lee y lo que falla. Las conexiones entre cajas

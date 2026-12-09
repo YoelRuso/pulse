@@ -6,6 +6,13 @@ cambiar la API.
 
 ## [Sin publicar]
 
+### Cambiado
+
+- «Por servicio» ordena también los proyectos sin servicios configurados: una cola que nadie
+  conocido lee va con el servicio de su primera palabra (`disponibilidad-reservas-queue` es de
+  «Disponibilidad»), y su caja lo indica con «deducido del nombre». Cada DLQ queda a la altura de
+  su cola, así la conexión entre las dos es recta (ADR 0015).
+
 ### Añadido
 
 - Vista «Por servicio»: cada servicio en su caja, con subcajas para lo que lo dispara, lo que
