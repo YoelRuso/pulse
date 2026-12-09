@@ -14,6 +14,10 @@ cambiar la API.
 - Trazador de conexiones propio: al mover un recurso, sus conexiones se vuelven a trazar en
   ángulo recto rodeando los demás recursos, y en «Por dominio» las que van de un dominio a otro
   pasan por los pasillos entre cajas en lugar de atravesarlas.
+- Conexiones que se ajustan a mano: con un clic en una conexión aparecen asas en sus tramos de
+  en medio, que se arrastran (o se mueven con las flechas) y la conexión sigue en ángulo recto.
+  Lo ajustado se recuerda con lo movido; doble clic o Supr en un asa la devuelve al trazado
+  automático, y «Reordenar» olvida todo.
 - Servicios propios en `pulse.config.json` (`extraNodes`), como los contenedores del proyecto, y
   conexiones que LocalStack no descubre (`extraEdges`), que se pintan discontinuas. Con una URL de
   salud local, el lienzo y el detalle dicen en vivo si el servicio responde, falla o no contesta

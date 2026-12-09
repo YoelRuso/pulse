@@ -1,7 +1,9 @@
 // Qué ruta lleva cada conexión del lienzo, con los recursos donde están ahora. La de ELK vale
 // mientras sus dos extremos siguen donde ELK los dejó; si el usuario mueve uno, o la conexión
-// salta de un dominio a otro, la traza `router.ts` rodeando recursos y cajas. Puro.
+// salta de un dominio a otro, la traza `router.ts` rodeando recursos y cajas. Lo que el usuario ha
+// ajustado a mano gana a todo y se adapta a donde estén sus recursos (`editRoute.ts`). Puro.
 import type { Route } from './edgePath.js';
+import { fitRoute } from './editRoute.js';
 import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 import { routeEdges, type Obstacle, type RouteRequest } from './router.js';
 
@@ -31,6 +33,7 @@ export function canvasRoutes(
   nodes: readonly CanvasRect[],
   elkRoutes: Readonly<Record<string, Route>>,
   memberOf: ReadonlyMap<string, string> | null,
+  manual: Readonly<Record<string, Route>> = {},
 ): Record<string, Route> {
   const resources = new Map(
     nodes.filter((n) => n.type === 'resource').map((n) => [n.id, n.position]),
@@ -43,6 +46,11 @@ export function canvasRoutes(
     if (!s || !t) continue;
     const from = { x: s.x + NODE_WIDTH, y: s.y + NODE_HEIGHT / 2 };
     const to = { x: t.x, y: t.y + NODE_HEIGHT / 2 };
+    const own = manual[e.id];
+    if (own) {
+      routes[e.id] = fitRoute(own, from, to);
+      continue;
+    }
     const elk = elkRoutes[e.id];
     const crossing = memberOf !== null && memberOf.get(e.source) !== memberOf.get(e.target);
     const first = elk?.[0];
