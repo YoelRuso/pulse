@@ -4,7 +4,9 @@
 //
 // Las reglas, en orden (las conexiones van en el sentido del mensaje):
 // - una Lambda cuyo nombre lleva el de un servicio es de ese servicio;
-// - una cola es de quien la lee; si no se sabe, del dueño cuyo nombre empieza la suya;
+// - una cola es de quien la lee; si no se sabe, del dueño cuyo nombre empieza la suya; si no hay
+//   ninguno, de un servicio deducido de esa primera palabra (`disponibilidad-reservas-queue` es
+//   de «Disponibilidad»), salvo que sea el tema del tópico que la alimenta;
 // - una DLQ es del dueño de la cola de la que sale;
 // - un tópico o un bus es de quien publica en él;
 // - una programación o un bucket, del dueño al que llama;
@@ -28,8 +30,10 @@ export type PlacementReason =
 export interface ServiceBox {
   id: string;
   label: string;
-  /** El nodo dueño; `null` en las cajas por dominio. */
+  /** El nodo dueño; `null` en las cajas por dominio y en las de un servicio deducido. */
   ownerId: string | null;
+  /** Servicio deducido del nombre de sus colas: no está configurado y no tiene nodo. */
+  inferred: boolean;
 }
 
 export interface Placement {
@@ -97,6 +101,8 @@ export function sectionOf(node: GraphNode): Section {
   return 'other';
 }
 
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 const isService = (n: GraphNode) => n.kind === 'container' || n.kind === 'app';
 
 export function serviceGroups(graph: Graph): ServiceLayout {
@@ -115,7 +121,7 @@ export function serviceGroups(graph: Graph): ServiceLayout {
 
   const addOwner = (node: GraphNode) => {
     const id = `svc:${node.id}`;
-    boxes.push({ id, label: node.label, ownerId: node.id });
+    boxes.push({ id, label: node.label, ownerId: node.id, inferred: false });
     ownerBox.set(node.id, id);
     placement.set(node.id, { box: id, section: 'service', reason: 'owner' });
   };
@@ -149,6 +155,27 @@ export function serviceGroups(graph: Graph): ServiceLayout {
     return scored[0]!.box;
   };
 
+  /**
+   * Un servicio que no está configurado, deducido de la primera palabra de la cola. No vale si esa
+   * palabra está en el nombre de quien la alimenta: en `urbanmove-pedidos-queue`, suscrita a
+   * `urbanmove-pedidos-events`, es el tema o el proyecto, no quien la lee.
+   */
+  const inferred = new Map<string, string>();
+  const inferredOwner = (queue: GraphNode): string | undefined => {
+    const first = words(queue.label)[0];
+    if (!first) return undefined;
+    const feeders = (preds.get(queue.id) ?? []).flatMap((id) => words(byId.get(id)?.label ?? ''));
+    if (feeders.some((w) => sameWord(w, first))) return undefined;
+    const key = first.replace(/e?s$/, '');
+    let box = inferred.get(key);
+    if (!box) {
+      box = `svc:~${key}`;
+      inferred.set(key, box);
+      boxes.push({ id: box, label: capitalize(first), ownerId: null, inferred: true });
+    }
+    return box;
+  };
+
   // 2. Las Lambdas: de un servicio si lo nombran; si no, dueñas de su propia caja.
   for (const n of graph.nodes) {
     if (n.kind !== 'lambda') continue;
@@ -163,9 +190,25 @@ export function serviceGroups(graph: Graph): ServiceLayout {
     const reader = (succs.get(n.id) ?? []).map(boxOfNode).find((b) => b !== undefined);
     if (reader) place(n, reader, 'reads');
     else {
-      const named = serviceByName(n.label, true);
+      const named = serviceByName(n.label, true) ?? inferredOwner(n);
       if (named) place(n, named, 'name');
     }
+  }
+
+  // Una Lambda que se quedó sola y nombra a un servicio deducido va con él, con lo que lee.
+  for (const box of [...boxes]) {
+    const lambda = box.ownerId === null ? undefined : byId.get(box.ownerId);
+    if (lambda?.kind !== 'lambda') continue;
+    const matches = [
+      ...new Set(words(lambda.label).map((w) => inferred.get(w.replace(/e?s$/, '')))),
+    ];
+    const target = matches.filter((m) => m !== undefined);
+    if (target.length !== 1) continue;
+    for (const [id, p] of placement) {
+      if (p.box === box.id)
+        placement.set(id, { ...p, box: target[0]!, reason: id === lambda.id ? 'name' : p.reason });
+    }
+    boxes.splice(boxes.indexOf(box), 1);
   }
 
   // 4. Las DLQ: con la cola de la que salen.
@@ -193,16 +236,22 @@ export function serviceGroups(graph: Graph): ServiceLayout {
     if (called) place(n, called, 'calls');
   }
 
-  // 7. Sin dueño: una caja por su dominio.
+  // 7. Sin dueño: una caja por su dominio. Si el dominio se llama como un servicio deducido, va
+  // con él: el tópico de «reservas» es del servicio que se deduce de las colas `reservas-*`.
   const domainBoxes = new Map<string, string>();
   for (const n of graph.nodes) {
     if (placement.has(n.id)) continue;
     const domain = n.group?.trim() || NO_DOMAIN;
+    const service = inferred.get(domain.toLowerCase().replace(/e?s$/, ''));
+    if (service) {
+      place(n, service, 'name');
+      continue;
+    }
     let box = domainBoxes.get(domain);
     if (!box) {
       box = `grp:${domain}`;
       domainBoxes.set(domain, box);
-      boxes.push({ id: box, label: domain, ownerId: null });
+      boxes.push({ id: box, label: domain, ownerId: null, inferred: false });
     }
     place(n, box, 'domain');
   }

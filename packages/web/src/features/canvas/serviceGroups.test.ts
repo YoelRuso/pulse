@@ -57,6 +57,7 @@ describe('serviceGroups', () => {
       id: 'svc:disponibilidad',
       label: 'Disponibilidad',
       ownerId: 'disponibilidad',
+      inferred: false,
     });
   });
 
@@ -113,7 +114,7 @@ describe('serviceGroups', () => {
       box: 'grp:Adquisiciones',
       reason: 'domain',
     });
-    expect(at('prueba-viajes-queue')).toMatchObject({ box: 'grp:Viajes', section: 'queues' });
+    expect(layout.boxes.find((b) => b.id === 'grp:Adquisiciones')?.inferred).toBe(false);
     expect(layout.boxes.find((b) => b.id === 'grp:Datalake')?.ownerId).toBeNull();
   });
 
@@ -139,7 +140,7 @@ describe('serviceGroups', () => {
       nodes: [
         node('orders', 'container', { label: 'order-service' }),
         node('payments', 'lambda', { label: 'payment-service-handler' }),
-        node('x', 'queue', { label: 'sin-grupo' }),
+        node('x', 'topic', { label: 'sin-grupo' }),
       ],
       edges: [],
     });
@@ -152,4 +153,48 @@ it('sectionOf por tipo', () => {
   expect(sectionOf(node('a', 'eventbus'))).toBe('publishes');
   expect(sectionOf(node('a', 'queue', { dlq: true }))).toBe('dlq');
   expect(sectionOf(node('a', 'bucket'))).toBe('other');
+});
+
+describe('servicios deducidos del nombre de sus colas', () => {
+  const layout = serviceGroups({
+    nodes: [
+      node('urbanmove-reservas-events', 'topic', { group: 'reservas' }),
+      node('urbanmove-viajes-events', 'topic', { group: 'viajes' }),
+      node('disponibilidad-reservas-queue', 'queue'),
+      node('disponibilidad-viajes-queue', 'queue'),
+      node('disponibilidad-viajes-dlq', 'queue', { dlq: true }),
+      node('reservas-viajes-queue', 'queue'),
+      node('urbanmove-viajes-consumer', 'queue', { group: 'viajes' }),
+    ],
+    edges: [
+      edge('urbanmove-reservas-events', 'disponibilidad-reservas-queue'),
+      edge('urbanmove-viajes-events', 'disponibilidad-viajes-queue'),
+      edge('urbanmove-viajes-events', 'reservas-viajes-queue'),
+      edge('urbanmove-viajes-events', 'urbanmove-viajes-consumer'),
+      edge('disponibilidad-viajes-queue', 'disponibilidad-viajes-dlq'),
+    ],
+  });
+  const at = (id: string) => layout.placement.get(id)?.box;
+
+  it('las colas que nadie conocido lee van con el servicio de su primera palabra', () => {
+    expect(at('disponibilidad-reservas-queue')).toBe('svc:~disponibilidad');
+    expect(at('disponibilidad-viajes-queue')).toBe('svc:~disponibilidad');
+    expect(at('disponibilidad-viajes-dlq')).toBe('svc:~disponibilidad');
+    expect(layout.boxes.find((b) => b.id === 'svc:~disponibilidad')).toEqual({
+      id: 'svc:~disponibilidad',
+      label: 'Disponibilidad',
+      ownerId: null,
+      inferred: true,
+    });
+  });
+
+  it('la primera palabra no vale si es la del tópico que la alimenta (proyecto o tema)', () => {
+    expect(at('urbanmove-viajes-consumer')).toBe('grp:viajes');
+  });
+
+  it('el dominio que se llama como un servicio deducido va con él', () => {
+    expect(at('reservas-viajes-queue')).toBe('svc:~reserva');
+    expect(at('urbanmove-reservas-events')).toBe('svc:~reserva');
+    expect(layout.placement.get('urbanmove-reservas-events')?.section).toBe('publishes');
+  });
 });

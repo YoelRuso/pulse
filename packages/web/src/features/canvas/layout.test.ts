@@ -1,7 +1,15 @@
 import ElkBundled from 'elkjs/lib/elk.bundled.js';
 import { describe, expect, it } from 'vitest';
 import { urbanMove } from '../simulation/fixture.js';
-import { NO_DOMAIN, buildElkGraph, gridLayout, membership, readLayout, routeOf } from './layout.js';
+import {
+  NO_DOMAIN,
+  alignDlqs,
+  buildElkGraph,
+  gridLayout,
+  membership,
+  readLayout,
+  routeOf,
+} from './layout.js';
 import type { LayoutMode } from './layoutModes.js';
 import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 
@@ -193,6 +201,19 @@ describe('casos límite de la disposición', () => {
 });
 
 describe('por servicio', () => {
+  it('cada DLQ queda a la altura de su cola, y su subcaja y su caja la siguen conteniendo', async () => {
+    const before = await layout('service');
+    const result = alignDlqs(before, graph);
+    expect(result.positions['q-dlq']!.y).toBe(result.positions['q-hist']!.y);
+    const box = new Map(result.groups.map((g) => [g.id, g]));
+    const [outer, section] = membership(graph, 'service').get('q-dlq')!;
+    for (const id of [section!, outer!]) {
+      const b = box.get(id)!;
+      const r = result.positions['q-dlq']!;
+      expect(r.y >= b.y && r.y + NODE_HEIGHT <= b.y + b.height, id).toBe(true);
+    }
+  });
+
   const inside = (
     r: { x: number; y: number },
     b: { x: number; y: number; width: number; height: number },

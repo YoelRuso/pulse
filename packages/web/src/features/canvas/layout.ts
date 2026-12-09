@@ -23,6 +23,8 @@ export interface GroupBox {
   count: number;
   /** La caja que la contiene: en «Por servicio», las subcajas están dentro de su servicio. */
   parent: string | null;
+  /** Aclaración junto al nombre, como «deducido del nombre». */
+  note?: string | undefined;
   x: number;
   y: number;
   width: number;
@@ -296,14 +298,14 @@ function domainGraph(graph: Graph, resource: (n: Graph['nodes'][number]) => ElkN
  */
 function serviceGraph(graph: Graph, resource: (n: Graph['nodes'][number]) => ElkNode): ElkNode {
   const { boxes, placement } = serviceGroups(graph);
-  const owned = new Map(boxes.map((b) => [b.id, b.ownerId !== null]));
+  const owned = new Map(boxes.map((b) => [b.id, b.ownerId !== null || b.inferred]));
   const sections = new Map<string, ElkNode & { children: ElkNode[] }>();
   const boxNodes = new Map(
     boxes.map((b) => [
       b.id,
       {
         id: b.id,
-        labels: [{ text: b.label }],
+        labels: [{ text: b.label }, ...(b.inferred ? [{ text: 'deducido del nombre' }] : [])],
         children: [] as ElkNode[],
         layoutOptions: {
           ...OPTIONS,
@@ -438,6 +440,7 @@ export function readLayout(result: ElkNode, graph: Graph): Layout {
         label: child.labels?.[0]?.text ?? NO_DOMAIN,
         count: countResources(child),
         parent,
+        note: child.labels?.[1]?.text,
         x,
         y,
         width: child.width ?? 0,
@@ -458,6 +461,59 @@ export function readLayout(result: ElkNode, graph: Graph): Layout {
 }
 
 /**
+ * En «Por servicio», cada DLQ a la altura de la cola de la que sale: la conexión entre las dos
+ * queda recta y no cruza a las demás. ELK apila cada subcaja por su cuenta y no lo sabe hacer.
+ * Después se vuelven a ajustar las subcajas y las cajas a lo que tienen dentro. Puro.
+ */
+export function alignDlqs(layout: Layout, graph: Graph): Layout {
+  const members = membership(graph, 'service');
+  const positions = { ...layout.positions };
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const taken = new Set<string>();
+  for (const e of graph.edges) {
+    const dlq = byId.get(e.target);
+    const queue = byId.get(e.source);
+    if (!dlq?.dlq || queue?.kind !== 'queue' || taken.has(dlq.id)) continue;
+    const from = positions[queue.id];
+    const to = positions[dlq.id];
+    if (!from || !to || members.get(queue.id)?.[0] !== members.get(dlq.id)?.[0]) continue;
+    positions[dlq.id] = { x: to.x, y: from.y };
+    taken.add(dlq.id);
+  }
+  if (taken.size === 0) return layout;
+
+  // Las subcajas, a lo que tienen dentro; las cajas, a sus subcajas. Con el mismo relleno que ELK.
+  const inside = new Map<string, { x: number; y: number }[]>();
+  for (const [id, chain] of members) {
+    const p = positions[id];
+    const section = chain[1];
+    if (p && section) inside.set(section, [...(inside.get(section) ?? []), p]);
+  }
+  const fit = (rects: { x: number; y: number; width: number; height: number }[]) => ({
+    x: Math.min(...rects.map((r) => r.x)),
+    y: Math.min(...rects.map((r) => r.y)),
+    right: Math.max(...rects.map((r) => r.x + r.width)),
+    bottom: Math.max(...rects.map((r) => r.y + r.height)),
+  });
+  const groups = layout.groups.map((g) => {
+    const points = inside.get(g.id);
+    if (g.parent === null || !points) return g;
+    const b = fit(points.map((p) => ({ ...p, width: NODE_WIDTH, height: NODE_HEIGHT })));
+    const y = b.y - SECTION_LABEL_SPACE;
+    return { ...g, x: b.x - 12, y, width: b.right - b.x + 24, height: b.bottom + 12 - y };
+  });
+  const result = groups.map((g) => {
+    if (g.parent !== null) return g;
+    const children = groups.filter((c) => c.parent === g.id);
+    if (children.length === 0) return g;
+    const b = fit(children);
+    const y = b.y - GROUP_LABEL_SPACE;
+    return { ...g, x: b.x - 16, y, width: b.right - b.x + 32, height: b.bottom + 16 - y };
+  });
+  return { ...layout, positions, groups: result };
+}
+
+/**
  * Calcula la disposición del grafo en la forma pedida. Si llega otra petición antes de
  * terminar, el resultado viejo se descarta (devuelve `null`).
  */
@@ -468,5 +524,6 @@ export async function layoutGraph(graph: Graph, mode: LayoutMode): Promise<Layou
   if (dropped > 0) console.warn(`${dropped} conexiones apuntan a recursos desconocidos: sin ruta`);
   const result = await elk.layout(buildElkGraph(graph, mode));
   if (request !== latest) return null;
-  return readLayout(result, graph);
+  const layout = readLayout(result, graph);
+  return mode === 'service' ? alignDlqs(layout, graph) : layout;
 }

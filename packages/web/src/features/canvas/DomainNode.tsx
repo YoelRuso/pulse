@@ -10,6 +10,8 @@ export type DomainNodeType = Node<
   {
     label: string;
     count: number;
+    /** Aclaración junto al nombre: un servicio deducido del nombre de sus colas. */
+    note?: string | undefined;
     /** Subcaja de «Por servicio» (Publica, Colas, DLQ…): dentro de la caja de su servicio. */
     section: boolean;
     /** Hueco entre los recursos y el borde: con él se reajusta al moverlos (`groupBoxes.ts`). */
@@ -44,6 +46,14 @@ function DomainNodeComponent({ data }: NodeProps<DomainNodeType>) {
         <span className="shrink-0 rounded-full bg-canvas/70 px-2 py-px font-mono text-[10px] text-muted">
           {data.count} {data.count === 1 ? 'recurso' : 'recursos'}
         </span>
+        {data.note && (
+          <span
+            className="shrink-0 text-[10px] text-muted italic"
+            title="No está configurado: se deduce del nombre de sus colas"
+          >
+            {data.note}
+          </span>
+        )}
       </div>
     </div>
   );
