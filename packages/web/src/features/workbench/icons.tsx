@@ -11,6 +11,13 @@ const base = {
   'aria-hidden': true,
 };
 
+export const HomeIcon = () => (
+  <svg {...base}>
+    <path d="M3 9.5 10 3.5l7 6" />
+    <path d="M5 8v8.5h3.5v-5h3v5H15V8" />
+  </svg>
+);
+
 export const ScenariosIcon = () => (
   <svg {...base}>
     <circle cx="10" cy="10" r="7.5" />

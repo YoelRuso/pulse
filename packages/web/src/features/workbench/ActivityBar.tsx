@@ -5,8 +5,10 @@ import {
   type SideView,
   type SourceView,
 } from '../../store/workbench.js';
+import { isDesktop } from '../../platform.js';
 import {
   ConnectionIcon,
+  HomeIcon,
   ExecutionsIcon,
   ResourcesIcon,
   ScenariosIcon,
@@ -36,6 +38,7 @@ export function ActivityBar({
   const sideOpen = useWorkbenchStore((s) => s.sideOpen);
   const toggleSideView = useWorkbenchStore((s) => s.toggleSideView);
   const setSideOpen = useWorkbenchStore((s) => s.setSideOpen);
+  const setHomeOpen = useWorkbenchStore((s) => s.setHomeOpen);
   const vertical = orientation === 'vertical';
 
   return (
@@ -43,6 +46,23 @@ export function ActivityBar({
       aria-label="Herramientas"
       className={`flex shrink-0 gap-1 border-line bg-panel p-1 ${vertical ? 'w-12 flex-col items-center border-r' : 'items-center border-b'}`}
     >
+      {isDesktop() && (
+        <>
+          <button
+            type="button"
+            aria-label="Proyectos"
+            title="Proyectos: vuelve a la lista de proyectos recientes"
+            onClick={() => setHomeOpen(true)}
+            className={`${button} text-muted hover:text-soft`}
+          >
+            <HomeIcon />
+          </button>
+          <span
+            aria-hidden="true"
+            className={`bg-line ${vertical ? 'my-1 h-px w-6' : 'mx-1 h-6 w-px'}`}
+          />
+        </>
+      )}
       {VIEWS.filter((v) => v.id === 'resources' || available.includes(v.id)).map((v) => {
         const active = sideOpen && sideView === v.id;
         return (

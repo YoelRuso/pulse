@@ -38,8 +38,10 @@ ni para escribir.
     enlace `notas.txt → .env` también se oculta;
   - las claves y certificados privados (`*.pem`, `*.key`, `id_rsa*`…) no se leen.
 - **La ventana también valida** con Zod lo que recibe por IPC.
-- **El proyecto se recuerda** en `userData/project.json` y se reabre al arrancar si la carpeta
-  sigue existiendo.
+- **Los proyectos recientes se recuerdan** en `userData/recent-projects.json` (antes solo el
+  último, en `project.json`, que se migra). Al arrancar no se abre ninguno: la ventana enseña la
+  pantalla de proyectos. Cada reciente le llega con un id opaco (un hash de la ruta), su nombre y
+  el de la carpeta que lo contiene; para abrirlo devuelve el id, nunca una ruta.
 - **Para las E2E**, `PULSE_E2E_PROJECT` fija un proyecto sin pasar por el diálogo. Solo se lee si
   la app no está empaquetada.
 - **Resaltado con Shiki,** con el motor de expresiones regulares de JavaScript, sin WASM, así la CSP

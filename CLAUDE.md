@@ -81,6 +81,9 @@ Monorepo con pnpm workspaces:
   - `src/features/files/`: pestaña Archivos. Contiene el árbol ARIA (`treeKeys.ts` es la lógica
     pura del teclado), el visor de solo lectura y el resaltado con Shiki (`highlight.ts`, cargado
     bajo demanda).
+  - `src/features/projects/`: pantalla de inicio de la app de escritorio (`ProjectsHome.tsx`):
+    proyectos recientes, «Abrir carpeta…» y la simulación. Se vuelve a ella con el botón Proyectos
+    de la barra de actividad (`homeOpen` en `store/workbench.ts`).
   - `src/store/project.ts`: el proyecto abierto y las pestañas centrales, que se gestionan en
     `CenterTabs.tsx`.
   - `src/store/workbench.ts`: estado de la interfaz, guardado en localStorage. Es independiente de
@@ -93,8 +96,9 @@ Monorepo con pnpm workspaces:
   ventana. El preload (`src/preload/`) solo expone `window.pulse`. La política de navegación está
   en `security.ts`. Los E2E (`e2e/`) lanzan la app compilada.
   - `src/main/project/`: lectura del proyecto observado por IPC (ADR 0005). Contiene `access.ts`
-    (todo queda dentro de la carpeta elegida), `secrets.ts` (oculta los valores de `.env`) e
-    `ipc.ts` (los canales). `config.ts` lee el `pulse.config.json` con `ProjectAccess` y se lo pasa al
+    (todo queda dentro de la carpeta elegida), `secrets.ts` (oculta los valores de `.env`),
+    `recent.ts` (los proyectos recientes, en la carpeta de datos de la app; la ventana solo ve un
+    id opaco, el nombre y la carpeta que lo contiene) e `ipc.ts` (los canales). `config.ts` lee el `pulse.config.json` con `ProjectAccess` y se lo pasa al
     backend al abrir el proyecto y con `project:reload` (ADR 0013).
 - `infra/localstack`: arquitectura de ejemplo (EventBridge → SNS → SQS con DLQ → Lambda, más un
   bucket S3 y una programación de Scheduler) que se crea al arrancar LocalStack. Es lo que Pulse observa durante el desarrollo.

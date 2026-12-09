@@ -33,6 +33,23 @@ export const ProjectInfo = z.object({
 });
 export type ProjectInfo = z.infer<typeof ProjectInfo>;
 
+/** Id opaco de un proyecto reciente: la ventana lo devuelve para abrirlo sin ver la ruta. */
+export const RecentProjectId = z.string().regex(/^[0-9a-f]{16}$/);
+
+/** Un proyecto de la pantalla de inicio. */
+export const RecentProject = z.object({
+  id: RecentProjectId,
+  name: z.string(),
+  /** La carpeta que lo contiene (solo su nombre), para distinguir dos con el mismo nombre. */
+  location: z.string(),
+  openedAt: z.iso.datetime(),
+  /** La carpeta sigue existiendo. */
+  available: z.boolean(),
+  /** Tiene `pulse.config.json` en la raíz (ADR 0013). */
+  configured: z.boolean(),
+});
+export type RecentProject = z.infer<typeof RecentProject>;
+
 export const DirEntry = z.object({
   name: z.string(),
   path: RelativePath,

@@ -6,6 +6,7 @@ import { Connection } from '@pulse/shared';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { isLayoutMode, type LayoutMode } from '../features/canvas/layoutModes.js';
+import { isDesktop } from '../platform.js';
 
 export type SideView = 'scenarios' | 'executions' | 'resources' | 'connection';
 /** De dónde sale lo que se pinta: los escenarios de ejemplo o LocalStack a través del backend. */
@@ -26,6 +27,8 @@ export interface WorkbenchState {
   /** Nodo que el lienzo tiene que centrar; `focusSeq` cambia en cada petición. */
   focusNodeId: string | null;
   focusSeq: number;
+  /** La pantalla de proyectos de la app de escritorio, en lugar de la mesa de trabajo. */
+  homeOpen: boolean;
 }
 
 export interface WorkbenchActions {
@@ -40,6 +43,7 @@ export interface WorkbenchActions {
   /** Al elegir un recurso se muestra su detalle (abriendo el panel si estaba plegado). */
   showDetail: () => void;
   focusNode: (id: string) => void;
+  setHomeOpen: (open: boolean) => void;
 }
 
 export const INITIAL_WORKBENCH: WorkbenchState = {
@@ -54,6 +58,7 @@ export const INITIAL_WORKBENCH: WorkbenchState = {
   layoutMode: 'kind',
   focusNodeId: null,
   focusSeq: 0,
+  homeOpen: false,
 };
 
 /** Vistas que solo existen con una fuente de datos: escenarios en simulación, conexión en vivo. */
@@ -99,6 +104,8 @@ export const useWorkbenchStore = create<WorkbenchState & WorkbenchActions>()(
   persist(
     (set) => ({
       ...INITIAL_WORKBENCH,
+      // En la app de escritorio se empieza eligiendo proyecto. No se guarda.
+      homeOpen: isDesktop(),
       toggleSideView: (view) => set((s) => workbenchReducers.toggleSideView(s, view)),
       setDataSource: (dataSource) => set({ dataSource }),
       setSavedConnection: (savedConnection) => set({ savedConnection }),
@@ -108,6 +115,7 @@ export const useWorkbenchStore = create<WorkbenchState & WorkbenchActions>()(
       setLayoutMode: (layoutMode) => set({ layoutMode }),
       showDetail: () => set(workbenchReducers.showDetail()),
       focusNode: (id) => set((s) => workbenchReducers.focusNode(s, id)),
+      setHomeOpen: (homeOpen) => set({ homeOpen }),
     }),
     {
       name: 'pulse-workbench',
