@@ -3,10 +3,12 @@
 // lo que recibe; la ruta absoluta del proyecto nunca se envía a la ventana. Los recientes de la
 // pantalla de inicio le llegan con un id opaco (`recent.ts`).
 import type { ProjectLoad } from '@pulse/server';
-import { RecentProjectId, RelativePath, type ProjectInfo } from '@pulse/shared';
+import { ProjectAnalysis, RecentProjectId, RelativePath, type ProjectInfo } from '@pulse/shared';
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { isAllowedNavigation } from '../security.js';
 import { ProjectAccess } from './access.js';
+import { collectProject } from './analyze/collect.js';
+import { analyzeProject } from './analyze/detect.js';
 import { readProjectConfig } from './config.js';
 import {
   describeRecent,
@@ -26,6 +28,7 @@ export const PROJECT_CHANNELS = {
   recent: 'project:recent',
   openRecent: 'project:open-recent',
   forget: 'project:forget',
+  analyze: 'project:analyze',
 } as const;
 
 export interface ProjectIpcOptions {
@@ -149,6 +152,11 @@ export function registerProjectIpc({
     await ready;
     await applyConfig();
     return info();
+  });
+
+  // Analiza el proyecto abierto para proponer su pulse.config.json. Solo lee, como los demás.
+  handle(PROJECT_CHANNELS.analyze, async () => {
+    return ProjectAnalysis.parse(analyzeProject(await collectProject(await current())));
   });
 
   handle(PROJECT_CHANNELS.list, async (_event, dir: unknown) => {

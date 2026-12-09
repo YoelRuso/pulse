@@ -1,6 +1,12 @@
 // Dónde corre el front: en la app de escritorio el preload expone `window.pulse`
 // (packages/desktop/src/preload). En el navegador no existe.
-import { DirListing, FileContent, ProjectInfo, RecentProject } from '@pulse/shared';
+import {
+  DirListing,
+  FileContent,
+  ProjectAnalysis,
+  ProjectInfo,
+  RecentProject,
+} from '@pulse/shared';
 
 interface ProjectBridge {
   open: () => Promise<unknown>;
@@ -11,6 +17,7 @@ interface ProjectBridge {
   recent: () => Promise<unknown>;
   openRecent: (id: string) => Promise<unknown>;
   forget: (id: string) => Promise<unknown>;
+  analyze: () => Promise<unknown>;
 }
 
 export interface PulseBridge {
@@ -58,6 +65,8 @@ export function projectApi() {
     openRecent: async (id: string) => nullableInfo.parse(await bridge.openRecent(id)),
     /** Lo quita de la lista; la carpeta no se toca. */
     forget: async (id: string) => RecentProject.array().parse(await bridge.forget(id)),
+    /** Lo que propone el análisis de la carpeta para su `pulse.config.json`. */
+    analyze: async () => ProjectAnalysis.parse(await bridge.analyze()),
   };
 }
 

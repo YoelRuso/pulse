@@ -100,6 +100,10 @@ Monorepo con pnpm workspaces:
     `recent.ts` (los proyectos recientes, en la carpeta de datos de la app; la ventana solo ve un
     id opaco, el nombre y la carpeta que lo contiene) e `ipc.ts` (los canales). `config.ts` lee el `pulse.config.json` con `ProjectAccess` y se lo pasa al
     backend al abrir el proyecto y con `project:reload` (ADR 0013).
+    `analyze/` propone un `pulse.config.json` (canal `project:analyze`): `collect.ts` recorre la
+    carpeta con `ProjectAccess` (solo ficheros de configuración, sin dependencias ni secretos) y
+    `detect.ts` (puro) saca servicios, puertos, salud, conexiones y endpoint, cada uno con su
+    fichero y línea.
 - `infra/localstack`: arquitectura de ejemplo (EventBridge → SNS → SQS con DLQ → Lambda, más un
   bucket S3 y una programación de Scheduler) que se crea al arrancar LocalStack. Es lo que Pulse observa durante el desarrollo.
 
