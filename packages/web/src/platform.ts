@@ -1,6 +1,6 @@
 // Dónde corre el front: en la app de escritorio el preload expone `window.pulse`
 // (packages/desktop/src/preload). En el navegador no existe.
-import { DirListing, FileContent, ProjectInfo } from '@pulse/shared';
+import { DirListing, FileContent, ProjectInfo, RecentProject } from '@pulse/shared';
 
 interface ProjectBridge {
   open: () => Promise<unknown>;
@@ -8,6 +8,9 @@ interface ProjectBridge {
   list: (dir: string) => Promise<unknown>;
   read: (file: string) => Promise<unknown>;
   reload: () => Promise<unknown>;
+  recent: () => Promise<unknown>;
+  openRecent: (id: string) => Promise<unknown>;
+  forget: (id: string) => Promise<unknown>;
 }
 
 export interface PulseBridge {
@@ -50,6 +53,11 @@ export function projectApi() {
     read: async (file: string) => FileContent.parse(await bridge.read(file)),
     /** Vuelve a leer el `pulse.config.json` del proyecto (ADR 0013). */
     reload: async () => nullableInfo.parse(await bridge.reload()),
+    /** Los proyectos recientes, para la pantalla de inicio. */
+    recent: async () => RecentProject.array().parse(await bridge.recent()),
+    openRecent: async (id: string) => nullableInfo.parse(await bridge.openRecent(id)),
+    /** Lo quita de la lista; la carpeta no se toca. */
+    forget: async (id: string) => RecentProject.array().parse(await bridge.forget(id)),
   };
 }
 

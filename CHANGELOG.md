@@ -6,6 +6,14 @@ cambiar la API.
 
 ## [Sin publicar]
 
+### Añadido
+
+- Pantalla de proyectos en la app de escritorio, como la de Visual Studio: al arrancar se ven los
+  proyectos recientes (con la carpeta que los contiene, cuándo se abrieron y si tienen
+  `pulse.config.json`), «Abrir carpeta…» y la simulación. Se vuelve a ella con el botón Proyectos
+  de la barra. Un proyecto se puede quitar de la lista sin tocar su carpeta. El último proyecto
+  recordado por versiones anteriores pasa a la lista.
+
 ## [0.4.0] - 2026-12-09
 
 Cada proyecto se describe en su `pulse.config.json`, con sus propios servicios y su salud, y el

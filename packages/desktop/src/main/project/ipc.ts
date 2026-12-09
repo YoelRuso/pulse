@@ -1,13 +1,21 @@
 // Canales IPC del proyecto observado. Son los únicos por los que la ventana llega al disco, y solo
 // para leer dentro de la carpeta elegida (ADR 0005). Cada canal comprueba quién llama y valida
-// lo que recibe; la ruta absoluta del proyecto nunca se envía a la ventana.
+// lo que recibe; la ruta absoluta del proyecto nunca se envía a la ventana. Los recientes de la
+// pantalla de inicio le llegan con un id opaco (`recent.ts`).
 import type { ProjectLoad } from '@pulse/server';
-import { RelativePath, type ProjectInfo } from '@pulse/shared';
+import { RecentProjectId, RelativePath, type ProjectInfo } from '@pulse/shared';
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { isAllowedNavigation } from '../security.js';
 import { ProjectAccess } from './access.js';
 import { readProjectConfig } from './config.js';
-import { loadRemembered, saveRemembered } from './remembered.js';
+import {
+  describeRecent,
+  loadRecent,
+  migrateRemembered,
+  recentReducers,
+  saveRecent,
+  type RecentEntry,
+} from './recent.js';
 
 export const PROJECT_CHANNELS = {
   open: 'project:open',
@@ -15,13 +23,18 @@ export const PROJECT_CHANNELS = {
   list: 'project:list',
   read: 'project:read',
   reload: 'project:reload',
+  recent: 'project:recent',
+  openRecent: 'project:open-recent',
+  forget: 'project:forget',
 } as const;
 
 export interface ProjectIpcOptions {
   /** Origen de la ventana de la app: cualquier otro remitente se rechaza. */
   appOrigin: string;
-  /** Archivo donde se recuerda el último proyecto. */
-  rememberFile: string;
+  /** Archivo con los proyectos recientes, en la carpeta de datos de la app. */
+  recentFile: string;
+  /** El archivo de versiones anteriores, con solo el último proyecto: se migra a la lista. */
+  legacyRememberFile?: string | undefined;
   /** Proyecto fijo para las pruebas E2E (solo sin empaquetar), sin pasar por el diálogo. */
   initialProject?: string | undefined;
   /** Recibe el `pulse.config.json` del proyecto al abrirlo y al recargarlo (ADR 0013). */
@@ -30,11 +43,13 @@ export interface ProjectIpcOptions {
 
 export function registerProjectIpc({
   appOrigin,
-  rememberFile,
+  recentFile,
+  legacyRememberFile,
   initialProject,
   onConfig,
 }: ProjectIpcOptions) {
   let project: ProjectAccess | null = null;
+  let recent: RecentEntry[] = [];
 
   /** Lee el fichero del proyecto abierto y se lo da al backend. Nunca falla: lo cuenta. */
   const applyConfig = async () => {
@@ -42,15 +57,24 @@ export function registerProjectIpc({
     onConfig(project ? await readProjectConfig(project) : null);
   };
 
-  // Al arrancar se reabre el último proyecto, si la carpeta sigue existiendo.
+  /** Abre una carpeta como proyecto y la pone la primera de los recientes. */
+  const openFolder = async (root: string) => {
+    project = await ProjectAccess.open(root);
+    recent = recentReducers.touch(recent, project.root, new Date());
+    await saveRecent(recentFile, recent);
+    await applyConfig();
+  };
+
+  // Al arrancar no se abre nada: la ventana enseña la pantalla de proyectos. Solo las E2E
+  // entran con un proyecto fijo.
   const ready = (async () => {
-    const root = initialProject ?? (await loadRemembered(rememberFile));
-    if (!root) return;
-    try {
-      project = await ProjectAccess.open(root);
-    } catch {
-      if (!initialProject) await saveRemembered(rememberFile, null);
+    recent = await loadRecent(recentFile);
+    if (recent.length === 0 && legacyRememberFile) {
+      recent = await migrateRemembered(legacyRememberFile, new Date());
+      if (recent.length > 0) await saveRecent(recentFile, recent);
     }
+    if (!initialProject) return;
+    project = await ProjectAccess.open(initialProject);
     await applyConfig();
   })();
 
@@ -89,10 +113,30 @@ export function registerProjectIpc({
       : await dialog.showOpenDialog(options);
     const folder = result.filePaths[0];
     if (result.canceled || !folder) return info();
-    project = await ProjectAccess.open(folder);
-    await saveRemembered(rememberFile, project.root);
-    await applyConfig();
+    await openFolder(folder);
     return info();
+  });
+
+  handle(PROJECT_CHANNELS.recent, async () => {
+    await ready;
+    return describeRecent(recent);
+  });
+
+  // La ventana solo puede abrir lo que ya está en la lista, por su id: nunca una ruta suya.
+  handle(PROJECT_CHANNELS.openRecent, async (_event, id: unknown) => {
+    await ready;
+    const entry = recentReducers.find(recent, RecentProjectId.parse(id));
+    if (!entry) throw new Error('No está entre los recientes');
+    await openFolder(entry.root);
+    return info();
+  });
+
+  // Quitarlo de la lista no toca la carpeta.
+  handle(PROJECT_CHANNELS.forget, async (_event, id: unknown) => {
+    await ready;
+    recent = recentReducers.forget(recent, RecentProjectId.parse(id));
+    await saveRecent(recentFile, recent);
+    return describeRecent(recent);
   });
 
   handle(PROJECT_CHANNELS.current, async () => {

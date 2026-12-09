@@ -152,7 +152,8 @@ if (!app.requestSingleInstanceLock()) {
       hardenSessions(appOrigin);
       const { ready } = registerProjectIpc({
         appOrigin,
-        rememberFile: path.join(app.getPath('userData'), 'project.json'),
+        recentFile: path.join(app.getPath('userData'), 'recent-projects.json'),
+        legacyRememberFile: path.join(app.getPath('userData'), 'project.json'),
         // Solo para las E2E: un proyecto fijo sin pasar por el diálogo nativo.
         initialProject: app.isPackaged ? undefined : process.env.PULSE_E2E_PROJECT,
         onConfig: (load) => project.set(load),

@@ -168,6 +168,20 @@ test('en Windows la cabecera hace de barra de título, sin la franja del sistema
   expect(contentY - windowY).toBeLessThan(10);
 });
 
+test('la pantalla de proyectos se abre desde la barra y se vuelve al proyecto', async () => {
+  const page = await app.firstWindow();
+  await page
+    .getByRole('navigation', { name: 'Herramientas' })
+    .getByRole('button', { name: 'Proyectos' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Proyectos recientes' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Abrir carpeta/ })).toBeVisible();
+  // Las rutas absolutas no llegan a la ventana.
+  expect(await page.content()).not.toContain(base);
+  await page.getByRole('button', { name: /Volver a urbanmove-demo/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Panel del proyecto' })).toBeVisible();
+});
+
 test('la ventana no navega fuera de la app', async () => {
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
