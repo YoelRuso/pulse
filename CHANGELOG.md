@@ -6,6 +6,12 @@ cambiar la API.
 
 ## [Sin publicar]
 
+## [0.5.0] - 2026-12-09
+
+La app de escritorio empieza en una pantalla de proyectos recientes, y un proyecto nuevo se
+configura con un asistente que lee su carpeta y propone sus servicios y conexiones, sin escribir a
+mano el `pulse.config.json`.
+
 ### Añadido
 
 - Pantalla de proyectos en la app de escritorio, como la de Visual Studio: al arrancar se ven los
@@ -195,6 +201,7 @@ con contadores en vivo, y acciones contra LocalStack.
 - `pnpm check` hace lo mismo que la CI: formato, lint, tipos, pruebas, build y E2E.
 - Decisiones documentadas en los ADR 0001 a 0009.
 
+[0.5.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.5.0
 [0.4.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.4.0
 [0.3.2]: https://github.com/YoelRuso/pulse/releases/tag/v0.3.2
 [0.3.1]: https://github.com/YoelRuso/pulse/releases/tag/v0.3.1
