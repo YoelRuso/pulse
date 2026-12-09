@@ -3,7 +3,7 @@ import { Panel } from '@xyflow/react';
 import { useWorkbenchStore } from '../../store/workbench.js';
 import { LAYOUT_LABELS, LAYOUT_MODES } from './layoutModes.js';
 
-export function LayoutPicker() {
+export function LayoutPicker({ onReset }: { onReset?: (() => void) | undefined }) {
   const layoutMode = useWorkbenchStore((s) => s.layoutMode);
   const setLayoutMode = useWorkbenchStore((s) => s.setLayoutMode);
 
@@ -26,6 +26,17 @@ export function LayoutPicker() {
             {LAYOUT_LABELS[mode].name}
           </button>
         ))}
+        {onReset && (
+          // Solo si se ha movido algo a mano en esta disposición.
+          <button
+            type="button"
+            title="Olvida lo que has movido y vuelve a colocar los recursos"
+            className="min-h-8 rounded-md border border-l border-transparent border-l-line px-2.5 py-1 text-xs font-semibold text-muted transition-colors hover:text-ink"
+            onClick={onReset}
+          >
+            Reordenar
+          </button>
+        )}
       </div>
     </Panel>
   );

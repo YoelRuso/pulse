@@ -172,6 +172,9 @@ export function LiveView() {
             {graph.nodes.length > 0 ? (
               <FlowCanvas
                 graph={graph}
+                // Cada proyecto recuerda su disposición. No va el endpoint: puede llegar después
+                // del grafo y la clave cambiaría a mitad.
+                layoutKey={`en-vivo:${project?.name ?? 'sin-proyecto'}`}
                 onDismiss={playback.dismiss}
                 {...(current
                   ? {

@@ -8,6 +8,9 @@ cambiar la API.
 
 ### Añadido
 
+- Las cajas de «Por dominio» siguen a sus recursos: al arrastrar uno, la caja crece o encoge
+  para envolverlos. Lo que se mueve a mano se recuerda en el navegador, por proyecto y por forma
+  de repartir, y «Reordenar» vuelve a la disposición automática.
 - Servicios propios en `pulse.config.json` (`extraNodes`), como los contenedores del proyecto, y
   conexiones que LocalStack no descubre (`extraEdges`), que se pintan discontinuas. Con una URL de
   salud local, el lienzo y el detalle dicen en vivo si el servicio responde, falla o no contesta

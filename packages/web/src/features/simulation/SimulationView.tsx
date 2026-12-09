@@ -36,6 +36,7 @@ export function SimulationView({ fixture }: { fixture: SimulationFixture }) {
           <div className="h-[60vh] min-h-96 lg:h-auto lg:min-h-0 lg:flex-1">
             <FlowCanvas
               graph={graph}
+              layoutKey={`simulación:${fixture.name}`}
               dock={
                 <PlaybackBar
                   scenario={scenario}

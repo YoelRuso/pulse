@@ -3,9 +3,18 @@
 // cabecera dice el dominio y cuántos recursos tiene, para leer la arquitectura de un vistazo.
 import type { Node, NodeProps } from '@xyflow/react';
 import { memo } from 'react';
+import type { Margin } from './groupBoxes.js';
 import { GROUP_LABEL_SPACE } from './layout.js';
 
-export type DomainNodeType = Node<{ label: string; count: number }, 'domain'>;
+export type DomainNodeType = Node<
+  {
+    label: string;
+    count: number;
+    /** Hueco entre los recursos y el borde: con él se reajusta al moverlos (`groupBoxes.ts`). */
+    margin: Margin;
+  },
+  'domain'
+>;
 
 function DomainNodeComponent({ data }: NodeProps<DomainNodeType>) {
   return (
