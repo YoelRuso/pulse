@@ -60,6 +60,67 @@
       "description": "Dónde está el identificador de correlación en el mensaje, como $.metadata.traceId.",
       "type": "string",
       "pattern": "^\\$(\\.[A-Za-z_$][A-Za-z0-9_$-]*){1,8}$"
+    },
+    "extraNodes": {
+      "description": "Servicios propios que LocalStack no conoce: contenedores o apps.",
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{1,64}$"
+          },
+          "kind": {
+            "description": "container (por defecto) o app.",
+            "type": "string",
+            "enum": ["container", "app"]
+          },
+          "label": {
+            "description": "Nombre en el lienzo. Sin él, el id.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "health": {
+            "description": "URL local que responde 2xx si el servicio está bien, como /actuator/health.",
+            "type": "string",
+            "maxLength": 500,
+            "format": "uri"
+          },
+          "group": {
+            "description": "Dominio del nodo en la vista «Por dominio».",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        },
+        "required": ["id"],
+        "additionalProperties": false
+      }
+    },
+    "extraEdges": {
+      "description": "Conexiones que no se descubren. Cada extremo es un id de extraNodes o un recurso.",
+      "maxItems": 200,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          }
+        },
+        "required": ["source", "target"],
+        "additionalProperties": false
+      }
     }
   },
   "additionalProperties": false,

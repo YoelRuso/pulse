@@ -1,11 +1,12 @@
 // Panel de detalle del recurso seleccionado. Solo lee del almacén (la traza y la selección) y
 // del grafo: no sabe si los saltos vienen de la simulación o del modo en vivo, así que se podrá
 // llevar tal cual a la pestaña Detalle del panel del proyecto.
-import type { Graph, GraphNode, Hop } from '@pulse/shared';
+import { isExtraNodeId, type Graph, type GraphNode, type Hop } from '@pulse/shared';
 import { useEffect, useState, type ReactNode } from 'react';
-import { useFlowStore, useNodeStats } from '../../store/flow.js';
+import { useFlowStore, useNodeService, useNodeStats } from '../../store/flow.js';
 import { lastHopFor } from '../../store/trace.js';
 import { KIND_STYLES, labelClass } from '../canvas/nodeKinds.js';
+import { SERVICE_DOT, serviceLabel } from '../canvas/serviceHealth.js';
 import { STATUS_LABEL } from '../execution/statusLabels.js';
 import { resourceFacts, type Fact } from './facts.js';
 import { FlowSummary } from './FlowSummary.js';
@@ -69,6 +70,9 @@ function NodeDetail({
   const completed = useFlowStore((s) => s.completed);
   const stats = useNodeStats(node.id);
   const source = useFlowStore((s) => s.statsSource);
+  const service = useNodeService(node.id);
+  // Un servicio propio de pulse.config.json: no tiene contadores, tiene salud (ADR 0013).
+  const own = isExtraNodeId(node.id);
   const label = (id: string) => graph.nodes.find((n) => n.id === id)?.label ?? id;
 
   return (
@@ -91,10 +95,33 @@ function NodeDetail({
 
       {source === 'live' ? (
         // En vivo no hay saltos: Entrada y Salida dirían siempre que no hay mensajes.
-        <section aria-label="Contadores en vivo" className="flex flex-col gap-3 px-4 py-3.5">
-          <ResourceFacts facts={resourceFacts(node.kind, stats, source)} />
-          <p className="text-[11px] text-muted">Leídos de LocalStack cada dos segundos.</p>
-        </section>
+        own ? (
+          <section aria-label="Salud del servicio" className="flex flex-col gap-3 px-4 py-3.5">
+            {service ? (
+              <p className="flex items-center gap-2 text-[13px]">
+                <span
+                  className={`h-2.5 w-2.5 rounded-full ${SERVICE_DOT[service.status]}`}
+                  aria-hidden="true"
+                />
+                {serviceLabel(service)}
+              </p>
+            ) : (
+              <p className="text-[13px] text-muted">
+                {node.resource
+                  ? 'Comprobando su URL de salud…'
+                  : 'Sin URL de salud: añade «health» a este nodo en pulse.config.json.'}
+              </p>
+            )}
+            <p className="text-[11px] text-muted">
+              Servicio declarado en pulse.config.json. Se pregunta a su URL cada cinco segundos.
+            </p>
+          </section>
+        ) : (
+          <section aria-label="Contadores en vivo" className="flex flex-col gap-3 px-4 py-3.5">
+            <ResourceFacts facts={resourceFacts(node.kind, stats, source)} />
+            <p className="text-[11px] text-muted">Leídos de LocalStack cada dos segundos.</p>
+          </section>
+        )
       ) : (
         <Tabs label="Vista del recurso" items={TABS} active={tab} onChange={onTabChange}>
           {tab === 'resource' ? (

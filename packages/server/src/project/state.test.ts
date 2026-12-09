@@ -48,6 +48,41 @@ describe('loadProject', () => {
   });
 });
 
+describe('loadProject: salud de nodos propios', () => {
+  const file = (...nodes: object[]) => JSON.stringify({ extraNodes: nodes });
+
+  it('una URL de salud local se conserva con su ruta y sin fragmento', () => {
+    const load = loadProject(
+      'c',
+      file({ id: 'api', health: 'http://localhost:8081/actuator/health#x' }, { id: 'sin-url' }),
+    );
+    expect(load.issue).toBeUndefined();
+    expect(load.config?.extraNodes?.[0]?.health).toBe('http://localhost:8081/actuator/health');
+    expect(load.config?.extraNodes?.[1]?.health).toBeUndefined();
+  });
+
+  it('una URL que no es local invalida el fichero y dice qué nodo es', () => {
+    const load = loadProject(
+      'carpeta',
+      file(
+        { id: 'a', health: 'http://localhost:8080/h' },
+        { id: 'b', health: 'https://api.ejemplo.com/health' },
+      ),
+    );
+    expect(load.config).toBeNull();
+    expect(load.name).toBe('carpeta');
+    expect(load.issue).toBe(
+      'pulse.config.json (extraNodes.1.health): La URL debe apuntar a este equipo, no a "api.ejemplo.com"',
+    );
+  });
+
+  it('una URL con usuario también se rechaza', () => {
+    const load = loadProject('c', file({ id: 'a', health: 'http://yo:clave@localhost/h' }));
+    expect(load.config).toBeNull();
+    expect(load.issue).toMatch(/^pulse\.config\.json \(extraNodes\.0\.health\): .*usuario/);
+  });
+});
+
 describe('projectConnection', () => {
   it('sin configuración o sin endpoint ni región no pide conexión', () => {
     expect(projectConnection(null, BASE)).toBeUndefined();

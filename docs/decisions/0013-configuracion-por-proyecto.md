@@ -58,6 +58,22 @@ servir para que Pulse mire AWS real, ni para que la ventana llegue al disco por 
      que el usuario eligió después.
    - Si el backend cambia de conexión por un proyecto, el front la adopta en vez de devolverlo a
      la anterior (`confirm` en `useConnection.ts`).
+7. **Servicios propios y su salud** (`extraNodes`, `extraEdges`, añadidos en el segundo PR).
+   - Un nodo propio es un contenedor o una app que LocalStack no conoce. Su id en el grafo es
+     `pulse:node/<id>`, que no puede coincidir con un ARN ni con una URL de cola. `include` no lo
+     filtra: es para lo descubierto.
+   - Cada extremo de una conexión propia es el id de un nodo propio, el ARN de un recurso o su
+     nombre, si es único. Una que no se resuelve se omite y sale como aviso. Se pinta discontinua
+     (`origin: 'configured'`).
+   - La salud es un GET a la URL `health` del nodo cada 5 s, mientras alguien mira En vivo:
+     - La URL pasa por `parseLocalUrl`, la misma regla que el endpoint, con su ruta. Una que no
+       sea de este equipo invalida el fichero.
+     - Sin seguir redirecciones, con 2 s como máximo y sin leer el cuerpo. Al front solo llega
+       `up` (2xx), `down` (otro código) o `unreachable`, con el código HTTP.
+     - No se usa Docker: el estado del contenedor necesitaría su socket, y la URL de salud dice más
+       (un contenedor puede estar en marcha con la app caída).
+     - Va aparte de la salud de LocalStack: un servicio caído no hace que Pulse diga que LocalStack
+       no responde, ni al revés.
 
 ## Consecuencias
 
@@ -65,6 +81,8 @@ servir para que Pulse mire AWS real, ni para que la ventana llegue al disco por 
   `pulse.config.json` en su raíz.
 - Cambiar el fichero no se nota solo: hay que pulsar Recargar, o reiniciar `pnpm dev`. No se vigila
   el disco (ADR 0005).
-- Los campos del README que aún no existen (`extraNodes`, `extraEdges` con la salud de los
-  contenedores, y `scenarios`) llegarán en PRs siguientes. Hasta entonces, un fichero que los
-  lleve se rechaza con un aviso claro.
+- Un fichero puede hacer que el backend pida URLs de este equipo cada 5 s. Es lo que se le pide,
+  pero conviene saberlo: un GET a un servicio local mal hecho podría cambiar algo en él.
+- Sin LocalStack no hay descubrimiento, y con él tampoco se ven los nodos propios.
+- `scenarios` (acciones guardadas) llegará en otro PR. Hasta entonces, un fichero que lo lleve se
+  rechaza con un aviso claro.

@@ -156,6 +156,11 @@ button:focus-visible {
 }
 
 /* Fuera del recorrido elegido: sigue ahí, pero no compite con el camino activo. */
+/* Conexión escrita en pulse.config.json: Pulse no la ha descubierto (ADR 0013). */
+.react-flow__edge-path.edge-configured {
+  stroke-dasharray: 6 4;
+}
+
 .react-flow__edge-path.edge-dimmed {
   opacity: 0.2;
 }

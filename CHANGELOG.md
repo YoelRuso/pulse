@@ -8,6 +8,10 @@ cambiar la API.
 
 ### Añadido
 
+- Servicios propios en `pulse.config.json` (`extraNodes`), como los contenedores del proyecto, y
+  conexiones que LocalStack no descubre (`extraEdges`), que se pintan discontinuas. Con una URL de
+  salud local, el lienzo y el detalle dicen en vivo si el servicio responde, falla o no contesta
+  (ADR 0013).
 - Configuración por proyecto con `pulse.config.json` en la raíz del proyecto observado: nombre,
   conexión con LocalStack, filtro de recursos por nombre (`include`), dominios fijados a mano
   (`groups`) y dónde está el identificador de correlación en los mensajes (`correlationIdPath`).

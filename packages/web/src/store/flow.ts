@@ -1,7 +1,7 @@
 // Almacén de lo que pasa en el lienzo. Cualquier fuente de eventos (el reproductor de escenarios
 // o el recorrido en vivo) escribe aquí la traza, y el lienzo solo la lee.
 // Cada nodo y cada conexión se suscriben a su propio trozo, así un salto no re-renderiza todo.
-import type { Hop, QueueStats } from '@pulse/shared';
+import type { Hop, QueueStats, ServiceHealth } from '@pulse/shared';
 import { create } from 'zustand';
 import {
   EMPTY_STATS,
@@ -52,6 +52,9 @@ export interface FlowState {
    * recorrido en vivo convive con ellos.
    */
   setLiveStats: (queues: Record<string, QueueStats>) => void;
+  /** Salud de los servicios propios de `pulse.config.json`, por id de nodo (ADR 0013). */
+  services: Record<string, ServiceHealth>;
+  setServices: (services: Record<string, ServiceHealth>) => void;
   /** Traza de la simulación: los contadores salen de los saltos. */
   setTrace: (trace: TraceInput) => void;
   /**
@@ -119,6 +122,8 @@ export const useFlowStore = create<FlowState>()((set, get) => ({
   edgeStates: {},
   selectedNodeId: null,
   statsSource: 'trace',
+  services: {},
+  setServices: (services) => set({ services }),
   setLiveStats: (queues) =>
     set((prev) => ({
       ...(prev.statsSource === 'trace'
@@ -153,12 +158,15 @@ export const useFlowStore = create<FlowState>()((set, get) => ({
       activity: {},
       edgeStates: {},
       statsSource: 'trace',
+      services: {},
     }),
   selectNode: (id) => set({ selectedNodeId: id }),
 }));
 
 export const useNodeStats = (id: string) => useFlowStore((s) => s.stats[id] ?? EMPTY_STATS);
 export const useNodeActivity = (id: string) => useFlowStore((s) => s.activity[id] ?? 'idle');
+export const useNodeService = (id: string): ServiceHealth | undefined =>
+  useFlowStore((s) => s.services[id]);
 export const useEdgeState = (id: string) => useFlowStore((s) => s.edgeStates[id] ?? 'idle');
 
 /** Hay un recorrido elegido y en marcha (o ya hecho): lo que no participa se atenúa. */

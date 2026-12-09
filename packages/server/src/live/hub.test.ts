@@ -1,4 +1,4 @@
-import type { Connection, LiveEvent, QueueStats, Topology } from '@pulse/shared';
+import type { Connection, LiveEvent, QueueStats, ServiceHealth, Topology } from '@pulse/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalStackUnreachableError } from '../discovery/discover.js';
 import type { LambdaInvocation } from '../trace/lambdaLogs.js';
@@ -425,5 +425,172 @@ describe('LiveHub: logs de Lambda', () => {
     stop();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(calls.n).toBe(seen);
+  });
+});
+
+describe('LiveHub: salud de servicios propios', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const UP = { 'pulse:node/api': { status: 'up', code: 200 } } as const;
+
+  function setup(options: { down?: boolean } = {}) {
+    const state = {
+      services: { ...UP } as Record<string, ServiceHealth>,
+      calls: 0,
+      fail: null as Error | null,
+      localStackDown: options.down ?? false,
+    };
+    const errors: unknown[] = [];
+    const hub = new LiveHub(
+      {
+        topology: async () => {
+          if (state.localStackDown) throw new LocalStackUnreachableError(new Error('ECONNREFUSED'));
+          return topology(['q']);
+        },
+        queueStats: async () => {
+          if (state.localStackDown) throw new LocalStackUnreachableError(new Error('ECONNREFUSED'));
+          return stats(0);
+        },
+        services: async () => {
+          state.calls += 1;
+          if (state.fail) throw state.fail;
+          return state.services;
+        },
+      },
+      () => A,
+      {
+        statsMs: 2000,
+        topologyMs: 15_000,
+        servicesMs: 5000,
+        now: () => AT,
+        onError: (e) => errors.push(e),
+      },
+    );
+    const events: LiveEvent[] = [];
+    return { state, hub, events, errors, listen: () => hub.subscribe((e) => events.push(e)) };
+  }
+
+  const servicesOf = (events: LiveEvent[]) => events.filter((e) => e.type === 'services');
+
+  it('envía la salud al suscribirse', async () => {
+    const { events, listen } = setup();
+    listen();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(servicesOf(events)).toEqual([{ type: 'services', at: AT.toISOString(), services: UP }]);
+  });
+
+  it('solo reenvía cuando cambia', async () => {
+    const { state, events, listen } = setup();
+    listen();
+    await vi.advanceTimersByTimeAsync(0);
+    events.length = 0;
+
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(state.calls).toBeGreaterThan(2);
+    expect(servicesOf(events)).toEqual([]);
+
+    state.services = { 'pulse:node/api': { status: 'down', code: 503 } };
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(servicesOf(events)).toEqual([
+      { type: 'services', at: AT.toISOString(), services: state.services },
+    ]);
+  });
+
+  it('si no hay servicios propios no emite nada', async () => {
+    const { state, events, listen } = setup();
+    state.services = {};
+    listen();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(state.calls).toBeGreaterThan(0);
+    expect(servicesOf(events)).toEqual([]);
+  });
+
+  it('si los servicios desaparecen después de haber salido, avisa con un objeto vacío', async () => {
+    const { state, events, listen } = setup();
+    listen();
+    await vi.advanceTimersByTimeAsync(0);
+    events.length = 0;
+    state.services = {};
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(servicesOf(events)).toEqual([{ type: 'services', at: AT.toISOString(), services: {} }]);
+  });
+
+  it('no cambia la salud de LocalStack: sin LocalStack los servicios siguen llegando', async () => {
+    const { events, listen } = setup({ down: true });
+    listen();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(events.filter((e) => e.type === 'health')).toEqual([
+      { type: 'health', reachable: false, endpoint: A.endpoint },
+    ]);
+    expect(servicesOf(events)).toHaveLength(1);
+  });
+
+  it('un servicio propio que responde no marca LocalStack como alcanzable', async () => {
+    const { events, listen } = setup({ down: true });
+    listen();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(events.filter((e) => e.type === 'health')).toHaveLength(1);
+    expect(events.find((e) => e.type === 'health')).toMatchObject({ reachable: false });
+  });
+
+  it('una excepción se pasa a onError una sola vez y no emite nada', async () => {
+    const { state, events, errors, listen } = setup();
+    state.fail = new Error('boom');
+    listen();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(errors).toEqual([state.fail]);
+    expect(servicesOf(events)).toEqual([]);
+    expect(events.filter((e) => e.type === 'health')).toEqual([
+      { type: 'health', reachable: true, endpoint: A.endpoint },
+    ]);
+  });
+
+  it('quien llega tarde recibe la última salud', async () => {
+    const { hub, listen } = setup();
+    listen();
+    await vi.advanceTimersByTimeAsync(0);
+    const late: LiveEvent[] = [];
+    hub.subscribe((e) => late.push(e));
+    expect(servicesOf(late)).toHaveLength(1);
+  });
+
+  it('sin nadie escuchando no pregunta, y al irse el último deja de hacerlo', async () => {
+    const { state, listen } = setup();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(state.calls).toBe(0);
+    const stop = listen();
+    await vi.advanceTimersByTimeAsync(6000);
+    const seen = state.calls;
+    expect(seen).toBeGreaterThan(0);
+    stop();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(state.calls).toBe(seen);
+  });
+
+  it('al cambiar de conexión vuelve a enviar la salud', async () => {
+    const { hub, events, listen } = setup();
+    listen();
+    await vi.advanceTimersByTimeAsync(0);
+    events.length = 0;
+    hub.reset();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(servicesOf(events)).toHaveLength(1);
+  });
+
+  it('sin fuente de servicios no hay lectura ni evento', async () => {
+    const { events, listen } = (() => {
+      const { sources } = fakeSources();
+      const hub = new LiveHub(sources, () => A, { now: () => AT });
+      const events: LiveEvent[] = [];
+      return { events, listen: () => hub.subscribe((e) => events.push(e)) };
+    })();
+    listen();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(servicesOf(events)).toEqual([]);
   });
 });

@@ -54,6 +54,12 @@ import {
 import { toQueueMessages } from './trace/queueMessages.js';
 import { isSpyName } from './spies/naming.js';
 import { applyProject } from './project/apply.js';
+import {
+  checkServices,
+  healthTargets,
+  httpHealthCheck,
+  type HealthCheck,
+} from './project/health.js';
 import { ProjectState, projectConnection, type ProjectLoad } from './project/state.js';
 import type { CorrelationKeys } from './trace/envelope.js';
 
@@ -79,7 +85,7 @@ export interface AppOptions {
   /** Colas espía de una conexión (ADR 0010). Por defecto, en su LocalStack. */
   spies?: (connection: Connection) => Spies;
   /** Ritmo del vigilante del modo En vivo (las pruebas lo aceleran). */
-  live?: Pick<LiveHubOptions, 'statsMs' | 'topologyMs' | 'traceMs'>;
+  live?: Pick<LiveHubOptions, 'statsMs' | 'topologyMs' | 'traceMs' | 'servicesMs'>;
   /** Ritmo del latido de `/api/events` (las pruebas lo aceleran). */
   heartbeatMs?: number;
   /**
@@ -87,6 +93,8 @@ export interface AppOptions {
    * en marcha con `set`; nunca llega por HTTP.
    */
   project?: ProjectState;
+  /** Salud de un servicio propio (ADR 0013). Por defecto, un GET a su URL local. */
+  healthCheck?: HealthCheck;
 }
 
 export type Spies = Pick<SpyManager, 'status' | 'enable' | 'disable' | 'poll'>;
@@ -346,6 +354,8 @@ export function buildApp(config: Config, options: AppOptions = {}) {
     }
   });
 
+  const healthCheck = options.healthCheck ?? httpHealthCheck();
+
   // Modo En vivo (ADR 0008): un solo vigilante para todas las ventanas, que solo pregunta a
   // LocalStack mientras alguna escucha. Solo lee: ni recibe ni borra mensajes.
   const hub = new LiveHub(
@@ -355,6 +365,7 @@ export function buildApp(config: Config, options: AppOptions = {}) {
       peek: options.peek ?? defaults.peek,
       invocations: options.invocations ?? defaults.invocations,
       spied: (_connection, graph) => spies.poll(graph),
+      services: () => checkServices(healthTargets(project.get()?.config), healthCheck),
     },
     () => connection,
     {

@@ -7,7 +7,7 @@ import {
   type Connection,
   type ProjectConfig,
 } from '@pulse/shared';
-import { parseLocalEndpoint } from '../config.js';
+import { parseLocalEndpoint, parseLocalUrl } from '../config.js';
 
 export interface ProjectLoad {
   /** El nombre del fichero o, si no lo trae, el de la carpeta. */
@@ -34,6 +34,16 @@ export function loadProject(folderName: string, text: string | null): ProjectLoa
       config.endpoint = parseLocalEndpoint(config.endpoint);
     } catch (error) {
       const issue = `${PROJECT_CONFIG_FILE} (endpoint): ${(error as Error).message}`;
+      return { name: folderName, config: null, issue };
+    }
+  }
+  for (const [index, node] of (config.extraNodes ?? []).entries()) {
+    if (node.health === undefined) continue;
+    try {
+      // El backend llamará a esta URL cada pocos segundos: solo a algo de este equipo.
+      node.health = parseLocalUrl(node.health);
+    } catch (error) {
+      const issue = `${PROJECT_CONFIG_FILE} (extraNodes.${index}.health): ${(error as Error).message}`;
       return { name: folderName, config: null, issue };
     }
   }
