@@ -36,7 +36,7 @@ function connectionKey(loading: boolean, connection: Connection | null): string 
 }
 
 export function LiveView() {
-  const { loading: syncing, connection, apply, confirm } = useConnection();
+  const { loading: syncing, connection, project, apply, confirm } = useConnection();
   const key = connectionKey(syncing, connection);
   const state = useTopology(key);
   const { topology, loading, refresh, receive } = state;
@@ -98,7 +98,10 @@ export function LiveView() {
 
   return (
     <>
-      <AppHeader projectName="LocalStack" status={headerStatus(state, connection, channel)} />
+      <AppHeader
+        projectName={project?.name ?? 'LocalStack'}
+        status={headerStatus(state, connection, channel)}
+      />
       <Workbench
         graph={graph}
         nodeActions={(node) => (
@@ -130,6 +133,7 @@ export function LiveView() {
             <ConnectionPanel
               key={syncing ? 'sync' : 'ready'}
               connection={connection}
+              project={project}
               onApply={onApply}
             />
           ),

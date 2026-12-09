@@ -1,8 +1,8 @@
 // Panel Conexión: a qué LocalStack mira Pulse. Se puede probar un endpoint antes de usarlo y
 // buscar LocalStack en los puertos habituales. El backend vuelve a comprobar que sea local.
-import type { Connection, LocalStackHealth } from '@pulse/shared';
+import type { Connection, LocalStackHealth, ProjectSummary } from '@pulse/shared';
 import { useId, useState, type FormEvent } from 'react';
-import { connectionApi, type ApiResult } from './connectionClient.js';
+import { connectionApi, sameConnection, type ApiResult } from './connectionClient.js';
 
 const input =
   'w-full min-w-0 rounded-md border border-line bg-canvas px-2.5 py-1.5 font-mono text-[13px] text-ink placeholder:text-muted focus-visible:border-accent';
@@ -25,10 +25,13 @@ function describe(health: LocalStackHealth): Feedback {
 
 export function ConnectionPanel({
   connection,
+  project = null,
   onApply,
 }: {
   /** La conexión activa, o `null` si no hay backend. */
   connection: Connection | null;
+  /** El proyecto observado: si su `pulse.config.json` pide esta conexión, se dice (ADR 0013). */
+  project?: ProjectSummary | null;
   onApply: (connection: Connection) => Promise<ApiResult<Connection>>;
 }) {
   const id = useId();
@@ -79,6 +82,9 @@ export function ConnectionPanel({
           <>
             Mirando <span className="font-mono break-all text-ink">{connection.endpoint}</span> en{' '}
             <span className="font-mono text-ink">{connection.region}</span>.
+            {project?.connection && sameConnection(project.connection, connection) && (
+              <> La pide el proyecto en su pulse.config.json.</>
+            )}
           </>
         ) : (
           'Sin conexión con el backend de Pulse.'

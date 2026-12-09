@@ -1,10 +1,12 @@
 // Canales IPC del proyecto observado. Son los únicos por los que la ventana llega al disco, y solo
 // para leer dentro de la carpeta elegida (ADR 0005). Cada canal comprueba quién llama y valida
 // lo que recibe; la ruta absoluta del proyecto nunca se envía a la ventana.
+import type { ProjectLoad } from '@pulse/server';
 import { RelativePath, type ProjectInfo } from '@pulse/shared';
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { isAllowedNavigation } from '../security.js';
 import { ProjectAccess } from './access.js';
+import { readProjectConfig } from './config.js';
 import { loadRemembered, saveRemembered } from './remembered.js';
 
 export const PROJECT_CHANNELS = {
@@ -12,6 +14,7 @@ export const PROJECT_CHANNELS = {
   current: 'project:current',
   list: 'project:list',
   read: 'project:read',
+  reload: 'project:reload',
 } as const;
 
 export interface ProjectIpcOptions {
@@ -21,10 +24,23 @@ export interface ProjectIpcOptions {
   rememberFile: string;
   /** Proyecto fijo para las pruebas E2E (solo sin empaquetar), sin pasar por el diálogo. */
   initialProject?: string | undefined;
+  /** Recibe el `pulse.config.json` del proyecto al abrirlo y al recargarlo (ADR 0013). */
+  onConfig?: (load: ProjectLoad | null) => void;
 }
 
-export function registerProjectIpc({ appOrigin, rememberFile, initialProject }: ProjectIpcOptions) {
+export function registerProjectIpc({
+  appOrigin,
+  rememberFile,
+  initialProject,
+  onConfig,
+}: ProjectIpcOptions) {
   let project: ProjectAccess | null = null;
+
+  /** Lee el fichero del proyecto abierto y se lo da al backend. Nunca falla: lo cuenta. */
+  const applyConfig = async () => {
+    if (!onConfig) return;
+    onConfig(project ? await readProjectConfig(project) : null);
+  };
 
   // Al arrancar se reabre el último proyecto, si la carpeta sigue existiendo.
   const ready = (async () => {
@@ -35,6 +51,7 @@ export function registerProjectIpc({ appOrigin, rememberFile, initialProject }: 
     } catch {
       if (!initialProject) await saveRemembered(rememberFile, null);
     }
+    await applyConfig();
   })();
 
   const info = (): ProjectInfo | null => (project ? { name: project.name } : null);
@@ -74,11 +91,19 @@ export function registerProjectIpc({ appOrigin, rememberFile, initialProject }: 
     if (result.canceled || !folder) return info();
     project = await ProjectAccess.open(folder);
     await saveRemembered(rememberFile, project.root);
+    await applyConfig();
     return info();
   });
 
   handle(PROJECT_CHANNELS.current, async () => {
     await ready;
+    return info();
+  });
+
+  // «Recargar» vuelve a leer el `pulse.config.json`: no se vigilan los cambios en disco (ADR 0005).
+  handle(PROJECT_CHANNELS.reload, async () => {
+    await ready;
+    await applyConfig();
     return info();
   });
 
@@ -89,4 +114,8 @@ export function registerProjectIpc({ appOrigin, rememberFile, initialProject }: 
   handle(PROJECT_CHANNELS.read, async (_event, file: unknown) => {
     return (await current()).read(RelativePath.parse(file));
   });
+
+  // Quien arranca espera a esto antes de abrir la ventana: así el front ya encuentra en el
+  // backend la conexión que pide el proyecto.
+  return { ready };
 }

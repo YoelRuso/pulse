@@ -1,6 +1,6 @@
 // Cuerpos como los que entrega LocalStack, copiados de la arquitectura de ejemplo.
 import { describe, expect, it } from 'vitest';
-import { functionBaseArn, readEnvelope } from './envelope.js';
+import { findCorrelationId, functionBaseArn, readEnvelope, readPath } from './envelope.js';
 import { eventBody, snsBody, TOPIC } from './testBodies.js';
 
 const FN = 'arn:aws:lambda:eu-south-2:123456789012:function:procesar';
@@ -103,5 +103,81 @@ describe('functionBaseArn', () => {
     expect(functionBaseArn(`${FN}:prod`)).toBe(FN);
     expect(functionBaseArn(FN)).toBe(FN);
     expect(functionBaseArn(TOPIC)).toBe(TOPIC);
+  });
+});
+
+describe('readPath', () => {
+  it('sigue los nombres hasta el valor', () => {
+    expect(readPath({ meta: { traceId: 'T-1' } }, ['meta', 'traceId'])).toBe('T-1');
+  });
+
+  it('un número se devuelve como texto', () => {
+    expect(readPath({ a: { n: 42 } }, ['a', 'n'])).toBe('42');
+  });
+
+  it('una ruta que no existe, un valor vacío o que no es texto da undefined', () => {
+    expect(readPath({ meta: {} }, ['meta', 'traceId'])).toBeUndefined();
+    expect(readPath({ meta: { traceId: '' } }, ['meta', 'traceId'])).toBeUndefined();
+    expect(readPath({ meta: { traceId: { x: 1 } } }, ['meta', 'traceId'])).toBeUndefined();
+    expect(readPath('texto', ['a'])).toBeUndefined();
+    expect(readPath(null, ['a'])).toBeUndefined();
+  });
+
+  it('no lee propiedades heredadas', () => {
+    expect(readPath({}, ['toString'])).toBeUndefined();
+    expect(readPath({ a: {} }, ['a', 'constructor'])).toBeUndefined();
+  });
+});
+
+describe('findCorrelationId con ruta del proyecto', () => {
+  it('la ruta gana a los nombres habituales', () => {
+    const value = { correlationId: 'habitual', meta: { traceId: 'del-proyecto' } };
+    expect(findCorrelationId(value, ['meta', 'traceId'])).toBe('del-proyecto');
+    expect(findCorrelationId(value)).toBe('habitual');
+  });
+
+  it('si la ruta no existe se cae a los nombres habituales', () => {
+    expect(findCorrelationId({ correlationId: 'habitual' }, ['meta', 'traceId'])).toBe('habitual');
+  });
+});
+
+describe('readEnvelope con ruta del proyecto', () => {
+  it('la ruta se aplica al contenido desenvuelto de un sobre SNS', () => {
+    const env = readEnvelope(snsBody('{"correlationId":"habitual","meta":{"traceId":"ruta-1"}}'), [
+      'meta',
+      'traceId',
+    ]);
+    expect(env.correlationId).toBe('ruta-1');
+  });
+
+  it('gana al atributo de mensaje de SNS', () => {
+    const env = readEnvelope(
+      snsBody('{"pedido":{"ref":"R-5"}}', {
+        MessageAttributes: { correlationId: { Type: 'String', Value: 'atributo' } },
+      }),
+      ['pedido', 'ref'],
+    );
+    expect(env.correlationId).toBe('R-5');
+  });
+
+  it('si la ruta no existe sigue valiendo el atributo o los nombres habituales', () => {
+    const attr = readEnvelope(
+      snsBody('hola', {
+        MessageAttributes: { correlationId: { Type: 'String', Value: 'atributo' } },
+      }),
+      ['meta', 'traceId'],
+    );
+    expect(attr.correlationId).toBe('atributo');
+    const plain = readEnvelope('{"correlationId":"c-2"}', ['meta', 'traceId']);
+    expect(plain.correlationId).toBe('c-2');
+  });
+
+  it('en un cuerpo plano, la ruta gana a los nombres habituales', () => {
+    const env = readEnvelope('{"correlationId":"a","x":{"id":"b"}}', ['x', 'id']);
+    expect(env.correlationId).toBe('b');
+  });
+
+  it('sin ruta el comportamiento no cambia', () => {
+    expect(readEnvelope('{"correlationId":"a"}').correlationId).toBe('a');
   });
 });

@@ -11,6 +11,8 @@ import {
   type QueueMessages,
   type SpyStatus,
   type ActionResult,
+  correlationKeys,
+  type ProjectSummary,
   type Topology,
 } from '@pulse/shared';
 import Fastify from 'fastify';
@@ -51,6 +53,9 @@ import {
 } from './trace/peek.js';
 import { toQueueMessages } from './trace/queueMessages.js';
 import { isSpyName } from './spies/naming.js';
+import { applyProject } from './project/apply.js';
+import { ProjectState, projectConnection, type ProjectLoad } from './project/state.js';
+import type { CorrelationKeys } from './trace/envelope.js';
 
 export interface AppOptions {
   /** Carpeta con el front compilado. La usa la app de escritorio para servirlo todo desde aquí. */
@@ -77,6 +82,11 @@ export interface AppOptions {
   live?: Pick<LiveHubOptions, 'statsMs' | 'topologyMs' | 'traceMs'>;
   /** Ritmo del latido de `/api/events` (las pruebas lo aceleran). */
   heartbeatMs?: number;
+  /**
+   * El proyecto observado y su `pulse.config.json` (ADR 0013). Quien arranca el backend lo cambia
+   * en marcha con `set`; nunca llega por HTTP.
+   */
+  project?: ProjectState;
 }
 
 export type Spies = Pick<SpyManager, 'status' | 'enable' | 'disable' | 'poll'>;
@@ -91,7 +101,7 @@ export const MAX_EVENT_STREAMS = 8;
  * Lecturas contra la conexión activa con clientes del SDK. Se rehacen solo cuando la conexión
  * cambia: crear clientes cuesta poco, pero no tiene sentido hacerlo en cada petición.
  */
-function defaultSources(config: Config) {
+function defaultSources(config: Config, keys: () => CorrelationKeys | undefined) {
   let cached: {
     key: string;
     topology: () => Promise<Topology>;
@@ -114,7 +124,7 @@ function defaultSources(config: Config) {
         // Dónde se quedó la lectura y las invocaciones a medias: viven lo que viva la conexión.
         invocations: (() => {
           const cursor = new LogCursor();
-          const reader = new LambdaLogReader();
+          const reader = new LambdaLogReader({ correlationKeys: keys });
           return async () => reader.read(await collectLambdaLogs(clients.logs, cursor));
         })(),
         runAction: (request) => runAction(awsActionPorts(clients), request),
@@ -131,6 +141,9 @@ function defaultSources(config: Config) {
       forConnection(connection).runAction(request),
   };
 }
+
+const sameConnection = (a: Connection, b: Connection | undefined) =>
+  b !== undefined && a.endpoint === b.endpoint && a.region === b.region;
 
 /** Métodos que no cambian nada: el navegador ya impide leer su respuesta desde otro origen. */
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -236,8 +249,18 @@ export function buildApp(config: Config, options: AppOptions = {}) {
     return reply.code(status).send({ error: 'Error interno de Pulse' });
   });
 
-  // A qué LocalStack se mira. Empieza con la configuración y cambia en marcha (ADR 0007).
-  let connection: Connection = { endpoint: config.endpoint, region: config.region };
+  // El proyecto observado (ADR 0013). Lo que pide su fichero se aplica a lo descubierto.
+  const project = options.project ?? new ProjectState();
+  const startup: Connection = { endpoint: config.endpoint, region: config.region };
+  const keysOf = (load: ProjectLoad | null) => {
+    const path = load?.config?.correlationIdPath;
+    return path === undefined ? undefined : correlationKeys(path);
+  };
+  let keys = keysOf(project.get());
+
+  // A qué LocalStack se mira. Empieza con la del proyecto o la de arranque, y cambia en marcha
+  // (ADR 0007).
+  let connection: Connection = projectConnection(project.get()?.config, startup) ?? startup;
   const probe = options.probe ?? ((endpoint: string) => probeLocalStack(endpoint));
   // Las colas espía son de una conexión: al cambiarla se borran las del LocalStack anterior.
   const makeSpies =
@@ -252,6 +275,15 @@ export function buildApp(config: Config, options: AppOptions = {}) {
     );
   };
 
+  /** Pasa a mirar otro LocalStack: las espías del anterior se borran y el vigilante empieza de cero. */
+  const switchConnection = (next: Connection) => {
+    connection = next;
+    void dropSpies(spies);
+    spies = makeSpies(connection);
+    // Quien escucha en vivo pasa a ver el LocalStack nuevo sin reconectar.
+    hub.reset();
+  };
+
   app.get('/api/health', async () => ({ status: 'ok', endpoint: connection.endpoint }));
 
   app.get('/api/connection', async (): Promise<Connection> => connection);
@@ -264,18 +296,16 @@ export function buildApp(config: Config, options: AppOptions = {}) {
         .send({ error: parsed.error.issues[0]?.message ?? 'Conexión no válida' });
       return undefined;
     }
+    let next: Connection;
     try {
       // Principio 2: la misma regla que al arrancar. Nunca un endpoint que no sea local.
-      connection = { ...parsed.data, endpoint: parseLocalEndpoint(parsed.data.endpoint) };
+      next = { ...parsed.data, endpoint: parseLocalEndpoint(parsed.data.endpoint) };
     } catch (error) {
       await reply.code(400).send({ error: (error as Error).message });
       return undefined;
     }
+    switchConnection(next);
     request.log.info({ endpoint: connection.endpoint, region: connection.region }, 'Conexión');
-    void dropSpies(spies);
-    spies = makeSpies(connection);
-    // Quien escucha en vivo pasa a ver el LocalStack nuevo sin reconectar.
-    hub.reset();
     return connection;
   });
 
@@ -299,8 +329,10 @@ export function buildApp(config: Config, options: AppOptions = {}) {
     detectLocalStacks(probe),
   );
 
-  const defaults = defaultSources(config);
-  const discoverTopology = options.discoverTopology ?? defaults.topology;
+  const defaults = defaultSources(config, () => keys);
+  const discovered = options.discoverTopology ?? defaults.topology;
+  const discoverTopology = async (c: Connection) =>
+    applyProject(await discovered(c), project.get());
   app.get('/api/topology', async (_request, reply): Promise<Topology | undefined> => {
     try {
       return await discoverTopology(connection);
@@ -325,8 +357,40 @@ export function buildApp(config: Config, options: AppOptions = {}) {
       spied: (_connection, graph) => spies.poll(graph),
     },
     () => connection,
-    { ...options.live, onError: (error) => app.log.warn({ err: error }, 'Lectura en vivo') },
+    {
+      ...options.live,
+      onError: (error) => app.log.warn({ err: error }, 'Lectura en vivo'),
+      correlationKeys: () => keys,
+    },
   );
+
+  // Al abrir otro proyecto o recargar el suyo. Su conexión solo se aplica si cambia: si no,
+  // Recargar desharía la que el usuario eligió después en el panel.
+  const unsubscribeProject = project.subscribe((next, previous) => {
+    keys = keysOf(next);
+    const wanted = projectConnection(next?.config, startup);
+    const before = projectConnection(previous?.config, startup);
+    if (next?.issue !== undefined)
+      app.log.warn({ issue: next.issue }, 'Configuración del proyecto');
+    if (wanted && !sameConnection(wanted, before)) {
+      switchConnection(wanted);
+      app.log.info({ endpoint: wanted.endpoint, region: wanted.region }, 'Conexión del proyecto');
+      return;
+    }
+    // El filtro, los dominios o la correlación pueden haber cambiado: se vuelve a mirar todo.
+    hub.reset();
+  });
+
+  app.get('/api/project', async (): Promise<ProjectSummary> => {
+    const load = project.get();
+    const wanted = projectConnection(load?.config, startup);
+    return {
+      name: load?.name ?? null,
+      configured: Boolean(load?.config),
+      ...(wanted ? { connection: wanted } : {}),
+      ...(load?.issue !== undefined ? { issue: load.issue } : {}),
+    };
+  });
   const streams = new Set<ServerResponse>();
 
   app.get('/api/events', async (request, reply) => {
@@ -493,6 +557,8 @@ export function buildApp(config: Config, options: AppOptions = {}) {
 
   // Las respuestas abiertas no dejarían cerrar el servidor.
   app.addHook('preClose', async () => {
+    // El proyecto lo crea quien arranca el backend y puede vivir más que él.
+    unsubscribeProject();
     hub.stop();
     for (const res of streams) res.end();
     // Lo que Pulse creó no se queda en LocalStack. Sin esperar de más: si no responde, la próxima

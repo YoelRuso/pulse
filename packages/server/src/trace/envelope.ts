@@ -109,9 +109,27 @@ function findKey(value: unknown, keys: readonly string[], deep: boolean): string
   return undefined;
 }
 
-/** Identificador de correlación de un valor ya leído, con los mismos nombres que el resto de Pulse. */
-export function findCorrelationId(value: unknown): string | undefined {
-  return findKey(value, CORRELATION_KEYS, true);
+/** Nombres hasta el identificador de correlación, sacados de `correlationIdPath` (ADR 0013). */
+export type CorrelationKeys = readonly string[];
+
+/** El texto o número que hay al final de esos nombres, si lo hay. */
+export function readPath(value: unknown, keys: CorrelationKeys): string | undefined {
+  let current = value;
+  for (const key of keys) {
+    if (!isObject(current) || !Object.hasOwn(current, key)) return undefined;
+    current = current[key];
+  }
+  if (typeof current === 'string' && current.length > 0) return current;
+  if (typeof current === 'number') return String(current);
+  return undefined;
+}
+
+/**
+ * Identificador de correlación de un valor ya leído: primero donde dice el proyecto, si lo dice, y
+ * si no, con los mismos nombres que el resto de Pulse.
+ */
+export function findCorrelationId(value: unknown, keys?: CorrelationKeys): string | undefined {
+  return (keys && readPath(value, keys)) ?? findKey(value, CORRELATION_KEYS, true);
 }
 
 /** Quita el alias o la versión: `…:function:f:$LATEST` es el mismo nodo que `…:function:f`. */
@@ -123,7 +141,11 @@ export function functionBaseArn(arn: string): string {
 /** Como mucho estas capas: más sería un mensaje hecho a propósito para dar vueltas. */
 const MAX_LAYERS = 4;
 
-export function readEnvelope(body: string): Envelope {
+/**
+ * Desenvuelve un mensaje. Con `keys`, el identificador de correlación se busca primero ahí, en el
+ * contenido ya desenvuelto: la ruta del proyecto gana a los nombres habituales.
+ */
+export function readEnvelope(body: string, keys?: CorrelationKeys): Envelope {
   const outerFirst: Origin[] = [];
   let value: unknown = parseJson(body);
   let correlationId: string | undefined;
@@ -190,6 +212,7 @@ export function readEnvelope(body: string): Envelope {
     break;
   }
 
+  correlationId = (keys && readPath(value, keys)) ?? correlationId;
   correlationId ??= findKey(value, CORRELATION_KEYS, true);
   // Solo arriba: `type` es un nombre demasiado común para buscarlo más abajo.
   event ??= findKey(value, EVENT_KEYS, false);

@@ -12,5 +12,6 @@ contextBridge.exposeInMainWorld('pulse', {
     current: () => ipcRenderer.invoke('project:current'),
     list: (dir: string) => ipcRenderer.invoke('project:list', dir),
     read: (file: string) => ipcRenderer.invoke('project:read', file),
+    reload: () => ipcRenderer.invoke('project:reload'),
   },
 });

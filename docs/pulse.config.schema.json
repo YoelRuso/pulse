@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "Esquema JSON del fichero, para el editor.",
+      "type": "string",
+      "maxLength": 500
+    },
+    "name": {
+      "description": "Nombre del proyecto en la cabecera de Pulse. Sin él, el de la carpeta.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "endpoint": {
+      "description": "LocalStack del proyecto, como http://localhost:4566. Tiene que ser local.",
+      "type": "string",
+      "maxLength": 200,
+      "format": "uri"
+    },
+    "region": {
+      "description": "Región de AWS, como us-east-1.",
+      "type": "string",
+      "pattern": "^[a-z]{2}(-[a-z]+)+-\\d{1,2}$"
+    },
+    "include": {
+      "description": "Solo se enseñan los recursos cuyo nombre encaja con algún patrón (comodín *).",
+      "minItems": 1,
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9._:/*-]+$"
+      }
+    },
+    "groups": {
+      "description": "Dominio de cada recurso, fijado a mano: { \"Reservas\": [\"reservas-*\"] }.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      },
+      "additionalProperties": {
+        "minItems": 1,
+        "maxItems": 100,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^[A-Za-z0-9._:/*-]+$"
+        }
+      }
+    },
+    "correlationIdPath": {
+      "description": "Dónde está el identificador de correlación en el mensaje, como $.metadata.traceId.",
+      "type": "string",
+      "pattern": "^\\$(\\.[A-Za-z_$][A-Za-z0-9_$-]*){1,8}$"
+    }
+  },
+  "additionalProperties": false,
+  "$id": "https://raw.githubusercontent.com/YoelRuso/pulse/main/docs/pulse.config.schema.json",
+  "title": "pulse.config.json",
+  "description": "Configuración de Pulse para un proyecto que corre en LocalStack (ADR 0013)."
+}
