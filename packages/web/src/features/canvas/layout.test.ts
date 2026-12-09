@@ -1,7 +1,7 @@
 import ElkBundled from 'elkjs/lib/elk.bundled.js';
 import { describe, expect, it } from 'vitest';
 import { urbanMove } from '../simulation/fixture.js';
-import { NO_DOMAIN, buildElkGraph, gridLayout, readLayout, routeOf } from './layout.js';
+import { NO_DOMAIN, buildElkGraph, gridLayout, membership, readLayout, routeOf } from './layout.js';
 import type { LayoutMode } from './layoutModes.js';
 import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 
@@ -189,5 +189,55 @@ describe('casos límite de la disposición', () => {
     const result = readLayout(await elk.layout(buildElkGraph(g, 'domain')), g);
     expect(result.groups.map((b) => b.label).sort()).toEqual(['Pagos', NO_DOMAIN]);
     expect(result.routes['a>b']?.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('por servicio', () => {
+  const inside = (
+    r: { x: number; y: number },
+    b: { x: number; y: number; width: number; height: number },
+  ) =>
+    r.x >= b.x &&
+    r.y >= b.y &&
+    r.x + NODE_WIDTH <= b.x + b.width &&
+    r.y + NODE_HEIGHT <= b.y + b.height;
+
+  it('cada recurso está dentro de su subcaja, y cada subcaja dentro de su caja', async () => {
+    const result = await layout('service');
+    const members = membership(graph, 'service');
+    const box = new Map(result.groups.map((g) => [g.id, g]));
+    for (const n of graph.nodes) {
+      const [outer, section] = members.get(n.id)!;
+      expect(inside(result.positions[n.id]!, box.get(section!)!), n.label).toBe(true);
+      expect(inside(result.positions[n.id]!, box.get(outer!)!), n.label).toBe(true);
+      expect(box.get(section!)!.parent).toBe(outer);
+    }
+  });
+
+  it('la cabecera de una caja cuenta también los recursos de sus subcajas', async () => {
+    const result = await layout('service');
+    const reservas = result.groups.find((g) => g.parent === null && g.label === 'Reservas')!;
+    const sections = result.groups.filter((g) => g.parent === reservas.id);
+    expect(reservas.count).toBe(sections.reduce((sum, s) => sum + s.count, 0));
+    expect(sections.map((s) => s.label)).toContain('Publica');
+  });
+
+  it('las subcajas van en columnas: servicio, publica, colas, DLQ', async () => {
+    const result = await layout('service');
+    const historial = result.groups.find((g) => g.parent === null && g.label === 'Historial')!;
+    const xs = result.groups
+      .filter((g) => g.parent === historial.id)
+      .sort((a, b) => a.x - b.x)
+      .map((g) => g.label);
+    expect(xs).toEqual(['Servicio', 'Colas', 'DLQ']);
+  });
+
+  it('ELK no traza conexiones: las traza el trazador propio', async () => {
+    expect(Object.keys((await layout('service')).routes)).toEqual([]);
+  });
+
+  it('membership: ninguna caja en las formas sin cajas', () => {
+    expect(membership(graph, 'flow').size).toBe(0);
+    expect(membership(graph, 'domain').get(graph.nodes[0]!.id)).toHaveLength(1);
   });
 });

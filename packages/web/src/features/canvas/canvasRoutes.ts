@@ -25,14 +25,15 @@ export interface CanvasRect {
 const SAME_POINT = 1;
 
 /**
- * Rutas de todas las conexiones. `memberOf` (recurso → caja) solo va en «Por dominio»: entonces
- * las conexiones entre cajas las traza siempre el trazador, que rodea las cajas de en medio.
+ * Rutas de todas las conexiones. `memberOf` (recurso → las cajas que lo contienen) va en las
+ * formas con cajas: entonces las conexiones que cambian de caja las traza siempre el trazador, que
+ * rodea las cajas de en medio. Una caja nunca estorba a lo que tiene dentro.
  */
 export function canvasRoutes(
   edges: readonly CanvasEdge[],
   nodes: readonly CanvasRect[],
   elkRoutes: Readonly<Record<string, Route>>,
-  memberOf: ReadonlyMap<string, string> | null,
+  memberOf: ReadonlyMap<string, readonly string[]> | null,
   manual: Readonly<Record<string, Route>> = {},
 ): Record<string, Route> {
   const resources = new Map(
@@ -52,7 +53,8 @@ export function canvasRoutes(
       continue;
     }
     const elk = elkRoutes[e.id];
-    const crossing = memberOf !== null && memberOf.get(e.source) !== memberOf.get(e.target);
+    const crossing =
+      memberOf !== null && memberOf.get(e.source)?.join() !== memberOf.get(e.target)?.join();
     const first = elk?.[0];
     const last = elk?.at(-1);
     const fresh =
@@ -73,8 +75,8 @@ export function canvasRoutes(
   }
   if (memberOf) {
     const contents = new Map<string, Set<string>>();
-    for (const [resource, box] of memberOf) {
-      contents.set(box, (contents.get(box) ?? new Set()).add(resource));
+    for (const [resource, boxes] of memberOf) {
+      for (const box of boxes) contents.set(box, (contents.get(box) ?? new Set()).add(resource));
     }
     for (const n of nodes) {
       if (n.type !== 'domain' || n.width === undefined || n.height === undefined) continue;

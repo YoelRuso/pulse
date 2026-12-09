@@ -11,6 +11,7 @@ import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url';
 import type { Route } from './edgePath.js';
 import type { LayoutMode } from './layoutModes.js';
 import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
+import { SECTIONS, sectionBoxId, serviceGroups, type Section } from './serviceGroups.js';
 
 export type Positions = Record<string, { x: number; y: number }>;
 
@@ -18,8 +19,10 @@ export type Positions = Record<string, { x: number; y: number }>;
 export interface GroupBox {
   id: string;
   label: string;
-  /** Recursos que contiene, para la cabecera de la caja. */
+  /** Recursos que contiene (también los de sus subcajas), para la cabecera de la caja. */
   count: number;
+  /** La caja que la contiene: en «Por servicio», las subcajas están dentro de su servicio. */
+  parent: string | null;
   x: number;
   y: number;
   width: number;
@@ -72,6 +75,27 @@ export const NO_DOMAIN = 'Sin dominio';
 
 /** Hueco arriba de cada caja para su nombre. */
 export const GROUP_LABEL_SPACE = 48;
+
+/** Hueco arriba de cada subcaja para su nombre, más discreto que el de la caja. */
+export const SECTION_LABEL_SPACE = 30;
+
+/** Nombre de cada subcaja de «Por servicio». En una caja sin servicio no se publica: se tiene. */
+export function sectionLabel(section: Section, owned: boolean): string {
+  switch (section) {
+    case 'triggers':
+      return 'Disparadores';
+    case 'service':
+      return 'Servicio';
+    case 'publishes':
+      return owned ? 'Publica' : 'Tópicos y buses';
+    case 'queues':
+      return 'Colas';
+    case 'dlq':
+      return 'DLQ';
+    case 'other':
+      return 'Otros';
+  }
+}
 
 /**
  * Columna de cada tipo de recurso: quien origina a la izquierda, mensajería en el centro y
@@ -164,6 +188,7 @@ export function buildElkGraph(graph: Graph, mode: LayoutMode): ElkNode {
     targets: [`${e.target}:in`],
   }));
 
+  if (mode === 'service') return serviceGraph(graph, resource);
   if (mode !== 'domain') {
     return {
       id: 'root',
@@ -261,6 +286,95 @@ function domainGraph(graph: Graph, resource: (n: Graph['nodes'][number]) => ElkN
   };
 }
 
+/**
+ * Por servicio: una caja por dueño (`serviceGroups.ts`) y, dentro, sus subcajas en columnas fijas
+ * (Servicio, Publica, Colas, DLQ, Otros). Cada subcaja es una columna de recursos.
+ *
+ * Las cajas se reparten de izquierda a derecha según las conexiones entre ellas: quien publica a
+ * la izquierda de quien lee. ELK solo coloca; las conexiones las traza el trazador propio
+ * (`canvasRoutes.ts`), que rodea cajas y subcajas.
+ */
+function serviceGraph(graph: Graph, resource: (n: Graph['nodes'][number]) => ElkNode): ElkNode {
+  const { boxes, placement } = serviceGroups(graph);
+  const owned = new Map(boxes.map((b) => [b.id, b.ownerId !== null]));
+  const sections = new Map<string, ElkNode & { children: ElkNode[] }>();
+  const boxNodes = new Map(
+    boxes.map((b) => [
+      b.id,
+      {
+        id: b.id,
+        labels: [{ text: b.label }],
+        children: [] as ElkNode[],
+        layoutOptions: {
+          ...OPTIONS,
+          'elk.partitioning.activate': 'true',
+          'elk.layered.spacing.nodeNodeBetweenLayers': '36',
+          'elk.padding': `[top=${GROUP_LABEL_SPACE},left=16,bottom=16,right=16]`,
+        },
+      },
+    ]),
+  );
+  for (const n of graph.nodes) {
+    const p = placement.get(n.id);
+    const box = p && boxNodes.get(p.box);
+    if (!p || !box) continue;
+    const id = sectionBoxId(p.box, p.section);
+    let section = sections.get(id);
+    if (!section) {
+      section = {
+        id,
+        labels: [{ text: sectionLabel(p.section, owned.get(p.box) ?? false) }],
+        children: [],
+        layoutOptions: {
+          ...OPTIONS,
+          // Sin conexiones dentro: todos en la misma capa, es decir, en columna.
+          'elk.spacing.nodeNode': '20',
+          'elk.padding': `[top=${SECTION_LABEL_SPACE},left=12,bottom=12,right=12]`,
+          'elk.partitioning.partition': String(SECTIONS.indexOf(p.section)),
+        },
+      };
+      sections.set(id, section);
+      box.children.push(section);
+    }
+    // Sin puertos: aquí ELK no traza conexiones.
+    const { ports: _ports, layoutOptions: _options, ...plain } = resource(n);
+    section.children.push(plain);
+  }
+
+  // Una conexión por pareja de cajas, para ordenarlas de izquierda a derecha.
+  const between = new Map<string, ElkExtendedEdge>();
+  for (const e of knownEdges(graph)) {
+    const from = placement.get(e.source)?.box;
+    const to = placement.get(e.target)?.box;
+    if (!from || !to || from === to) continue;
+    const id = `box-edge:${cableId(from, to)}`;
+    if (!between.has(id)) between.set(id, { id, sources: [from], targets: [to] });
+  }
+
+  return {
+    id: 'root',
+    layoutOptions: {
+      ...OPTIONS,
+      'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '70',
+      'elk.spacing.nodeNode': '40',
+    },
+    children: [...boxNodes.values()].filter((b) => b.children.length > 0),
+    edges: [...between.values()],
+  };
+}
+
+/**
+ * Las cajas que contienen a cada recurso, de fuera adentro: una en «Por dominio», la de su
+ * servicio y su subcaja en «Por servicio», ninguna en las demás formas.
+ */
+export function membership(graph: Graph, mode: LayoutMode | null): Map<string, string[]> {
+  if (mode === 'domain') return new Map(graph.nodes.map((n) => [n.id, [boxIdOf(n)]]));
+  if (mode !== 'service') return new Map();
+  const { placement } = serviceGroups(graph);
+  return new Map([...placement].map(([id, p]) => [id, [p.box, sectionBoxId(p.box, p.section)]]));
+}
+
 /** Id de la caja de un recurso en «Por dominio». */
 export function boxIdOf(n: Graph['nodes'][number]): string {
   return GROUP_PREFIX + (n.group || NO_DOMAIN);
@@ -297,7 +411,9 @@ export function readLayout(result: ElkNode, graph: Graph): Layout {
   const groups: GroupBox[] = [];
   // Tramos de las conexiones entre dominios, por id de conexión y letra del tramo (a, b, c).
   const segments = new Map<string, Record<string, Route>>();
-  const visit = (node: ElkNode) => {
+  const countResources = (node: ElkNode): number =>
+    (node.children ?? []).reduce((sum, c) => sum + (nodeIds.has(c.id) ? 1 : countResources(c)), 0);
+  const visit = (node: ElkNode, parent: string | null) => {
     for (const edge of node.edges ?? []) {
       const route = routeOf(edge);
       if (!route) continue;
@@ -320,16 +436,17 @@ export function readLayout(result: ElkNode, graph: Graph): Layout {
       groups.push({
         id: child.id,
         label: child.labels?.[0]?.text ?? NO_DOMAIN,
-        count: (child.children ?? []).filter((c) => nodeIds.has(c.id)).length,
+        count: countResources(child),
+        parent,
         x,
         y,
         width: child.width ?? 0,
         height: child.height ?? 0,
       });
-      visit(child);
+      visit(child, child.id);
     }
   };
-  visit(result);
+  visit(result, null);
   for (const [id, cable] of cablesOf(graph)) {
     const parts = segments.get(id);
     const b = segments.get(cable)?.b;

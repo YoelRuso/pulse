@@ -33,7 +33,14 @@ import { findJumps, type Route } from './edgePath.js';
 import { FlowEdge, type FlowEdgeType } from './FlowEdge.js';
 import { FocusNode } from './FocusNode.js';
 import { marginOf, membersBounds, refitBoxes, type Margin } from './groupBoxes.js';
-import { boxIdOf, GROUP_LABEL_SPACE, gridLayout, layoutGraph, type GroupBox } from './layout.js';
+import {
+  GROUP_LABEL_SPACE,
+  gridLayout,
+  layoutGraph,
+  membership,
+  SECTION_LABEL_SPACE,
+  type GroupBox,
+} from './layout.js';
 import type { LayoutMode } from './layoutModes.js';
 import { LayoutPicker } from './LayoutPicker.js';
 import { KIND_STYLES } from './nodeKinds.js';
@@ -79,6 +86,8 @@ function useSize(ref: React.RefObject<HTMLElement | null>): { width: number; hei
 
 /** Lo mínimo entre los recursos y el borde de una caja: el hueco del nombre arriba. */
 const MIN_MARGIN: Margin = { top: GROUP_LABEL_SPACE, right: 20, bottom: 20, left: 20 };
+/** Lo mismo para una subcaja de «Por servicio». */
+const MIN_SECTION_MARGIN: Margin = { top: SECTION_LABEL_SPACE, right: 12, bottom: 12, left: 12 };
 
 /**
  * Los nodos del lienzo. `saved` es lo que el usuario movió a mano: gana a lo que calculó ELK. Las
@@ -89,9 +98,12 @@ function toNodes(
   positions: Record<string, { x: number; y: number }>,
   groups: GroupBox[] = [],
   saved: SavedPositions = {},
+  members: ReadonlyMap<string, readonly string[]> = new Map(),
 ): CanvasNode[] {
   const membersOf = (box: string) =>
-    graph.nodes.filter((n) => boxIdOf(n) === box && positions[n.id]).map((n) => positions[n.id]!);
+    graph.nodes
+      .filter((n) => members.get(n.id)?.includes(box) && positions[n.id])
+      .map((n) => positions[n.id]!);
   // Las cajas van primero para quedar debajo de los recursos.
   const boxes = groups.map((g): DomainNodeType => ({
     id: g.id,
@@ -102,9 +114,11 @@ function toNodes(
     data: {
       label: g.label,
       count: g.count,
+      section: g.parent !== null,
       margin: (() => {
+        const min = g.parent === null ? MIN_MARGIN : MIN_SECTION_MARGIN;
         const bounds = membersBounds(membersOf(g.id));
-        return bounds ? marginOf(g, bounds, MIN_MARGIN) : MIN_MARGIN;
+        return bounds ? marginOf(g, bounds, min) : min;
       })(),
     },
     draggable: false,
@@ -129,12 +143,7 @@ function toNodes(
     },
   }));
   const nodes: CanvasNode[] = [...boxes, ...resources];
-  return groups.length > 0 ? refitBoxes(nodes, memberMap(graph)) : nodes;
-}
-
-/** Caja de cada recurso en «Por dominio» (id de recurso → id de caja). */
-function memberMap(graph: Graph): Map<string, string> {
-  return new Map(graph.nodes.map((n) => [n.id, boxIdOf(n)]));
+  return groups.length > 0 ? refitBoxes(nodes, members) : nodes;
 }
 
 /**
@@ -208,14 +217,15 @@ export function FlowCanvas({
   const resetLayout = useCanvasLayoutStore((s) => s.reset);
   // Cambia con «Reordenar»: vuelve a pedir la disposición a ELK.
   const [relayout, setRelayout] = useState(0);
-  const members = useMemo(() => memberMap(graph), [graph]);
-  // Las cajas siguen a sus recursos mientras se arrastran (en las otras formas no hay cajas).
+  // Forma de repartir que ya está en el lienzo (la elegida puede estar aún calculándose).
+  const [appliedMode, setAppliedMode] = useState<LayoutMode | null>(null);
+  // Las cajas de cada recurso en la forma que se ve; vacío en las formas sin cajas.
+  const members = useMemo(() => membership(graph, appliedMode), [graph, appliedMode]);
+  // Las cajas siguen a sus recursos mientras se arrastran.
   const onNodesChange = useCallback<OnNodesChange<CanvasNode>>(
     (changes) => setNodes((current) => refitBoxes(changes.applyTo(current), members)),
     [members, setNodes],
   );
-  // Forma de repartir que ya está en el lienzo (la elegida puede estar aún calculándose).
-  const [appliedMode, setAppliedMode] = useState<LayoutMode | null>(null);
   // Rutas de ELK por id de conexión. Vacío si ELK falla: entonces las traza el trazador propio.
   const [elkRoutes, setRoutes] = useState<Record<string, Route>>({});
   // Con los recursos donde están ahora: lo que se ha movido, y lo que cruza de un dominio a otro,
@@ -225,7 +235,7 @@ export function FlowCanvas({
       graph.edges,
       nodes,
       elkRoutes,
-      appliedMode === 'domain' ? members : null,
+      members.size > 0 ? members : null,
       manualRoutes,
     );
     const jumps = findJumps(routes);
@@ -243,7 +253,7 @@ export function FlowCanvas({
         slot,
       },
     }));
-  }, [graph, nodes, elkRoutes, appliedMode, members, manualRoutes, editingEdge, slot]);
+  }, [graph, nodes, elkRoutes, members, manualRoutes, editingEdge, slot]);
   const selectNode = useFlowStore((s) => s.selectNode);
 
   useEffect(() => {
@@ -253,7 +263,9 @@ export function FlowCanvas({
     layoutGraph(graph, layoutMode).then(
       (layout) => {
         if (cancelled || !layout) return;
-        setNodes(toNodes(graph, layout.positions, layout.groups, saved));
+        setNodes(
+          toNodes(graph, layout.positions, layout.groups, saved, membership(graph, layoutMode)),
+        );
         setRoutes(layout.routes);
         setAppliedMode(layoutMode);
       },

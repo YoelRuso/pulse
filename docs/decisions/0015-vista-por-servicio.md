@@ -1,0 +1,48 @@
+# 0015. Vista «Por servicio»
+
+- Estado: aceptada
+- Fecha: 2026-12-09
+
+## Contexto
+
+«Por dominio» (ADR 0011) agrupa por el tema del flujo: una cola va con el tópico que la alimenta.
+Con los servicios propios del asistente (ADR 0014), eso separa a cada servicio de lo suyo.
+Disponibilidad quedaba en una caja de un solo recurso, lejos de sus tres colas, que estaban
+repartidas entre Reservas, Viajes y Adquisiciones. El lienzo se llenaba de conexiones largas.
+
+En SQS, una cola es de quien la lee: su nombre suele empezar por el del servicio
+(`disponibilidad-reservas-queue`) y su DLQ va con ella.
+
+## Decisión
+
+1. **Una forma de repartir nueva, «Por servicio»**, junto a las otras tres. «Por dominio» no
+   cambia.
+2. **Cada recurso va a la caja de un dueño** (`serviceGroups.ts`, puro). Son dueños los servicios
+   propios y las Lambdas que no nombran a ningún servicio. Las reglas, en orden:
+   - una Lambda que lleva el nombre de un servicio es de ese servicio;
+   - una cola es de quien la lee, o del servicio con cuyo nombre empieza;
+   - una DLQ va con la cola de la que sale;
+   - un tópico o un bus es de quien publica en él;
+   - una programación o un bucket van con el dueño al que llaman;
+   - lo demás va a una caja por su dominio, como en «Por dominio».
+
+   Para emparejar nombres no cuentan las palabras genéricas (`service`, `api`) ni las de enlace
+   (`de`). Si dos servicios empatan, no se elige ninguno: la Lambda tiene su propia caja.
+
+3. **Dentro de cada caja, subcajas en columnas fijas:** Disparadores, Servicio, Publica, Colas,
+   DLQ y Otros. Una subcaja vacía no se pinta. En una caja sin servicio, «Publica» se llama
+   «Tópicos y buses».
+4. **ELK solo coloca.** Las cajas se ordenan de izquierda a derecha según las conexiones entre
+   ellas, así quien publica queda antes de quien lee. Cada subcaja es una columna de recursos. Las
+   conexiones las traza el trazador propio, que rodea cajas y subcajas.
+5. **La pertenencia a cajas pasa a ser una cadena** (caja y subcaja). Con ella las cajas siguen a
+   sus recursos en los dos niveles, y el trazador sabe qué cajas no estorban a una conexión.
+
+## Consecuencias
+
+- Cada servicio se ve con lo que publica, lo que lee y lo que falla. Las conexiones entre cajas
+  son las llamadas reales entre servicios.
+- Sin servicios propios (sin configuración), las Lambdas son las dueñas y el resto va por dominio.
+- Lo movido a mano se guarda aparte para esta forma, como en las otras.
+- Las reglas son heurísticas sobre nombres y conexiones. Un proyecto con otra convención puede
+  ver recursos en «por dominio» dentro de esta vista.

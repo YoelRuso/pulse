@@ -4,12 +4,14 @@
 import type { Node, NodeProps } from '@xyflow/react';
 import { memo } from 'react';
 import type { Margin } from './groupBoxes.js';
-import { GROUP_LABEL_SPACE } from './layout.js';
+import { GROUP_LABEL_SPACE, SECTION_LABEL_SPACE } from './layout.js';
 
 export type DomainNodeType = Node<
   {
     label: string;
     count: number;
+    /** Subcaja de «Por servicio» (Publica, Colas, DLQ…): dentro de la caja de su servicio. */
+    section: boolean;
     /** Hueco entre los recursos y el borde: con él se reajusta al moverlos (`groupBoxes.ts`). */
     margin: Margin;
   },
@@ -17,6 +19,19 @@ export type DomainNodeType = Node<
 >;
 
 function DomainNodeComponent({ data }: NodeProps<DomainNodeType>) {
+  if (data.section) {
+    // Más discreta que la caja: solo marca qué es cada columna.
+    return (
+      <div className="h-full w-full rounded-lg border border-dashed border-[#525c69]/80">
+        <p
+          className="flex items-center px-3 text-[10px] font-semibold tracking-wide text-muted uppercase"
+          style={{ height: SECTION_LABEL_SPACE - 4 }}
+        >
+          {data.label}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="h-full w-full rounded-xl border border-[#525c69] bg-soft/[0.035]">
       <div

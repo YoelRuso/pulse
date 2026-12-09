@@ -103,7 +103,7 @@ describe('serviceGroups', () => {
   it('una programación va con el dueño al que llama', () => {
     expect(at('expiracion-reservas-schedule')).toMatchObject({
       box: 'svc:reservas',
-      section: 'other',
+      section: 'triggers',
       reason: 'calls',
     });
   });
