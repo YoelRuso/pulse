@@ -7,6 +7,7 @@ interface ProjectBridge {
   current: () => Promise<unknown>;
   list: (dir: string) => Promise<unknown>;
   read: (file: string) => Promise<unknown>;
+  reload: () => Promise<unknown>;
 }
 
 export interface PulseBridge {
@@ -47,6 +48,8 @@ export function projectApi() {
     current: async () => nullableInfo.parse(await bridge.current()),
     list: async (dir: string) => DirListing.parse(await bridge.list(dir)),
     read: async (file: string) => FileContent.parse(await bridge.read(file)),
+    /** Vuelve a leer el `pulse.config.json` del proyecto (ADR 0013). */
+    reload: async () => nullableInfo.parse(await bridge.reload()),
   };
 }
 

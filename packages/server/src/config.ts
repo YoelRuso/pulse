@@ -36,6 +36,8 @@ const Env = z.object({
   PULSE_ENDPOINT: z.url().default('http://localhost:4566'),
   AWS_REGION: z.string().min(1).default('us-east-1'),
   PULSE_PORT: z.coerce.number().int().positive().default(4700),
+  // Carpeta del proyecto observado, para leer su `pulse.config.json` con `pnpm dev` (ADR 0013).
+  PULSE_PROJECT: z.string().optional(),
   // Vacías cuentan como ausentes: es lo que deja la plantilla `.env.example`.
   AWS_ACCESS_KEY_ID: z.string().optional(),
   AWS_SECRET_ACCESS_KEY: z.string().optional(),
@@ -51,6 +53,8 @@ export type Config = {
   region: string;
   port: number;
   credentials: Credentials;
+  /** Carpeta del proyecto observado. La app de escritorio no la usa: abre la que elige el usuario. */
+  project?: string;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -67,6 +71,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     endpoint,
     region: parsed.AWS_REGION,
     port: parsed.PULSE_PORT,
+    ...(parsed.PULSE_PROJECT ? { project: parsed.PULSE_PROJECT } : {}),
     credentials: {
       accessKeyId: parsed.AWS_ACCESS_KEY_ID || LOCALSTACK_DUMMY_KEY,
       secretAccessKey: parsed.AWS_SECRET_ACCESS_KEY || LOCALSTACK_DUMMY_KEY,

@@ -198,3 +198,22 @@ describe('LogCursor', () => {
     expect(c.startTime('/aws/lambda/nuevo', 5000)).toBe(4000);
   });
 });
+
+describe('LambdaLogReader con ruta del proyecto', () => {
+  const lines = [
+    ev(start(RID), T0),
+    ev('{"correlationId": "habitual", "meta": {"traceId": "del-proyecto"}}\n', T0 + 1),
+    ev(end(RID), T0 + 2),
+    ev(report(RID), T0 + 3),
+  ];
+
+  it('el identificador sale de la ruta y no de los nombres habituales', () => {
+    const r = new LambdaLogReader({ correlationKeys: () => ['meta', 'traceId'] });
+    expect(r.read(lines, T0 + 10)[0]?.correlationId).toBe('del-proyecto');
+  });
+
+  it('si la ruta no existe en la línea usa los nombres habituales', () => {
+    const r = new LambdaLogReader({ correlationKeys: () => ['otra', 'ruta'] });
+    expect(r.read(lines, T0 + 10)[0]?.correlationId).toBe('habitual');
+  });
+});

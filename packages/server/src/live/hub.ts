@@ -4,6 +4,7 @@
 // Sin nadie escuchando no hace ninguna petición.
 import type { Connection, Graph, LiveEvent, QueueStats, Topology } from '@pulse/shared';
 import { isNetworkError, LocalStackUnreachableError } from '../discovery/discover.js';
+import type { CorrelationKeys } from '../trace/envelope.js';
 import type { LambdaInvocation } from '../trace/lambdaLogs.js';
 import type { SpiedMessage } from '../spies/manager.js';
 import type { PeekedMessage } from '../trace/peek.js';
@@ -32,6 +33,8 @@ export interface LiveHubOptions {
   /** Fallos que no son de red (un servicio que LocalStack no tiene activo, un fallo de Pulse). */
   onError?: (error: unknown) => void;
   now?: () => Date;
+  /** Dónde dice el proyecto que está el identificador de correlación (ADR 0013). */
+  correlationKeys?: () => CorrelationKeys | undefined;
 }
 
 /** Ejecuciones que recibe de golpe quien se suscribe: las más recientes. */
@@ -77,7 +80,10 @@ export class LiveHub {
     this.statsMs = options.statsMs ?? 2000;
     this.topologyMs = options.topologyMs ?? 15_000;
     this.traceMs = options.traceMs ?? 1000;
-    this.tracer = new Tracer({ limit: options.traceLimit ?? 200 });
+    this.tracer = new Tracer({
+      limit: options.traceLimit ?? 200,
+      ...(options.correlationKeys ? { correlationKeys: options.correlationKeys } : {}),
+    });
     this.onError = options.onError ?? (() => undefined);
     this.now = options.now ?? (() => new Date());
   }

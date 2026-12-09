@@ -19,8 +19,9 @@ const TABS: readonly TabItem<TabId>[] = [
   { id: 'resource', label: 'Recurso' },
 ];
 
-/** De dónde sale el dominio de un recurso en vivo (ADR 0011). */
+/** De dónde sale el dominio de un recurso en vivo (ADR 0011 y 0013). */
 const GROUP_SOURCE = {
+  config: 'fijado en pulse.config.json',
   tag: 'por su etiqueta',
   flow: 'deducido de sus conexiones',
   name: 'deducido del nombre',

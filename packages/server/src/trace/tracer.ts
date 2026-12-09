@@ -10,7 +10,7 @@ import type {
   HopStatus,
   NodeKind,
 } from '@pulse/shared';
-import { readEnvelope, type Envelope, type Origin } from './envelope.js';
+import { readEnvelope, type CorrelationKeys, type Envelope, type Origin } from './envelope.js';
 import type { LambdaInvocation } from './lambdaLogs.js';
 import type { PeekedMessage } from './peek.js';
 import type { SpiedMessage } from '../spies/manager.js';
@@ -20,6 +20,8 @@ export interface TracerOptions {
   limit?: number;
   /** Lo que se guarda de cada mensaje: el resto se recorta. */
   maxMessageChars?: number;
+  /** Dónde dice el proyecto que está el identificador de correlación (ADR 0013). */
+  correlationKeys?: () => CorrelationKeys | undefined;
 }
 
 const SERVICE: Partial<Record<NodeKind, string>> = {
@@ -130,7 +132,10 @@ export class Tracer {
   /** Saltos hacia una Lambda que salen de sus logs: la función está vista, el origen quizá no. */
   private readonly fromLogs = new WeakSet<Hop>();
 
+  private readonly correlationKeys: () => CorrelationKeys | undefined;
+
   constructor(options: TracerOptions = {}) {
+    this.correlationKeys = options.correlationKeys ?? (() => undefined);
     this.limit = options.limit ?? 200;
     this.maxMessageChars = options.maxMessageChars ?? 16_384;
   }
@@ -206,7 +211,7 @@ export class Tracer {
     const changed = new Map<string, Execution>();
     for (const msg of spied) {
       if (!index.nodes.has(msg.source)) continue;
-      const env = readEnvelope(msg.body);
+      const env = readEnvelope(msg.body, this.correlationKeys());
       // El último sobre es el del propio tópico o bus: no es un paso anterior.
       const last = env.origins.at(-1);
       const own =
@@ -254,7 +259,7 @@ export class Tracer {
   }
 
   private record(msg: PeekedMessage, index: GraphIndex): Execution | null {
-    const env = readEnvelope(msg.body);
+    const env = readEnvelope(msg.body, this.correlationKeys());
     const hops = this.explain(msg, env, index);
     if (hops.length === 0) return null;
 

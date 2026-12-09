@@ -6,7 +6,7 @@ import {
   FilterLogEventsCommand,
   type CloudWatchLogsClient,
 } from '@aws-sdk/client-cloudwatch-logs';
-import { findCorrelationId } from './envelope.js';
+import { findCorrelationId, type CorrelationKeys } from './envelope.js';
 
 export interface LogEvent {
   /** Grupo `/aws/lambda/<función>`. */
@@ -185,8 +185,14 @@ export class LambdaLogReader {
   /** La invocación abierta (START sin END) de cada flujo, para las líneas sin requestId. */
   readonly #openByStream = new Map<string, string>();
 
-  constructor(options: { maxPendingMs?: number } = {}) {
+  /** Dónde dice el proyecto que está el identificador de correlación (ADR 0013). */
+  readonly #correlationKeys: () => CorrelationKeys | undefined;
+
+  constructor(
+    options: { maxPendingMs?: number; correlationKeys?: () => CorrelationKeys | undefined } = {},
+  ) {
     this.#maxPendingMs = options.maxPendingMs ?? 60_000;
+    this.#correlationKeys = options.correlationKeys ?? (() => undefined);
   }
 
   /** Devuelve solo las invocaciones que se completan en esta lectura. */
@@ -255,7 +261,7 @@ export class LambdaLogReader {
       }
       const json = tryJson(text);
       if (json !== undefined) {
-        const corr = findCorrelationId(json);
+        const corr = findCorrelationId(json, this.#correlationKeys());
         if (inv.correlationId === undefined && corr !== undefined) inv.correlationId = corr;
         if (inv.event === undefined) {
           const ev = json['event'] ?? json['type'];

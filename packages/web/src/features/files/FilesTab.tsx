@@ -134,7 +134,12 @@ function ProjectFiles({ api }: { api: ProjectApi }) {
         <p className="min-w-0 flex-1 truncate text-[13px] font-semibold" title={name}>
           {name}
         </p>
-        <button type="button" className={button} onClick={reload}>
+        <button
+          type="button"
+          className={button}
+          // También vuelve a leer el `pulse.config.json` del proyecto (ADR 0013).
+          onClick={() => void api.reload().finally(reload)}
+        >
           Recargar
         </button>
         <button type="button" className={button} onClick={choose}>

@@ -135,31 +135,35 @@ Es la parte difícil del proyecto. Opciones, combinables:
 
 ## 5. Configuración por proyecto (opcional)
 
-Un fichero en la raíz del proyecto observado, por ejemplo `pulse.config.json`:
+Un fichero `pulse.config.json` en la raíz del proyecto observado (ADR 0013). Todos los campos son
+opcionales:
 
-```jsonc
+```json
 {
+  "$schema": "https://raw.githubusercontent.com/YoelRuso/pulse/main/docs/pulse.config.schema.json",
   "name": "UrbanMove",
   "endpoint": "http://localhost:4566",
   "region": "us-east-1",
-  "correlationIdPath": "$.correlationId", // dónde está el id en el cuerpo del mensaje
-  "include": ["urbanmove-*"], // filtro de recursos por nombre
-  "groups": { "Reservas": ["svc-reservas", "reservas-events"] },
-  "extraNodes": [
-    {
-      "id": "svc-reservas",
-      "kind": "container",
-      "label": "Reservas",
-      "container": "urbanmove-reservas",
-      "health": "http://localhost:8081/actuator/health",
-    },
-  ],
-  "extraEdges": [
-    { "source": "svc-reservas", "target": "arn:aws:sns:us-east-1:000000000000:reservas-events" },
-  ],
-  "scenarios": "./pulse/scenarios", // acciones guardadas
+  "include": ["urbanmove-*", "reservas-*"],
+  "groups": { "Reservas": ["reservas-*"], "Viajes": ["viajes-*", "trip-*"] },
+  "correlationIdPath": "$.metadata.traceId"
 }
 ```
+
+| Campo               | Qué hace                                                                             |
+| ------------------- | ------------------------------------------------------------------------------------ |
+| `name`              | Nombre en la cabecera. Sin él, el de la carpeta.                                     |
+| `endpoint`/`region` | LocalStack del proyecto. Manda al abrirlo; se puede cambiar en el panel.             |
+| `include`           | Solo los recursos cuyo nombre o ARN encaja con algún patrón (comodín `*`).           |
+| `groups`            | Dominio fijado a mano. Gana a la etiqueta y a lo deducido.                           |
+| `correlationIdPath` | Dónde está el identificador de correlación en el mensaje, antes que `correlationId`. |
+
+- En la app de escritorio se lee al abrir el proyecto y con el botón Recargar de Archivos.
+- Con `pnpm dev`, se pone la carpeta del proyecto en `PULSE_PROJECT` (`.env`) y se reinicia.
+- Un campo desconocido o mal escrito invalida el fichero entero: Pulse sigue como sin él y lo
+  explica en los avisos del descubrimiento.
+- Llegarán más campos: nodos y conexiones propios (`extraNodes`, `extraEdges`) con la salud de los
+  contenedores, y acciones guardadas (`scenarios`).
 
 Sin el fichero, el tablero funciona igual con lo descubierto.
 

@@ -1,6 +1,6 @@
 // Proceso principal de la app de escritorio: arranca el backend dentro de Electron y abre la
 // ventana con el front. Las reglas de seguridad siguen la guía oficial de Electron (ADR 0004).
-import { buildApp, loadConfig } from '@pulse/server';
+import { buildApp, loadConfig, ProjectState } from '@pulse/server';
 import { app, BrowserWindow, dialog, session, shell } from 'electron';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -21,6 +21,8 @@ const TITLE_BAR_HEIGHT = 55;
 
 let mainWindow: BrowserWindow | null = null;
 let server: ReturnType<typeof buildApp> | null = null;
+/** El proyecto abierto y su `pulse.config.json`: lo lee el canal del proyecto y lo usa el backend. */
+const project = new ProjectState();
 
 /** El front compilado: dentro del instalador, o el `dist` de packages/web al probar sin empaquetar. */
 function staticDir(): string {
@@ -40,13 +42,13 @@ async function startBackend(): Promise<string> {
 
   if (DEV) {
     // Vite reenvía /api al puerto configurado (4700).
-    server = buildApp(config, { logLevel: 'warn' });
+    server = buildApp(config, { logLevel: 'warn', project });
     await server.listen({ port: config.port, host: '127.0.0.1' });
     return DEV_URL;
   }
 
   // Puerto libre aleatorio: no choca con `pnpm dev` ni con otra copia de Pulse.
-  server = buildApp(config, { staticDir: staticDir(), logLevel: 'warn' });
+  server = buildApp(config, { staticDir: staticDir(), logLevel: 'warn', project });
   await server.listen({ port: 0, host: '127.0.0.1' });
   const address = server.server.address();
   if (!address || typeof address === 'string') throw new Error('El backend no tiene puerto');
@@ -148,12 +150,14 @@ if (!app.requestSingleInstanceLock()) {
     try {
       const appOrigin = await startBackend();
       hardenSessions(appOrigin);
-      registerProjectIpc({
+      const { ready } = registerProjectIpc({
         appOrigin,
         rememberFile: path.join(app.getPath('userData'), 'project.json'),
         // Solo para las E2E: un proyecto fijo sin pasar por el diálogo nativo.
         initialProject: app.isPackaged ? undefined : process.env.PULSE_E2E_PROJECT,
+        onConfig: (load) => project.set(load),
       });
+      await ready;
       await createWindow(appOrigin);
     } catch (error) {
       console.error('No se pudo arrancar Pulse', error);

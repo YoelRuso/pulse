@@ -6,6 +6,15 @@ cambiar la API.
 
 ## [Sin publicar]
 
+### Añadido
+
+- Configuración por proyecto con `pulse.config.json` en la raíz del proyecto observado: nombre,
+  conexión con LocalStack, filtro de recursos por nombre (`include`), dominios fijados a mano
+  (`groups`) y dónde está el identificador de correlación en los mensajes (`correlationIdPath`).
+  La app de escritorio lo lee al abrir el proyecto y con Recargar; `pnpm dev`, de la carpeta de
+  `PULSE_PROJECT`. Un fichero con errores se ignora y se explica en los avisos. Hay un esquema
+  JSON para que el editor lo complete (ADR 0013).
+
 ## [0.3.2] - 2026-12-08
 
 El modo En vivo aguanta los cortes del backend, «Por dominio» agrupa por el tema de cada flujo y

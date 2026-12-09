@@ -7,6 +7,7 @@ import type { Connection, Graph, SpyStatus, Topology } from '@pulse/shared';
 import { buildApp, CONTENT_SECURITY_POLICY } from './app.js';
 import { LocalStackUnreachableError } from './discovery/discover.js';
 import { PeekUnavailableError, type PeekedMessage } from './trace/peek.js';
+import { loadProject, ProjectState } from './project/state.js';
 
 const config = {
   endpoint: 'http://localhost:4566',
@@ -505,5 +506,161 @@ describe('GET /api/queues/messages', () => {
     const res = await get(`?id=${encodeURIComponent(QUEUE_ID)}`);
     expect(res.statusCode).toBe(502);
     expect(res.json()).toEqual({ error: error.message });
+  });
+});
+
+describe('proyecto', () => {
+  const NODES: Graph['nodes'] = [
+    { id: 'arn:aws:sqs:sa-east-1:210987654321:envios-q', kind: 'queue', label: 'envios-q' },
+    { id: 'arn:aws:sqs:sa-east-1:210987654321:otra-q', kind: 'queue', label: 'otra-q' },
+  ];
+  const BASE_TOPOLOGY: Topology = {
+    graph: { nodes: NODES, edges: [] },
+    issues: [],
+    discoveredAt: '2026-12-08T10:00:00.000Z',
+  };
+  const load = (name: string, json: unknown) => loadProject(name, JSON.stringify(json));
+  const getJson = async (app: ReturnType<typeof buildApp>, url: string) =>
+    (await app.inject({ method: 'GET', url })).json();
+
+  it('sin proyecto, GET /api/project dice que no hay ninguno', async () => {
+    const app = buildApp(config, { logLevel: 'silent' });
+    expect(await getJson(app, '/api/project')).toEqual({ name: null, configured: false });
+  });
+
+  it('un proyecto sin fichero da su nombre y configured false', async () => {
+    const project = new ProjectState(loadProject('carpeta', null));
+    const app = buildApp(config, { logLevel: 'silent', project });
+    expect(await getJson(app, '/api/project')).toEqual({ name: 'carpeta', configured: false });
+  });
+
+  it('un fichero con aviso lo cuenta en el resumen', async () => {
+    const project = new ProjectState(loadProject('carpeta', '{'));
+    const app = buildApp(config, { logLevel: 'silent', project });
+    const body = await getJson(app, '/api/project');
+    expect(body).toMatchObject({ name: 'carpeta', configured: false });
+    expect(body.issue).toMatch(/pulse\.config\.json/);
+  });
+
+  it('el resumen incluye la conexión que pide el fichero', async () => {
+    const project = new ProjectState(
+      load('carpeta', { name: 'Envíos', endpoint: 'http://localhost:4570', region: 'sa-east-1' }),
+    );
+    const app = buildApp(config, { logLevel: 'silent', project });
+    expect(await getJson(app, '/api/project')).toEqual({
+      name: 'Envíos',
+      configured: true,
+      connection: { endpoint: 'http://localhost:4570', region: 'sa-east-1' },
+    });
+  });
+
+  it('la topología pasa por el filtro y los dominios del proyecto', async () => {
+    const project = new ProjectState(
+      load('c', { include: ['envios-*'], groups: { Envíos: ['envios-*'] } }),
+    );
+    const app = buildApp(config, {
+      logLevel: 'silent',
+      project,
+      discoverTopology: async () => BASE_TOPOLOGY,
+    });
+    const topology = (await getJson(app, '/api/topology')) as Topology;
+    expect(topology.graph.nodes).toEqual([{ ...NODES[0], group: 'Envíos', groupSource: 'config' }]);
+  });
+
+  it('el aviso del fichero sale entre los de la topología', async () => {
+    const project = new ProjectState(loadProject('c', '{'));
+    const app = buildApp(config, {
+      logLevel: 'silent',
+      project,
+      discoverTopology: async () => BASE_TOPOLOGY,
+    });
+    const topology = (await getJson(app, '/api/topology')) as Topology;
+    expect(topology.issues.map((i) => i.service)).toEqual(['pulse.config.json']);
+    expect(topology.graph.nodes).toHaveLength(2);
+  });
+
+  it('un proyecto nuevo se nota sin reiniciar', async () => {
+    const project = new ProjectState();
+    const app = buildApp(config, {
+      logLevel: 'silent',
+      project,
+      discoverTopology: async () => BASE_TOPOLOGY,
+    });
+    expect(((await getJson(app, '/api/topology')) as Topology).graph.nodes).toHaveLength(2);
+    project.set(load('c', { include: ['otra-*'] }));
+    expect(((await getJson(app, '/api/topology')) as Topology).graph.nodes).toHaveLength(1);
+    expect(await getJson(app, '/api/project')).toMatchObject({ name: 'c', configured: true });
+  });
+
+  it('con un proyecto inicial con endpoint, la conexión de arranque es la del fichero', async () => {
+    const project = new ProjectState(
+      load('c', { endpoint: 'http://127.0.0.1:4570', region: 'eu-south-2' }),
+    );
+    const seen: Connection[] = [];
+    const app = buildApp(config, {
+      logLevel: 'silent',
+      project,
+      discoverTopology: async (c) => {
+        seen.push(c);
+        return BASE_TOPOLOGY;
+      },
+    });
+    expect(await getJson(app, '/api/connection')).toEqual({
+      endpoint: 'http://127.0.0.1:4570',
+      region: 'eu-south-2',
+    });
+    await app.inject({ method: 'GET', url: '/api/topology' });
+    expect(seen).toEqual([{ endpoint: 'http://127.0.0.1:4570', region: 'eu-south-2' }]);
+  });
+
+  it('un fichero solo con región completa el endpoint con el de arranque', async () => {
+    const project = new ProjectState(load('c', { region: 'eu-south-2' }));
+    const app = buildApp(config, { logLevel: 'silent', project });
+    expect(await getJson(app, '/api/connection')).toEqual({
+      endpoint: 'http://localhost:4566',
+      region: 'eu-south-2',
+    });
+  });
+
+  it('un proyecto con otra conexión cambia la conexión activa', async () => {
+    const project = new ProjectState(load('a', { name: 'a' }));
+    const app = buildApp(config, { logLevel: 'silent', project });
+    project.set(load('b', { endpoint: 'http://localhost:4570', region: 'ap-south-1' }));
+    expect(await getJson(app, '/api/connection')).toEqual({
+      endpoint: 'http://localhost:4570',
+      region: 'ap-south-1',
+    });
+  });
+
+  it('Recargar el mismo proyecto no pisa la conexión elegida después con PUT', async () => {
+    const file = { endpoint: 'http://localhost:4570', region: 'ap-south-1' };
+    const project = new ProjectState(load('p', file));
+    const app = buildApp(config, { logLevel: 'silent', project });
+    const put = await app.inject({
+      method: 'PUT',
+      url: '/api/connection',
+      payload: { endpoint: 'http://localhost:4571', region: 'eu-south-2' },
+    });
+    expect(put.statusCode).toBe(200);
+    project.set(load('p', { ...file, include: ['x-*'] }));
+    expect(await getJson(app, '/api/connection')).toEqual({
+      endpoint: 'http://localhost:4571',
+      region: 'eu-south-2',
+    });
+  });
+
+  it('un proyecto sin conexión no toca la conexión activa', async () => {
+    const project = new ProjectState();
+    const app = buildApp(config, { logLevel: 'silent', project });
+    await app.inject({
+      method: 'PUT',
+      url: '/api/connection',
+      payload: { endpoint: 'http://localhost:4571', region: 'eu-south-2' },
+    });
+    project.set(load('c', { include: ['a-*'] }));
+    expect(await getJson(app, '/api/connection')).toEqual({
+      endpoint: 'http://localhost:4571',
+      region: 'eu-south-2',
+    });
   });
 });

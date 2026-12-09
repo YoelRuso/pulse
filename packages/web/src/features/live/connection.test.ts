@@ -51,6 +51,24 @@ describe('syncConnection', () => {
     const { api } = fakeApi(fail, ok);
     expect(await syncConnection(SAVED, api)).toBeNull();
   });
+
+  it('si el proyecto pide una conexión, no pisa al backend con la guardada', async () => {
+    const asked: Connection = { endpoint: 'http://localhost:4570', region: 'ap-south-1' };
+    const { api, puts } = fakeApi(ok(asked), ok);
+    expect(await syncConnection(SAVED, api, asked)).toEqual(asked);
+    expect(puts).toEqual([]);
+  });
+
+  it('con una pedida por el proyecto y sin guardada, usa la del backend', async () => {
+    const { api, puts } = fakeApi(ok(DEFAULT), ok);
+    expect(await syncConnection(null, api, DEFAULT)).toEqual(DEFAULT);
+    expect(puts).toEqual([]);
+  });
+
+  it('con una pedida por el proyecto, sin backend no hay conexión', async () => {
+    const { api } = fakeApi(fail, ok);
+    expect(await syncConnection(SAVED, api, DEFAULT)).toBeNull();
+  });
 });
 
 describe('connectionApi', () => {
@@ -84,6 +102,40 @@ describe('connectionApi', () => {
   it('valida lo que llega', async () => {
     const result = await connectionApi.detect(respond(200, [{ endpoint: 1 }]));
     expect(result.ok).toBe(false);
+  });
+
+  it('project: acepta un resumen válido, con y sin conexión', async () => {
+    const withConnection = { name: 'tienda', configured: true, connection: SAVED };
+    expect(await connectionApi.project(respond(200, withConnection))).toEqual({
+      ok: true,
+      value: withConnection,
+    });
+    const without = { name: null, configured: false };
+    expect(await connectionApi.project(respond(200, without))).toEqual({
+      ok: true,
+      value: without,
+    });
+  });
+
+  it('project: rechaza una respuesta con forma incorrecta', async () => {
+    expect((await connectionApi.project(respond(200, { name: 3 }))).ok).toBe(false);
+    expect(
+      (
+        await connectionApi.project(
+          respond(200, { name: 'x', configured: true, connection: { endpoint: 1 } }),
+        )
+      ).ok,
+    ).toBe(false);
+  });
+
+  it('project: pide /api/project', async () => {
+    let url = '';
+    const spy = (async (u: string) => {
+      url = u;
+      return new Response(JSON.stringify({ name: 'x', configured: false }));
+    }) as unknown as typeof fetch;
+    await connectionApi.project(spy);
+    expect(url).toBe('/api/project');
   });
 });
 

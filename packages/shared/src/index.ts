@@ -6,3 +6,5 @@ export * from './live.js';
 export * from './actions.js';
 export * from './spies.js';
 export * from './messages.js';
+export * from './projectConfig.js';
+export * from './projectConfigSchema.js';

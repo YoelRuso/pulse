@@ -1,5 +1,5 @@
 // Conexión con LocalStack a través del backend (ADR 0007). Todo lo que llega se valida.
-import { ApiError, Connection, LocalStackHealth } from '@pulse/shared';
+import { ApiError, Connection, LocalStackHealth, ProjectSummary } from '@pulse/shared';
 
 /** Lo único que se usa de un esquema de `@pulse/shared`: validar. */
 interface Schema<T> {
@@ -47,6 +47,8 @@ export const connectionApi = {
     apiRequest(LocalStackHealth, '/api/connection/test', jsonInit('POST', { endpoint }), fetchFn),
   detect: (fetchFn?: typeof fetch) =>
     apiRequest(LocalStackHealth.array(), '/api/connection/detect', {}, fetchFn),
+  /** El proyecto observado y lo que pide su `pulse.config.json` (ADR 0013). */
+  project: (fetchFn?: typeof fetch) => apiRequest(ProjectSummary, '/api/project', {}, fetchFn),
 };
 
 export const sameConnection = (a: Connection, b: Connection) =>

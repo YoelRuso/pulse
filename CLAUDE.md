@@ -36,6 +36,11 @@ Monorepo con pnpm workspaces:
   - `src/spies/`: colas espía opcionales (ADR 0010). `naming.ts` define los nombres, la etiqueta
     y la política. `manager.ts` es `SpyManager`, con puertos `SpyPorts`: crea, lee y barre las
     espías. Se sirve en `GET/PUT /api/spies`.
+  - `src/project/`: `pulse.config.json` (ADR 0013). `state.ts` tiene `ProjectState`, que quien
+    arranca el backend cambia con `set` (nunca por HTTP), y `loadProject`; `apply.ts` (puro)
+    aplica `include` y `groups` a lo descubierto; `folder.ts` lo lee de `PULSE_PROJECT` para
+    `pnpm dev`. Se sirve en `GET /api/project`. El esquema está en `shared` (`projectConfig.ts`) y
+    `pnpm --filter @pulse/shared schema` regenera `docs/pulse.config.schema.json`.
   - `src/actions/`: acciones a petición del usuario (ADR 0009). `run.ts` busca el destino en
     LocalStack y, solo si existe, publica en SNS, envía a SQS, invoca una Lambda, pone un evento
     en EventBridge o sube un objeto a S3. Se sirve en `POST /api/actions/run`.
@@ -88,7 +93,8 @@ Monorepo con pnpm workspaces:
   en `security.ts`. Los E2E (`e2e/`) lanzan la app compilada.
   - `src/main/project/`: lectura del proyecto observado por IPC (ADR 0005). Contiene `access.ts`
     (todo queda dentro de la carpeta elegida), `secrets.ts` (oculta los valores de `.env`) e
-    `ipc.ts` (los canales).
+    `ipc.ts` (los canales). `config.ts` lee el `pulse.config.json` con `ProjectAccess` y se lo pasa al
+    backend al abrir el proyecto y con `project:reload` (ADR 0013).
 - `infra/localstack`: arquitectura de ejemplo (EventBridge → SNS → SQS con DLQ → Lambda, más un
   bucket S3 y una programación de Scheduler) que se crea al arrancar LocalStack. Es lo que Pulse observa durante el desarrollo.
 
