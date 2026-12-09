@@ -567,6 +567,37 @@ describe('proyecto', () => {
     expect(topology.graph.nodes).toEqual([{ ...NODES[0], group: 'Envíos', groupSource: 'config' }]);
   });
 
+  it('la topología incluye los nodos propios con su URL de salud y sus conexiones', async () => {
+    const project = new ProjectState(
+      load('c', {
+        extraNodes: [{ id: 'api', health: 'http://localhost:8081/health#frag', group: 'Envíos' }],
+        extraEdges: [{ source: 'api', target: 'envios-q' }],
+      }),
+    );
+    const app = buildApp(config, {
+      logLevel: 'silent',
+      project,
+      discoverTopology: async () => BASE_TOPOLOGY,
+    });
+    const topology = (await getJson(app, '/api/topology')) as Topology;
+    expect(topology.graph.nodes.find((n) => n.id === 'pulse:node/api')).toEqual({
+      id: 'pulse:node/api',
+      kind: 'container',
+      label: 'api',
+      resource: 'http://localhost:8081/health',
+      group: 'Envíos',
+      groupSource: 'config',
+    });
+    expect(topology.graph.edges).toEqual([
+      {
+        id: `configured:pulse:node/api->${NODES[0]?.id}`,
+        source: 'pulse:node/api',
+        target: NODES[0]?.id,
+        origin: 'configured',
+      },
+    ]);
+  });
+
   it('el aviso del fichero sale entre los de la topología', async () => {
     const project = new ProjectState(loadProject('c', '{'));
     const app = buildApp(config, {

@@ -8,6 +8,20 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', 'localstack']);
  * (sin ruta ni usuario) o lanza un error que se puede enseñar a quien lo escribió.
  */
 export function parseLocalEndpoint(value: string): string {
+  return localUrl(value, 'El endpoint', 'un LocalStack local').origin;
+}
+
+/**
+ * Lo mismo para una URL completa, con su ruta: la de salud de un servicio propio (ADR 0013). Sin
+ * el fragmento, que no viaja.
+ */
+export function parseLocalUrl(value: string): string {
+  const url = localUrl(value, 'La URL', 'este equipo');
+  url.hash = '';
+  return url.href;
+}
+
+function localUrl(value: string, what: string, where: string): URL {
   let url: URL;
   try {
     url = new URL(value);
@@ -15,13 +29,13 @@ export function parseLocalEndpoint(value: string): string {
     throw new Error(`"${value}" no es una URL`);
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error('El endpoint tiene que ser http o https');
+    throw new Error(`${what} tiene que ser http o https`);
   }
-  if (url.username || url.password) throw new Error('El endpoint no puede llevar usuario');
+  if (url.username || url.password) throw new Error(`${what} no puede llevar usuario`);
   if (!LOCAL_HOSTS.has(url.hostname)) {
-    throw new Error(`El endpoint debe apuntar a un LocalStack local, no a "${url.hostname}"`);
+    throw new Error(`${what} debe apuntar a ${where}, no a "${url.hostname}"`);
   }
-  return url.origin;
+  return url;
 }
 
 /**

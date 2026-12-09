@@ -14,7 +14,15 @@ import { roundedPath, routeMidpoint, snapRoute, type Point, type Route } from '.
  * `route` es la ruta que calculó ELK; sin ella (o si el nodo se movió) se traza en escalera.
  * `jumps` son los cruces con otras conexiones, donde la línea dibuja un salto.
  */
-export type FlowEdgeType = Edge<{ route: Route | undefined; jumps: Point[] }, 'flow'>;
+export type FlowEdgeType = Edge<
+  {
+    route: Route | undefined;
+    jumps: Point[];
+    /** Viene de `pulse.config.json`, no de LocalStack: se pinta discontinua (ADR 0013). */
+    configured: boolean;
+  },
+  'flow'
+>;
 
 const STROKE: Record<string, string> = {
   idle: 'edge-idle',
@@ -64,7 +72,11 @@ function FlowEdgeComponent({
 
   return (
     <>
-      <BaseEdge id={id} path={path} className={`${STROKE[state]} ${dimmed ? 'edge-dimmed' : ''}`} />
+      <BaseEdge
+        id={id}
+        path={path}
+        className={`${STROKE[state]} ${dimmed ? 'edge-dimmed' : ''} ${data?.configured ? 'edge-configured' : ''}`}
+      />
       {active && <MovingMessage hopKey={key} path={path} labelX={labelX} labelY={labelY} />}
     </>
   );

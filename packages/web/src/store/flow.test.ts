@@ -80,3 +80,26 @@ describe('setLiveTrace', () => {
     expect(useFlowStore.getState().stats).toEqual({});
   });
 });
+
+describe('servicios propios', () => {
+  it('setServices guarda la salud por id de nodo y la sustituye entera', () => {
+    useFlowStore.getState().setServices({ 'pulse:node/api': { status: 'up', code: 200 } });
+    expect(useFlowStore.getState().services).toEqual({
+      'pulse:node/api': { status: 'up', code: 200 },
+    });
+    useFlowStore.getState().setServices({ 'pulse:node/db': { status: 'unreachable' } });
+    expect(useFlowStore.getState().services).toEqual({
+      'pulse:node/db': { status: 'unreachable' },
+    });
+  });
+
+  it('clear vacía la salud, junto con el resto', () => {
+    useFlowStore.getState().setServices({ 'pulse:node/api': { status: 'down', code: 503 } });
+    useFlowStore.getState().setLiveStats({ q: { visible: 1, inFlight: 0, delayed: 0 } });
+    useFlowStore.getState().clear();
+    const s = useFlowStore.getState();
+    expect(s.services).toEqual({});
+    expect(s.stats).toEqual({});
+    expect(s.statsSource).toBe('trace');
+  });
+});

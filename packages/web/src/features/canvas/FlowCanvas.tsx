@@ -170,7 +170,11 @@ export function FlowCanvas({
       target: e.target,
       type: 'flow',
       focusable: false,
-      data: { route: routes[e.id], jumps: jumps[e.id] ?? [] },
+      data: {
+        route: routes[e.id],
+        jumps: jumps[e.id] ?? [],
+        configured: e.origin === 'configured',
+      },
     }));
   }, [graph, routes]);
   const selectNode = useFlowStore((s) => s.selectNode);

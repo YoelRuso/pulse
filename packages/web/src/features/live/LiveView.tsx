@@ -13,6 +13,7 @@ import { sameConnection } from './connectionClient.js';
 import { ConnectionPanel } from './ConnectionPanel.js';
 import { ExecutionList } from './ExecutionList.js';
 import { headerStatus } from './headerStatus.js';
+import { issuesTitle } from './issues.js';
 import type { TopologyState } from './topologyState.js';
 import { useConnection } from './useConnection.js';
 import { useLiveEvents } from './useLiveEvents.js';
@@ -51,6 +52,7 @@ export function LiveView() {
       if (event.type === 'stats') useFlowStore.getState().setLiveStats(event.queues);
       else if (event.type === 'topology') receive({ kind: 'ok', topology: event.topology });
       else if (event.type === 'trace') receiveExecution(event.execution);
+      else if (event.type === 'services') useFlowStore.getState().setServices(event.services);
       else {
         // Un backend que se ha reiniciado mira el LocalStack por defecto: se le vuelve a pedir el
         // elegido. Al cambiarlo, el backend lo reparte todo de nuevo por este mismo canal.
@@ -224,12 +226,11 @@ function TraceChip({ label, onDismiss }: { label: string; onDismiss: () => void 
 function IssuesBanner({ issues }: { issues: readonly DiscoveryIssue[] }) {
   return (
     <div role="alert" className="border-b border-warn/40 bg-warn/10 px-4 py-2 text-[13px]">
-      <p className="font-semibold text-warn">
-        El grafo está incompleto: no se pudo descubrir {issues.map((i) => i.service).join(', ')}.
-      </p>
+      <p className="font-semibold text-warn">{issuesTitle(issues)}</p>
       <ul className="mt-1 text-xs text-soft">
-        {issues.map((i) => (
-          <li key={i.service}>
+        {issues.map((i, index) => (
+          // Un mismo origen puede avisar varias veces (cada conexión de pulse.config.json).
+          <li key={`${i.service}-${index}`}>
             <span className="font-semibold">{i.service}:</span> {i.message}
           </li>
         ))}

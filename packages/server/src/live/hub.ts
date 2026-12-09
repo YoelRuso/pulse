@@ -2,7 +2,14 @@
 // LocalStack cada poco y reparte lo que cambia: contadores de las colas, la arquitectura, si
 // LocalStack responde y, con el recorrido en vivo (ADR 0010), las ejecuciones que se observan.
 // Sin nadie escuchando no hace ninguna petición.
-import type { Connection, Graph, LiveEvent, QueueStats, Topology } from '@pulse/shared';
+import type {
+  Connection,
+  Graph,
+  LiveEvent,
+  QueueStats,
+  ServiceHealth,
+  Topology,
+} from '@pulse/shared';
 import { isNetworkError, LocalStackUnreachableError } from '../discovery/discover.js';
 import type { CorrelationKeys } from '../trace/envelope.js';
 import type { LambdaInvocation } from '../trace/lambdaLogs.js';
@@ -19,6 +26,11 @@ export interface LiveSources {
   invocations?: (connection: Connection) => Promise<LambdaInvocation[]>;
   /** Lo que ha llegado a las colas espía, si el usuario las tiene encendidas. */
   spied?: (connection: Connection, graph: Graph) => Promise<SpiedMessage[]>;
+  /**
+   * Salud de los servicios propios de `pulse.config.json` (ADR 0013), por id de nodo. No es de
+   * LocalStack: no dice nada de si responde. Nunca falla; vacío si no hay ninguno.
+   */
+  services?: () => Promise<Record<string, ServiceHealth>>;
 }
 
 export interface LiveHubOptions {
@@ -28,6 +40,8 @@ export interface LiveHubOptions {
   topologyMs?: number;
   /** Cada cuánto se miran los mensajes de las colas. */
   traceMs?: number;
+  /** Cada cuánto se pregunta por la salud de los servicios propios. */
+  servicesMs?: number;
   /** Ejecuciones que se recuerdan para quien llega tarde. */
   traceLimit?: number;
   /** Fallos que no son de red (un servicio que LocalStack no tiene activo, un fallo de Pulse). */
@@ -40,8 +54,8 @@ export interface LiveHubOptions {
 /** Ejecuciones que recibe de golpe quien se suscribe: las más recientes. */
 const LATE_TRACES = 50;
 
-type Kind = 'health' | 'topology' | 'stats';
-type Reading = 'topology' | 'stats' | 'trace' | 'logs' | 'spies';
+type Kind = 'health' | 'topology' | 'stats' | 'services';
+type Reading = 'topology' | 'stats' | 'trace' | 'logs' | 'spies' | 'services';
 type Listener = (event: LiveEvent) => void;
 
 const unreachable = (error: unknown) =>
@@ -52,6 +66,7 @@ export class LiveHub {
   private readonly statsMs: number;
   private readonly topologyMs: number;
   private readonly traceMs: number;
+  private readonly servicesMs: number;
   private readonly tracer: Tracer;
   /** El grafo más reciente: el correlador lo necesita para explicar cada mensaje. */
   private graph: Graph | null = null;
@@ -60,7 +75,7 @@ export class LiveHub {
   private timers: ReturnType<typeof setInterval>[] = [];
   /** Lo último de cada tipo, para que una ventana que llega tarde lo vea al momento. */
   private last: Partial<Record<Kind, LiveEvent>> = {};
-  private keys: Partial<Record<'topology' | 'stats', string>> = {};
+  private keys: Partial<Record<'topology' | 'stats' | 'services', string>> = {};
   private reachable: boolean | null = null;
   /** Cambia con cada conexión: lo que responda la anterior ya no vale. */
   private generation = 0;
@@ -80,6 +95,7 @@ export class LiveHub {
     this.statsMs = options.statsMs ?? 2000;
     this.topologyMs = options.topologyMs ?? 15_000;
     this.traceMs = options.traceMs ?? 1000;
+    this.servicesMs = options.servicesMs ?? 5000;
     this.tracer = new Tracer({
       limit: options.traceLimit ?? 200,
       ...(options.correlationKeys ? { correlationKeys: options.correlationKeys } : {}),
@@ -149,6 +165,10 @@ export class LiveHub {
     if (this.sources.spied) {
       this.timers.push(setInterval(() => void this.readSpies(), this.traceMs));
     }
+    if (this.sources.services) {
+      void this.readServices();
+      this.timers.push(setInterval(() => void this.readServices(), this.servicesMs));
+    }
   }
 
   private emit(kind: Kind | null, event: LiveEvent): void {
@@ -203,7 +223,11 @@ export class LiveHub {
   }
 
   /** Envía el evento solo si ha cambiado algo desde el anterior de su tipo. */
-  private emitChanged(kind: 'topology' | 'stats', key: string, event: LiveEvent): void {
+  private emitChanged(
+    kind: 'topology' | 'stats' | 'services',
+    key: string,
+    event: LiveEvent,
+  ): void {
     if (key === this.keys[kind]) return;
     this.keys[kind] = key;
     this.emit(kind, event);
@@ -251,6 +275,32 @@ export class LiveHub {
         this.emit(null, { type: 'trace', execution });
       }
     });
+  }
+
+  /**
+   * Va aparte de `read`: un servicio propio que responde no dice que LocalStack responda, ni uno
+   * caído que no lo haga.
+   */
+  private async readServices(): Promise<void> {
+    const services = this.sources.services;
+    const generation = this.generation;
+    if (!services || this.busy.services === generation) return;
+    this.busy.services = generation;
+    try {
+      const found = await services();
+      if (generation !== this.generation) return;
+      // Sin servicios propios no se envía nada: el front no tiene qué pintar.
+      if (Object.keys(found).length === 0 && this.keys.services === undefined) return;
+      this.emitChanged('services', JSON.stringify(found), {
+        type: 'services',
+        at: this.now().toISOString(),
+        services: found,
+      });
+    } catch (error) {
+      if (generation === this.generation) this.report('services', error);
+    } finally {
+      if (this.busy.services === generation) delete this.busy.services;
+    }
   }
 
   private readSpies(): Promise<void> {

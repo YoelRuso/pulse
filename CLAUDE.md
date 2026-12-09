@@ -38,7 +38,8 @@ Monorepo con pnpm workspaces:
     espías. Se sirve en `GET/PUT /api/spies`.
   - `src/project/`: `pulse.config.json` (ADR 0013). `state.ts` tiene `ProjectState`, que quien
     arranca el backend cambia con `set` (nunca por HTTP), y `loadProject`; `apply.ts` (puro)
-    aplica `include` y `groups` a lo descubierto; `folder.ts` lo lee de `PULSE_PROJECT` para
+    aplica `include` y `groups` a lo descubierto; `health.ts` pregunta por la salud de los servicios propios (`extraNodes`), que el vigilante
+    envía como eventos `services`; `folder.ts` lo lee de `PULSE_PROJECT` para
     `pnpm dev`. Se sirve en `GET /api/project`. El esquema está en `shared` (`projectConfig.ts`) y
     `pnpm --filter @pulse/shared schema` regenera `docs/pulse.config.schema.json`.
   - `src/actions/`: acciones a petición del usuario (ADR 0009). `run.ts` busca el destino en

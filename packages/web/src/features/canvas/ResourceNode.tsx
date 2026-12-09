@@ -1,9 +1,16 @@
 import type { NodeKind } from '@pulse/shared';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { memo } from 'react';
-import { useFlowStore, useNodeActivity, useNodeDimmed, useNodeStats } from '../../store/flow.js';
+import {
+  useFlowStore,
+  useNodeActivity,
+  useNodeDimmed,
+  useNodeService,
+  useNodeStats,
+} from '../../store/flow.js';
 import { KindIcon } from './KindIcon.js';
 import { KIND_STYLES, labelClass, NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
+import { SERVICE_DOT, serviceLabel } from './serviceHealth.js';
 
 export type ResourceNodeData = {
   label: string;
@@ -20,6 +27,7 @@ function ResourceNodeComponent({ id, data }: NodeProps<ResourceNodeType>) {
   const stats = useNodeStats(id);
   const activity = useNodeActivity(id);
   const dimmed = useNodeDimmed(id);
+  const service = useNodeService(id);
   const kind = KIND_STYLES[data.kind];
   const count = stats.received || stats.sent;
   const isQueue = data.kind === 'queue';
@@ -78,6 +86,15 @@ ${data.subtitle}`
         <span className="block truncate text-[11px] text-muted">{data.subtitle ?? kind.name}</span>
       </span>
       <Badge activity={activity} count={count} errors={stats.errors} />
+      {service && (
+        // Salud del servicio propio (ADR 0013): el punto de la esquina, y el texto para lectores.
+        <span
+          className={`absolute -top-1 -right-1 h-3 w-3 rounded-full border-2 border-canvas ${SERVICE_DOT[service.status]}`}
+          title={serviceLabel(service)}
+        >
+          <span className="sr-only">{serviceLabel(service)}</span>
+        </span>
+      )}
       {isQueue && (
         <span
           className={`absolute -bottom-2.5 right-2 rounded-full border bg-canvas px-2 py-px font-mono text-[10px] ${dlqAlert ? 'border-err text-err' : 'border-line text-muted'}`}

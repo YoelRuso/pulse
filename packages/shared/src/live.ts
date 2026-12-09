@@ -25,6 +25,17 @@ export const QueueStats = z.object({
 });
 export type QueueStats = z.infer<typeof QueueStats>;
 
+/**
+ * Salud de un servicio propio de `pulse.config.json` (ADR 0013): `up` si su URL responde 2xx,
+ * `down` si responde otra cosa y `unreachable` si no responde a tiempo.
+ */
+export const ServiceHealth = z.object({
+  status: z.enum(['up', 'down', 'unreachable']),
+  /** Código HTTP de la respuesta, si la hubo. */
+  code: z.number().int().min(100).max(599).optional(),
+});
+export type ServiceHealth = z.infer<typeof ServiceHealth>;
+
 export const LiveEvent = z.discriminatedUnion('type', [
   /** Contadores de las colas, por id de nodo (el ARN de la cola). */
   z.object({
@@ -41,5 +52,11 @@ export const LiveEvent = z.discriminatedUnion('type', [
    * que tuviera con el mismo id.
    */
   z.object({ type: z.literal('trace'), execution: Execution }),
+  /** Salud de los servicios propios, por id de nodo. Solo llega si alguno tiene URL de salud. */
+  z.object({
+    type: z.literal('services'),
+    at: z.iso.datetime(),
+    services: z.record(z.string(), ServiceHealth),
+  }),
 ]);
 export type LiveEvent = z.infer<typeof LiveEvent>;

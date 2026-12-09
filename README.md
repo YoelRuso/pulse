@@ -146,24 +146,34 @@ opcionales:
   "region": "us-east-1",
   "include": ["urbanmove-*", "reservas-*"],
   "groups": { "Reservas": ["reservas-*"], "Viajes": ["viajes-*", "trip-*"] },
-  "correlationIdPath": "$.metadata.traceId"
+  "correlationIdPath": "$.metadata.traceId",
+  "extraNodes": [
+    {
+      "id": "svc-reservas",
+      "label": "Reservas",
+      "health": "http://localhost:8081/actuator/health",
+      "group": "Reservas"
+    }
+  ],
+  "extraEdges": [{ "source": "svc-reservas", "target": "reservas-events" }]
 }
 ```
 
-| Campo               | Qué hace                                                                             |
-| ------------------- | ------------------------------------------------------------------------------------ |
-| `name`              | Nombre en la cabecera. Sin él, el de la carpeta.                                     |
-| `endpoint`/`region` | LocalStack del proyecto. Manda al abrirlo; se puede cambiar en el panel.             |
-| `include`           | Solo los recursos cuyo nombre o ARN encaja con algún patrón (comodín `*`).           |
-| `groups`            | Dominio fijado a mano. Gana a la etiqueta y a lo deducido.                           |
-| `correlationIdPath` | Dónde está el identificador de correlación en el mensaje, antes que `correlationId`. |
+| Campo               | Qué hace                                                                                                                            |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `name`              | Nombre en la cabecera. Sin él, el de la carpeta.                                                                                    |
+| `endpoint`/`region` | LocalStack del proyecto. Manda al abrirlo; se puede cambiar en el panel.                                                            |
+| `include`           | Solo los recursos cuyo nombre o ARN encaja con algún patrón (comodín `*`).                                                          |
+| `groups`            | Dominio fijado a mano. Gana a la etiqueta y a lo deducido.                                                                          |
+| `correlationIdPath` | Dónde está el identificador de correlación en el mensaje, antes que `correlationId`.                                                |
+| `extraNodes`        | Servicios propios (`container` o `app`). Con `health`, Pulse pregunta a esa URL local cada 5 s y pinta un punto verde, rojo o gris. |
+| `extraEdges`        | Conexiones que no se descubren. Cada extremo es un id de `extraNodes` o el nombre o ARN de un recurso. Se pintan discontinuas.      |
 
 - En la app de escritorio se lee al abrir el proyecto y con el botón Recargar de Archivos.
 - Con `pnpm dev`, se pone la carpeta del proyecto en `PULSE_PROJECT` (`.env`) y se reinicia.
 - Un campo desconocido o mal escrito invalida el fichero entero: Pulse sigue como sin él y lo
   explica en los avisos del descubrimiento.
-- Llegarán más campos: nodos y conexiones propios (`extraNodes`, `extraEdges`) con la salud de los
-  contenedores, y acciones guardadas (`scenarios`).
+- Llegarán las acciones guardadas (`scenarios`).
 
 Sin el fichero, el tablero funciona igual con lo descubierto.
 
@@ -250,9 +260,8 @@ Estado en la versión 0.3.2 (ver [CHANGELOG.md](CHANGELOG.md)):
 
 1. **Simulación** (hecho): lienzo, escenarios desde ficheros, animación, panel de detalle y
    registro. Reproduce la maqueta.
-2. **Descubrimiento** (hecho, salvo la salud de los contenedores): grafo automático a partir de
-   LocalStack (tabla de la sección 3) y contadores en vivo de las colas. La salud de los
-   contenedores propios llega con `pulse.config.json`.
+2. **Descubrimiento** (hecho): grafo automático a partir de LocalStack (tabla de la sección 3),
+   contadores en vivo de las colas y, con `pulse.config.json`, servicios propios con su salud.
 3. **Acciones** (hecho, salvo los escenarios guardados): publicar, enviar, invocar, poner eventos
    y subir objetos desde el detalle de cada recurso (ADR 0009).
 4. **Recorrido en vivo** (hecho, ADR 0010): mensajes leídos de las colas sin consumirlos,
