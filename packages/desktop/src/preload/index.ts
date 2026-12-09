@@ -17,5 +17,8 @@ contextBridge.exposeInMainWorld('pulse', {
     openRecent: (id: string) => ipcRenderer.invoke('project:open-recent', id),
     forget: (id: string) => ipcRenderer.invoke('project:forget', id),
     analyze: () => ipcRenderer.invoke('project:analyze'),
+    config: () => ipcRenderer.invoke('project:config'),
+    saveConfig: (config: unknown) => ipcRenderer.invoke('project:save-config', config),
+    exportConfig: (overwrite: boolean) => ipcRenderer.invoke('project:export-config', overwrite),
   },
 });

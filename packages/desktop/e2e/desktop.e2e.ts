@@ -1,5 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -180,6 +180,29 @@ test('la pantalla de proyectos se abre desde la barra y se vuelve al proyecto', 
   expect(await page.content()).not.toContain(base);
   await page.getByRole('button', { name: /Volver a urbanmove-demo/ }).click();
   await expect(page.getByRole('complementary', { name: 'Panel del proyecto' })).toBeVisible();
+});
+
+test('el asistente guarda la configuración en Pulse y la exporta al proyecto', async () => {
+  const page = await app.firstWindow();
+  await page
+    .getByRole('navigation', { name: 'Herramientas' })
+    .getByRole('button', { name: 'Proyectos' })
+    .click();
+  await page.getByRole('button', { name: /Configurar urbanmove-demo/ }).click();
+  await expect(page.getByRole('heading', { name: 'Configurar urbanmove-demo' })).toBeVisible();
+  await expect(page.getByText('No se ha encontrado ningún servicio.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Guardar en Pulse' }).click();
+  await expect(page.getByText('Guardado en Pulse')).toBeVisible();
+  // Guardar no escribe en el proyecto.
+  const file = path.join(base, 'urbanmove-demo', 'pulse.config.json');
+  await expect(access(file)).rejects.toThrow();
+
+  await page.getByRole('button', { name: 'Exportar a pulse.config.json' }).click();
+  await expect(page.getByText(/Escrito pulse.config.json/)).toBeVisible();
+  expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({});
+  await page.getByRole('button', { name: 'Ir al proyecto' }).click();
+  await expect(page.getByRole('group', { name: 'Origen de los datos' })).toBeVisible();
 });
 
 test('la ventana no navega fuera de la app', async () => {

@@ -83,7 +83,8 @@ Monorepo con pnpm workspaces:
     bajo demanda).
   - `src/features/projects/`: pantalla de inicio de la app de escritorio (`ProjectsHome.tsx`):
     proyectos recientes, «Abrir carpeta…» y la simulación. Se vuelve a ella con el botón Proyectos
-    de la barra de actividad (`homeOpen` en `store/workbench.ts`).
+    de la barra de actividad (`homeOpen` en `store/workbench.ts`). `ConfigWizard.tsx` es el
+    asistente de configuración (lógica pura en `wizardModel.ts`, `wizardOpen` en el almacén).
   - `src/store/project.ts`: el proyecto abierto y las pestañas centrales, que se gestionan en
     `CenterTabs.tsx`.
   - `src/store/workbench.ts`: estado de la interfaz, guardado en localStorage. Es independiente de
@@ -103,7 +104,8 @@ Monorepo con pnpm workspaces:
     `analyze/` propone un `pulse.config.json` (canal `project:analyze`): `collect.ts` recorre la
     carpeta con `ProjectAccess` (solo ficheros de configuración, sin dependencias ni secretos) y
     `detect.ts` (puro) saca servicios, puertos, salud, conexiones y endpoint, cada uno con su
-    fichero y línea.
+    fichero y línea. `stored.ts` guarda en la carpeta de datos la configuración del asistente (el
+    `pulse.config.json` del proyecto siempre manda) y la exporta a la raíz (ADR 0014).
 - `infra/localstack`: arquitectura de ejemplo (EventBridge → SNS → SQS con DLQ → Lambda, más un
   bucket S3 y una programación de Scheduler) que se crea al arrancar LocalStack. Es lo que Pulse observa durante el desarrollo.
 
@@ -142,7 +144,9 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
 4. **No invasivo.** Leer no cambia nada del proyecto observado. Lo que cree recursos en
    LocalStack (colas espía, ADR 0010) es opcional, va etiquetado y se borra al apagarlo, al
    cambiar de conexión y al salir. Las acciones (enviar, invocar, subir)
-   solo ocurren cuando el usuario las pide, y solo sobre recursos que existen (ADR 0009).
+   solo ocurren cuando el usuario las pide, y solo sobre recursos que existen (ADR 0009). La
+   única escritura en el disco del proyecto es exportar su `pulse.config.json`: a petición, solo ese
+   fichero en la raíz y preguntando antes de sustituirlo (ADR 0014).
 5. **Escritorio cerrado por defecto.** La ventana no tiene Node (`contextIsolation`, `sandbox`).
    Cada capacidad nueva entra como un canal IPC explícito (`ipcMain.handle`). El canal comprueba
    que el remitente es del origen de la app y valida los datos con Zod. No se navega fuera del

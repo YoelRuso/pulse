@@ -3,13 +3,21 @@
 // lo que recibe; la ruta absoluta del proyecto nunca se envía a la ventana. Los recientes de la
 // pantalla de inicio le llegan con un id opaco (`recent.ts`).
 import type { ProjectLoad } from '@pulse/server';
-import { ProjectAnalysis, RecentProjectId, RelativePath, type ProjectInfo } from '@pulse/shared';
+import {
+  ProjectAnalysis,
+  ProjectConfig,
+  RecentProjectId,
+  RelativePath,
+  type ProjectConfigStatus,
+  type ProjectInfo,
+} from '@pulse/shared';
+import { z } from 'zod';
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { isAllowedNavigation } from '../security.js';
 import { ProjectAccess } from './access.js';
 import { collectProject } from './analyze/collect.js';
 import { analyzeProject } from './analyze/detect.js';
-import { readProjectConfig } from './config.js';
+import { readProjectConfig, type SourcedLoad } from './config.js';
 import {
   describeRecent,
   loadRecent,
@@ -18,6 +26,7 @@ import {
   saveRecent,
   type RecentEntry,
 } from './recent.js';
+import { exportConfig, StoredConfigs } from './stored.js';
 
 export const PROJECT_CHANNELS = {
   open: 'project:open',
@@ -29,6 +38,9 @@ export const PROJECT_CHANNELS = {
   openRecent: 'project:open-recent',
   forget: 'project:forget',
   analyze: 'project:analyze',
+  config: 'project:config',
+  saveConfig: 'project:save-config',
+  exportConfig: 'project:export-config',
 } as const;
 
 export interface ProjectIpcOptions {
@@ -36,6 +48,8 @@ export interface ProjectIpcOptions {
   appOrigin: string;
   /** Archivo con los proyectos recientes, en la carpeta de datos de la app. */
   recentFile: string;
+  /** Carpeta de las configuraciones que guarda el asistente, una por proyecto (ADR 0014). */
+  configsDir: string;
   /** El archivo de versiones anteriores, con solo el último proyecto: se migra a la lista. */
   legacyRememberFile?: string | undefined;
   /** Proyecto fijo para las pruebas E2E (solo sin empaquetar), sin pasar por el diálogo. */
@@ -47,18 +61,28 @@ export interface ProjectIpcOptions {
 export function registerProjectIpc({
   appOrigin,
   recentFile,
+  configsDir,
   legacyRememberFile,
   initialProject,
   onConfig,
 }: ProjectIpcOptions) {
   let project: ProjectAccess | null = null;
   let recent: RecentEntry[] = [];
+  const stored = new StoredConfigs(configsDir);
+  /** Lo último leído: el asistente lo consulta sin volver al disco. */
+  let loaded: SourcedLoad | null = null;
 
-  /** Lee el fichero del proyecto abierto y se lo da al backend. Nunca falla: lo cuenta. */
+  /** Lee la configuración del proyecto abierto y se la da al backend. Nunca falla: lo cuenta. */
   const applyConfig = async () => {
-    if (!onConfig) return;
-    onConfig(project ? await readProjectConfig(project) : null);
+    loaded = project ? await readProjectConfig(project, await stored.read(project.root)) : null;
+    onConfig?.(loaded);
   };
+
+  const configStatus = (): ProjectConfigStatus => ({
+    source: loaded?.source ?? null,
+    config: loaded?.config ?? null,
+    ...(loaded?.issue ? { issue: loaded.issue.slice(0, 500) } : {}),
+  });
 
   /** Abre una carpeta como proyecto y la pone la primera de los recientes. */
   const openFolder = async (root: string) => {
@@ -157,6 +181,33 @@ export function registerProjectIpc({
   // Analiza el proyecto abierto para proponer su pulse.config.json. Solo lee, como los demás.
   handle(PROJECT_CHANNELS.analyze, async () => {
     return ProjectAnalysis.parse(analyzeProject(await collectProject(await current())));
+  });
+
+  handle(PROJECT_CHANNELS.config, async () => {
+    await current();
+    return configStatus();
+  });
+
+  // Guarda en Pulse lo que el usuario ha revisado en el asistente. Si el proyecto tiene su propio
+  // fichero no se guarda nada: no se usaría.
+  handle(PROJECT_CHANNELS.saveConfig, async (_event, config: unknown) => {
+    const open = await current();
+    const valid = ProjectConfig.parse(config);
+    if (loaded?.source === 'project') throw new Error('El proyecto ya tiene su fichero');
+    await stored.write(open.root, valid);
+    await applyConfig();
+    return configStatus();
+  });
+
+  // La única escritura en el proyecto observado: su pulse.config.json, con lo guardado en Pulse,
+  // y solo cuando el usuario lo pide (ADR 0014). Si ya existe, responde `exists` sin tocarlo.
+  handle(PROJECT_CHANNELS.exportConfig, async (_event, overwrite: unknown) => {
+    const open = await current();
+    const config = await stored.read(open.root);
+    if (!config) throw new Error('No hay configuración guardada');
+    const result = await exportConfig(open, config, z.boolean().parse(overwrite));
+    if (result === 'written') await applyConfig();
+    return result;
   });
 
   handle(PROJECT_CHANNELS.list, async (_event, dir: unknown) => {

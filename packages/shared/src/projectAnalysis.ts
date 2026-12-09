@@ -4,7 +4,7 @@
 // principal de la app de escritorio leyendo la carpeta (nunca escribe).
 import { z } from 'zod';
 import { RelativePath } from './project.js';
-import { ExtraNodeId } from './projectConfig.js';
+import { ExtraNodeId, ProjectConfig } from './projectConfig.js';
 
 /** De dónde sale una propuesta. */
 export const Evidence = z.object({
@@ -56,3 +56,21 @@ export const ProjectAnalysis = z.object({
   scanned: z.object({ files: z.number().int().nonnegative(), truncated: z.boolean() }),
 });
 export type ProjectAnalysis = z.infer<typeof ProjectAnalysis>;
+
+/** De dónde sale la configuración del proyecto abierto (ADR 0014). */
+export const ConfigSource = z.enum(['project', 'pulse']);
+export type ConfigSource = z.infer<typeof ConfigSource>;
+
+/** Lo que el asistente necesita saber de la configuración actual. */
+export const ProjectConfigStatus = z.object({
+  /** `project`: su propio `pulse.config.json`, que manda. `pulse`: guardada en Pulse. */
+  source: ConfigSource.nullable(),
+  config: ProjectConfig.nullable(),
+  /** Por qué no se ha podido usar el fichero del proyecto. */
+  issue: z.string().max(500).optional(),
+});
+export type ProjectConfigStatus = z.infer<typeof ProjectConfigStatus>;
+
+/** Al exportar: escrito, o ya había un fichero y no se ha tocado. */
+export const ExportResult = z.enum(['written', 'exists']);
+export type ExportResult = z.infer<typeof ExportResult>;

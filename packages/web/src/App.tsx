@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { LiveView } from './features/live/LiveView.js';
+import { ConfigWizard } from './features/projects/ConfigWizard.js';
 import { ProjectsHome } from './features/projects/ProjectsHome.js';
 import { urbanMove } from './features/simulation/fixture.js';
 import { SimulationView } from './features/simulation/SimulationView.js';
@@ -16,6 +17,7 @@ import { useWorkbenchStore } from './store/workbench.js';
 export function App() {
   const dataSource = useWorkbenchStore((s) => s.dataSource);
   const homeOpen = useWorkbenchStore((s) => s.homeOpen);
+  const wizardOpen = useWorkbenchStore((s) => s.wizardOpen);
 
   // Si al arrancar ya hay un proyecto abierto (las E2E entran con uno fijo), se va directo a él.
   useEffect(() => {
@@ -29,10 +31,10 @@ export function App() {
       .catch(() => undefined);
   }, []);
 
-  if (homeOpen) {
+  if (homeOpen || wizardOpen) {
     return (
       <div className="flex min-h-dvh flex-col bg-canvas text-sm text-ink lg:h-dvh">
-        <ProjectsHome />
+        {homeOpen ? <ProjectsHome /> : <ConfigWizard />}
       </div>
     );
   }

@@ -153,6 +153,7 @@ if (!app.requestSingleInstanceLock()) {
       const { ready } = registerProjectIpc({
         appOrigin,
         recentFile: path.join(app.getPath('userData'), 'recent-projects.json'),
+        configsDir: path.join(app.getPath('userData'), 'project-configs'),
         legacyRememberFile: path.join(app.getPath('userData'), 'project.json'),
         // Solo para las E2E: un proyecto fijo sin pasar por el diálogo nativo.
         initialProject: app.isPackaged ? undefined : process.env.PULSE_E2E_PROJECT,
