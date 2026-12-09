@@ -52,6 +52,24 @@ describe('canvasRoutes', () => {
     ]);
   });
 
+  it('la ajustada a mano gana y se pega a donde están los recursos', () => {
+    const nodes = [resource('a', 0, 0), resource('b', 400, 100)];
+    const manual = {
+      e: [
+        { x: NODE_WIDTH, y: mid },
+        { x: 300, y: mid },
+        { x: 300, y: 100 + mid },
+        { x: 400, y: 100 + mid },
+      ],
+    };
+    expect(canvasRoutes([edge], nodes, elk, null, manual).e).toEqual(manual.e);
+    const moved = [resource('a', 0, 20), resource('b', 400, 100)];
+    expect(canvasRoutes([edge], moved, elk, null, manual).e?.slice(0, 2)).toEqual([
+      { x: NODE_WIDTH, y: 20 + mid },
+      { x: 300, y: 20 + mid },
+    ]);
+  });
+
   it('una conexión a un recurso que no está se queda sin ruta', () => {
     expect(canvasRoutes([edge], [resource('a', 0, 0)], {}, null)).toEqual({});
   });

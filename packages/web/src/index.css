@@ -161,6 +161,12 @@ button:focus-visible {
   stroke-dasharray: 6 4;
 }
 
+/* La conexión elegida para ajustarla: sus asas van encima. */
+.react-flow__edge-path.edge-editing {
+  stroke: var(--color-accent);
+  opacity: 1;
+}
+
 .react-flow__edge-path.edge-dimmed {
   opacity: 0.2;
 }

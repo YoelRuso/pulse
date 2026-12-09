@@ -42,3 +42,18 @@ describe('canvasLayoutReducers.restore', () => {
     expect(canvasLayoutReducers.restore([1, 2])).toEqual({});
   });
 });
+
+describe('canvasLayoutReducers.restoreRoutes', () => {
+  it('guarda las rutas con dos puntos o más y descarta lo demás', () => {
+    const ok = [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+    ];
+    expect(
+      canvasLayoutReducers.restoreRoutes({
+        slot: { e1: ok, e2: [{ x: 0, y: 0 }], e3: [{ x: 0 }, { x: 1, y: 1 }], e4: 'no' },
+        roto: 3,
+      }),
+    ).toEqual({ slot: { e1: ok } });
+  });
+});

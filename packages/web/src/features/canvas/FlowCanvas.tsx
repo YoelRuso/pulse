@@ -200,7 +200,10 @@ export function FlowCanvas({
   const [nodes, setNodes] = useNodesState<CanvasNode>([]);
   const layoutMode = useWorkbenchStore((s) => s.layoutMode);
   const slot = layoutSlot(layoutKey, layoutMode);
-  const moved = useCanvasLayoutStore((s) => slot in s.saved);
+  const moved = useCanvasLayoutStore((s) => slot in s.saved || slot in s.routes);
+  const manualRoutes = useCanvasLayoutStore((s) => s.routes[slot]);
+  // La conexión elegida con un clic: enseña sus asas para ajustarla.
+  const [editingEdge, setEditingEdge] = useState<string | null>(null);
   const savePositions = useCanvasLayoutStore((s) => s.savePositions);
   const resetLayout = useCanvasLayoutStore((s) => s.reset);
   // Cambia con «Reordenar»: vuelve a pedir la disposición a ELK.
@@ -223,6 +226,7 @@ export function FlowCanvas({
       nodes,
       elkRoutes,
       appliedMode === 'domain' ? members : null,
+      manualRoutes,
     );
     const jumps = findJumps(routes);
     return graph.edges.map((e): FlowEdgeType => ({
@@ -235,9 +239,11 @@ export function FlowCanvas({
         route: routes[e.id],
         jumps: jumps[e.id] ?? [],
         configured: e.origin === 'configured',
+        editing: e.id === editingEdge,
+        slot,
       },
     }));
-  }, [graph, nodes, elkRoutes, appliedMode, members]);
+  }, [graph, nodes, elkRoutes, appliedMode, members, manualRoutes, editingEdge, slot]);
   const selectNode = useFlowStore((s) => s.selectNode);
 
   useEffect(() => {
@@ -279,15 +285,18 @@ export function FlowCanvas({
         savePositions(slot, Object.fromEntries(resources.map((n) => [n.id, n.position])));
       }}
       onNodeClick={(_, node) => {
+        setEditingEdge(null);
         if (node.type === 'resource') selectNode(node.id);
       }}
+      onEdgeClick={(_, edge) => setEditingEdge(edge.id)}
       // Con teclado (Intro o Espacio sobre un nodo) React Flow selecciona sin hacer clic.
       onSelectionChange={({ nodes: selected }) => {
         const first = selected.find((n) => n.type === 'resource');
         if (first) selectNode(first.id);
       }}
       onPaneClick={() => {
-        if (useFlowStore.getState().selectedNodeId !== null) selectNode(null);
+        if (editingEdge !== null) setEditingEdge(null);
+        else if (useFlowStore.getState().selectedNodeId !== null) selectNode(null);
         else onDismiss?.();
       }}
       nodesConnectable={false}
@@ -337,7 +346,8 @@ export function FlowCanvas({
       style={{ '--canvas-dock': `${dockHeight}px` } as CSSProperties}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.defaultPrevented) return;
-        if (useFlowStore.getState().selectedNodeId !== null) selectNode(null);
+        if (editingEdge !== null) setEditingEdge(null);
+        else if (useFlowStore.getState().selectedNodeId !== null) selectNode(null);
         else if (onDismiss) onDismiss();
         else return;
         e.preventDefault();

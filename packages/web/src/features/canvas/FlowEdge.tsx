@@ -2,13 +2,25 @@ import {
   BaseEdge,
   EdgeLabelRenderer,
   getSmoothStepPath,
+  useViewportStore,
   type Edge,
   type EdgeProps,
 } from '@xyflow/react';
-import { memo, useLayoutEffect, useMemo, useRef } from 'react';
+import {
+  memo,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
+import { useCanvasLayoutStore } from '../../store/canvasLayout.js';
 import { useEdgeDimmed, useEdgeState, useFlowStore } from '../../store/flow.js';
 import { edgeKey } from '../../store/trace.js';
 import { roundedPath, routeMidpoint, snapRoute, type Point, type Route } from './edgePath.js';
+import { editableRoute, moveSegment, segmentHandles } from './editRoute.js';
+import { simplify } from './router.js';
 
 /**
  * `route` es la ruta que calculó ELK; sin ella (o si el nodo se movió) se traza en escalera.
@@ -20,6 +32,10 @@ export type FlowEdgeType = Edge<
     jumps: Point[];
     /** Viene de `pulse.config.json`, no de LocalStack: se pinta discontinua (ADR 0013). */
     configured: boolean;
+    /** La conexión elegida: enseña las asas para mover sus tramos (`editRoute.ts`). */
+    editing: boolean;
+    /** Dónde se guarda lo que se ajuste (`layoutSlot`). */
+    slot: string;
   },
   'flow'
 >;
@@ -50,9 +66,15 @@ function FlowEdgeComponent({
   const dimmed = useEdgeDimmed(key);
   const elkRoute = data?.route;
   const jumps = data?.jumps;
+  // Mientras se arrastra un asa, la ruta que se ve es la de la vista previa.
+  const [preview, setPreview] = useState<Route | null>(null);
+  const snapped = useMemo(
+    () =>
+      elkRoute ? snapRoute(elkRoute, { x: sourceX, y: sourceY }, { x: targetX, y: targetY }) : null,
+    [elkRoute, sourceX, sourceY, targetX, targetY],
+  );
   const [path, labelX, labelY] = useMemo((): [string, number, number] => {
-    const route =
-      elkRoute && snapRoute(elkRoute, { x: sourceX, y: sourceY }, { x: targetX, y: targetY });
+    const route = preview ?? snapped;
     if (route) {
       const middle = routeMidpoint(route);
       return [roundedPath(route, { jumps: jumps ?? [] }), middle.x, middle.y];
@@ -67,18 +89,133 @@ function FlowEdgeComponent({
       borderRadius: 8,
     });
     return [stepPath, x, y];
-  }, [elkRoute, jumps, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition]);
+  }, [preview, snapped, jumps, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition]);
   const active = state === 'active' || state === 'active-error';
+  const editing = data?.editing ?? false;
 
   return (
     <>
       <BaseEdge
         id={id}
         path={path}
-        className={`${STROKE[state]} ${dimmed ? 'edge-dimmed' : ''} ${data?.configured ? 'edge-configured' : ''}`}
+        className={`${STROKE[state]} ${dimmed ? 'edge-dimmed' : ''} ${data?.configured ? 'edge-configured' : ''} ${editing ? 'edge-editing' : ''}`}
       />
       {active && <MovingMessage hopKey={key} path={path} labelX={labelX} labelY={labelY} />}
+      {editing && data && (
+        <SegmentHandles
+          edgeId={id}
+          slot={data.slot}
+          route={
+            preview ??
+            editableRoute(
+              snapped ?? [
+                { x: sourceX, y: sourceY },
+                { x: targetX, y: targetY },
+              ],
+            )
+          }
+          onPreview={setPreview}
+        />
+      )}
     </>
+  );
+}
+
+/** Lo que avanza un tramo con cada flecha del teclado (con Mayúsculas, de uno en uno). */
+const KEY_STEP = 10;
+
+/**
+ * Las asas de la conexión elegida, una por tramo de en medio. Se arrastran con el ratón o se
+ * mueven con las flechas; con doble clic o Supr la conexión vuelve a trazarse sola.
+ */
+function SegmentHandles({
+  edgeId,
+  slot,
+  route,
+  onPreview,
+}: {
+  edgeId: string;
+  slot: string;
+  route: Route;
+  onPreview: (route: Route | null) => void;
+}) {
+  const zoom = useViewportStore((s) => s.transform[2]);
+  const saveRoute = useCanvasLayoutStore((s) => s.saveRoute);
+  const resetRoute = useCanvasLayoutStore((s) => s.resetRoute);
+  const drag = useRef<{ index: number; axis: 'x' | 'y'; origin: number; base: Route } | null>(null);
+  const handles = segmentHandles(route);
+  const moved = (e: PointerEvent) => {
+    const d = drag.current;
+    if (!d) return null;
+    const now = d.axis === 'x' ? e.clientX : e.clientY;
+    return moveSegment(d.base, d.index, (now - d.origin) / zoom);
+  };
+  // Los extremos pegados a los puntos de conexión pueden traer medio píxel: se redondea.
+  const save = (next: Route) =>
+    saveRoute(
+      slot,
+      edgeId,
+      simplify(next.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }))),
+    );
+
+  return (
+    <EdgeLabelRenderer>
+      {handles.map((h, n) => (
+        <button
+          key={h.index}
+          type="button"
+          aria-label={`Tramo ${n + 1} de ${handles.length}: muévelo con las flechas; Supr vuelve al trazado automático`}
+          title="Arrastra para mover el tramo · doble clic: trazado automático"
+          className="nodrag nopan pointer-events-auto absolute size-3 rounded-sm border-2 border-accent bg-canvas shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          style={{
+            transform: `translate(-50%, -50%) translate(${h.at.x}px, ${h.at.y}px)`,
+            cursor: h.axis === 'x' ? 'ew-resize' : 'ns-resize',
+          }}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drag.current = {
+              index: h.index,
+              axis: h.axis,
+              origin: h.axis === 'x' ? e.clientX : e.clientY,
+              base: route,
+            };
+          }}
+          onPointerMove={(e) => {
+            const next = moved(e);
+            if (next) onPreview(next);
+          }}
+          onPointerUp={(e) => {
+            const next = moved(e);
+            drag.current = null;
+            onPreview(null);
+            if (next && next !== route) save(next);
+          }}
+          onPointerCancel={() => {
+            drag.current = null;
+            onPreview(null);
+          }}
+          onDoubleClick={() => resetRoute(slot, edgeId)}
+          onKeyDown={(e: KeyboardEvent) => {
+            if (e.key === 'Delete' || e.key === 'Backspace') {
+              e.preventDefault();
+              resetRoute(slot, edgeId);
+              return;
+            }
+            const step = e.shiftKey ? 1 : KEY_STEP;
+            const keys: Record<string, number> =
+              h.axis === 'x'
+                ? { ArrowLeft: -step, ArrowRight: step }
+                : { ArrowUp: -step, ArrowDown: step };
+            const delta = keys[e.key];
+            if (delta === undefined) return;
+            e.preventDefault();
+            e.stopPropagation();
+            save(moveSegment(route, h.index, delta));
+          }}
+        />
+      ))}
+    </EdgeLabelRenderer>
   );
 }
 
