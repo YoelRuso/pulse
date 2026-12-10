@@ -10,6 +10,9 @@ export default defineConfig({
   testMatch: '*.e2e.ts',
   forbidOnly: ci,
   retries: ci ? 1 : 0,
+  // El runner de la CI tiene dos núcleos y Playwright usaría solo uno. Cada prueba va en su propio
+  // contexto (su localStorage), así que dos a la vez no se pisan.
+  ...(ci ? { workers: 2 } : {}),
   reporter: ci ? 'github' : 'list',
   use: {
     baseURL: `http://localhost:${port}`,

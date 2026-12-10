@@ -174,6 +174,8 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
 - Su **PR va contra `main` con la fusión automática activada** (`gh pr merge --auto --squash`): se
   fusiona solo cuando pasa la CI. Claude puede abrirlo así sin preguntar en cada tarea.
 - **Commits directos a `main` solo para lo mínimo:** una errata o documentación que no toca código.
+- **La CI corre en los PR**, no al entrar en `main` (se puede lanzar a mano desde Actions). Para
+  no repetirla, el PR de una versión se abre cuando lo anterior ya está en `main`, sin apilarlo.
 - Un arreglo urgente es una tarea más: rama corta, PR y versión de parche.
 
 ## Versiones

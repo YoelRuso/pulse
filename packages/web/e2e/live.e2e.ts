@@ -38,6 +38,20 @@ async function goLive(page: Page) {
   // backend real que estuviera en marcha no se cuela en las pruebas.
   await page.route('/api/events', (route) => route.fulfill({ status: 204 }));
   await page.route('/api/spies', (route) => route.fulfill({ json: { enabled: false, spied: 0 } }));
+  // Sin proyecto abierto, y colas vacías salvo en la prueba que sirve sus mensajes (la ruta que se
+  // registra después gana). Sin estas, Vite llena el log de la CI de ECONNREFUSED.
+  await page.route('/api/project', (route) =>
+    route.fulfill({ json: { name: null, configured: false } }),
+  );
+  await page.route('**/api/queues/messages?**', (route) =>
+    route.fulfill({
+      json: {
+        queue: new URL(route.request().url()).searchParams.get('id') ?? 'cola',
+        total: 0,
+        messages: [],
+      },
+    }),
+  );
   await page.goto('/');
   await page
     .getByRole('group', { name: 'Origen de los datos' })
