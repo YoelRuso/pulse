@@ -6,6 +6,13 @@ cambiar la API.
 
 ## [Sin publicar]
 
+### Cambiado
+
+- Cuando varias conexiones salen o llegan por el mismo lado de un recurso o de una caja plegada,
+  cada una tiene su propio punto en ese lado, ordenado hacia su otro extremo para que no se crucen
+  al salir. Antes salían todas del centro y se montaban en un nudo. Cada conexión dibuja el punto
+  de su salida y de su llegada. Las que traza ELK dentro de una caja siguen juntas desde el centro.
+
 ## [0.6.0] - 2026-12-10
 
 Una forma nueva de ver la arquitectura, «Por servicio»: cada servicio en su caja con lo que

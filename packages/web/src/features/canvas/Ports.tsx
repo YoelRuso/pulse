@@ -1,7 +1,7 @@
 // Puntos de conexión de un recurso o de una caja plegada: una entrada y una salida en cada lado.
-// El lienzo elige por cuál va cada conexión (`pickSides`, en `canvasRoutes.ts`). Los de la
-// izquierda y la derecha se ven, como siempre; los de arriba y abajo no se pintan (siguen ahí:
-// con `display: none` React Flow no podría medirlos).
+// El lienzo elige por cuál va cada conexión (`pickSides`, en `canvasRoutes.ts`). No se pintan
+// (siguen ahí: con `display: none` React Flow no podría medirlos): cada conexión dibuja su propio
+// punto (`FlowEdge.tsx`), porque varias por un mismo lado no salen del centro (`edgePorts.ts`).
 import { Handle, Position } from '@xyflow/react';
 import type { Side } from './router.js';
 
@@ -28,11 +28,7 @@ export function Ports() {
             position={POSITION[side]}
             isConnectable={false}
             className="port"
-            style={
-              side === 'top' || side === 'bottom' || (type === 'source') === (side === 'left')
-                ? { opacity: 0 }
-                : undefined
-            }
+            style={{ opacity: 0 }}
           />
         )),
       )}
