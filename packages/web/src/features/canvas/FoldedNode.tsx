@@ -1,7 +1,8 @@
 // Tarjeta de una caja plegada (ADR 0015): el nombre del servicio o dominio, qué tiene dentro y lo
 // que está pasando en ella, sumado. Un clic la despliega. Las conexiones de sus recursos llegan a
 // sus puntos de conexión, juntas (`collapse.ts`).
-import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
+import type { Node, NodeProps } from '@xyflow/react';
+import { Ports } from './Ports.js';
 import { memo } from 'react';
 import { useFoldedActivity } from '../../store/flow.js';
 import { FOLDED_HEIGHT, FOLDED_WIDTH } from './layout.js';
@@ -37,7 +38,6 @@ function FoldedNodeComponent({ data }: NodeProps<FoldedNodeType>) {
       style={{ width: FOLDED_WIDTH, height: FOLDED_HEIGHT }}
       title={`${data.label}: ${data.summary}. Haz clic para desplegar`}
     >
-      <Handle type="target" position={Position.Left} isConnectable={false} className="port" />
       {live.activity === 'running' && (
         <span
           className="node-glow pointer-events-none absolute -inset-2 rounded-2xl border-2 border-accent/60"
@@ -71,7 +71,7 @@ function FoldedNodeComponent({ data }: NodeProps<FoldedNodeType>) {
           </span>
         )}
       </span>
-      <Handle type="source" position={Position.Right} isConnectable={false} className="port" />
+      <Ports />
     </div>
   );
 }

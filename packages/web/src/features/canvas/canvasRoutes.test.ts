@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canvasRoutes } from './canvasRoutes.js';
+import { canvasRouting, canvasRoutes, pickSides } from './canvasRoutes.js';
 import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 
 const resource = (id: string, x: number, y: number) => ({
@@ -23,11 +23,11 @@ describe('canvasRoutes', () => {
   });
 
   it('si se mueve un recurso, la traza de nuevo hasta donde está', () => {
-    const nodes = [resource('a', 0, 0), resource('b', 400, 300)];
+    const nodes = [resource('a', 0, 0), resource('b', 400, 100)];
     const route = canvasRoutes([edge], nodes, elk, null).e;
     expect(route).not.toBe(elk.e);
     expect(route?.[0]).toEqual({ x: NODE_WIDTH, y: mid });
-    expect(route?.at(-1)).toEqual({ x: 400, y: 300 + mid });
+    expect(route?.at(-1)).toEqual({ x: 400, y: 100 + mid });
   });
 
   it('entre dominios no usa la de ELK, aunque nada se haya movido', () => {
@@ -89,5 +89,34 @@ describe('canvasRoutes con cajas plegadas', () => {
     );
     expect(routes.e?.[0]).toEqual({ x: 250, y: 46 });
     expect(routes.e?.at(-1)).toEqual({ x: 500, y: 46 });
+  });
+});
+
+describe('lados de cada conexión', () => {
+  const box = (x: number, y: number) => ({ x, y, width: NODE_WIDTH, height: NODE_HEIGHT });
+
+  it('elige el eje en que los dos están más separados', () => {
+    expect(pickSides(box(0, 0), box(400, 0))).toEqual({ from: 'right', to: 'left' });
+    expect(pickSides(box(0, 0), box(100, 300))).toEqual({ from: 'bottom', to: 'top' });
+    expect(pickSides(box(0, 300), box(100, 0))).toEqual({ from: 'top', to: 'bottom' });
+    expect(pickSides(box(400, 0), box(0, 20))).toEqual({ from: 'left', to: 'right' });
+    // Casi pegados: lo de siempre.
+    expect(pickSides(box(0, 0), box(30, 70))).toEqual({ from: 'right', to: 'left' });
+  });
+
+  it('el destino de abajo se traza de borde inferior a borde superior', () => {
+    const nodes = [resource('a', 0, 0), resource('b', 100, 300)];
+    const { routes, sides } = canvasRouting([edge], nodes, {}, null);
+    expect(sides.e).toEqual({ from: 'bottom', to: 'top' });
+    expect(routes.e?.[0]).toEqual({ x: NODE_WIDTH / 2, y: NODE_HEIGHT });
+    expect(routes.e?.at(-1)).toEqual({ x: 100 + NODE_WIDTH / 2, y: 300 });
+    // Sale hacia abajo y entra hacia abajo.
+    expect(routes.e?.[1]?.x).toBe(NODE_WIDTH / 2);
+    expect(routes.e?.at(-2)?.x).toBe(100 + NODE_WIDTH / 2);
+  });
+
+  it('lo de ELK y lo ajustado a mano siguen de lado a lado', () => {
+    const nodes = [resource('a', 0, 0), resource('b', 400, 0)];
+    expect(canvasRouting([edge], nodes, elk, null).sides.e).toEqual({ from: 'right', to: 'left' });
   });
 });

@@ -27,7 +27,8 @@ import { layoutSlot, useCanvasLayoutStore, type SavedPositions } from '../../sto
 import { useFlowStore } from '../../store/flow.js';
 import { touchedNodes } from '../../store/trace.js';
 import { useWorkbenchStore } from '../../store/workbench.js';
-import { canvasRoutes } from './canvasRoutes.js';
+import { canvasRouting, DEFAULT_SIDES } from './canvasRoutes.js';
+import { handleId } from './Ports.js';
 import { boxSummary, FOLDED_EDGE, foldedBoxes, foldGraph, outerBoxes } from './collapse.js';
 import { DomainNode, type DomainNodeType } from './DomainNode.js';
 import { findJumps, type Route } from './edgePath.js';
@@ -281,7 +282,7 @@ export function FlowCanvas({
     [graph, members, appliedFolded],
   );
   const edges = useMemo(() => {
-    const routes = canvasRoutes(
+    const { routes, sides } = canvasRouting(
       view.edges,
       nodes,
       elkRoutes,
@@ -293,6 +294,8 @@ export function FlowCanvas({
       id: e.id,
       source: e.source,
       target: e.target,
+      sourceHandle: handleId('source', (sides[e.id] ?? DEFAULT_SIDES).from),
+      targetHandle: handleId('target', (sides[e.id] ?? DEFAULT_SIDES).to),
       type: 'flow',
       focusable: false,
       data: {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editableRoute, fitRoute, moveSegment, segmentHandles } from './editRoute.js';
+import { editableRoute, fitRoute, moveSegment, routeSides, segmentHandles } from './editRoute.js';
 
 const z = [
   { x: 0, y: 0 },
@@ -85,6 +85,37 @@ describe('fitRoute', () => {
       { x: 100, y: 30 },
       { x: 100, y: 250 },
       { x: 320, y: 250 },
+    ]);
+  });
+});
+
+describe('routeSides y fitRoute con tramos verticales', () => {
+  // Sale por abajo de un recurso y entra por arriba en otro.
+  const down = [
+    { x: 100, y: 58 },
+    { x: 100, y: 120 },
+    { x: 300, y: 120 },
+    { x: 300, y: 200 },
+  ];
+
+  it('deduce los lados por la dirección del primer y el último tramo', () => {
+    expect(routeSides(down)).toEqual({ from: 'bottom', to: 'top' });
+    expect(
+      routeSides([
+        { x: 0, y: 0 },
+        { x: 50, y: 0 },
+        { x: 50, y: 80 },
+        { x: 100, y: 80 },
+      ]),
+    ).toEqual({ from: 'right', to: 'left' });
+  });
+
+  it('al mover los recursos, los tramos verticales siguen verticales', () => {
+    expect(fitRoute(down, { x: 140, y: 58 }, { x: 320, y: 220 })).toEqual([
+      { x: 140, y: 58 },
+      { x: 140, y: 120 },
+      { x: 320, y: 120 },
+      { x: 320, y: 220 },
     ]);
   });
 });

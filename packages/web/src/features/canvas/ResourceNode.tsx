@@ -1,5 +1,6 @@
 import type { NodeKind } from '@pulse/shared';
-import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
+import type { Node, NodeProps } from '@xyflow/react';
+import { Ports } from './Ports.js';
 import { memo } from 'react';
 import {
   useFlowStore,
@@ -55,7 +56,6 @@ ${data.subtitle}`
           : data.label
       }
     >
-      <Handle type="target" position={Position.Left} isConnectable={false} className="port" />
       {activity === 'running' && (
         <span
           className="node-glow pointer-events-none absolute -inset-2 rounded-xl border-2 border-accent/60"
@@ -103,7 +103,7 @@ ${data.subtitle}`
           {stats.inFlight > 0 && ` · ${stats.inFlight} en proceso`}
         </span>
       )}
-      <Handle type="source" position={Position.Right} isConnectable={false} className="port" />
+      <Ports />
     </div>
   );
 }
