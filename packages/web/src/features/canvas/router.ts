@@ -20,10 +20,18 @@ export interface RouteRequest {
   /** Recurso de origen y de destino: sus cajas de dominio no estorban a esta conexión. */
   source: string;
   target: string;
-  /** Punto de salida (borde derecho del origen) y de llegada (borde izquierdo del destino). */
+  /** Punto de salida (en un borde del origen) y de llegada (en un borde del destino). */
   from: Point;
   to: Point;
+  /** Lado por el que sale del origen; por defecto, el derecho. */
+  fromSide?: Side | undefined;
+  /** Lado por el que entra en el destino; por defecto, el izquierdo. */
+  toSide?: Side | undefined;
 }
+
+/** Lado de un recurso, como dirección hacia fuera: derecha, abajo, izquierda, arriba. */
+export type Side = 'right' | 'bottom' | 'left' | 'top';
+const SIDES: readonly Side[] = ['right', 'bottom', 'left', 'top'];
 
 export interface Obstacle extends Rect {
   id: string;
@@ -150,10 +158,22 @@ export function simplify(route: Route): Route {
   return out;
 }
 
+/** El punto a un tramo recto de `p`, hacia fuera por `side`. */
+function stub(p: Point, side: Side): Point {
+  const d = SIDES.indexOf(side);
+  return { x: Math.round(p.x + DX[d]! * STUB), y: Math.round(p.y + DY[d]! * STUB) };
+}
+
 /** Ruta en escalera, sin mirar obstáculos: por si no hay camino. */
-function stairs(from: Point, to: Point): Route {
-  const a = { x: from.x + STUB, y: from.y };
-  const b = { x: to.x - STUB, y: to.y };
+function stairs(from: Point, to: Point, fromSide: Side, toSide: Side): Route {
+  const a = stub(from, fromSide);
+  const b = stub(to, toSide);
+  if (fromSide !== 'right' || toSide !== 'left') {
+    // Por el lado que toque: del tramo de salida al de llegada con un solo codo.
+    const vertical = fromSide === 'top' || fromSide === 'bottom';
+    const corner = vertical ? { x: a.x, y: b.y } : { x: b.x, y: a.y };
+    return simplify([from, a, corner, b, to]);
+  }
   if (a.x <= b.x) {
     const mid = Math.round((a.x + b.x) / 2);
     return simplify([from, { x: mid, y: from.y }, { x: mid, y: to.y }, to]);
@@ -180,11 +200,17 @@ export function routeEdges(
 
   const xs = lanes([
     ...rects.flatMap((r) => [r.box.x, r.box.x + r.box.width]),
-    ...requests.flatMap((r) => [r.from.x + STUB, r.to.x - STUB]),
+    ...requests.flatMap((r) => [
+      stub(r.from, r.fromSide ?? 'right').x,
+      stub(r.to, r.toSide ?? 'left').x,
+    ]),
   ]);
   const ys = lanes([
     ...rects.flatMap((r) => [r.box.y, r.box.y + r.box.height]),
-    ...requests.flatMap((r) => [r.from.y, r.to.y]),
+    ...requests.flatMap((r) => [
+      stub(r.from, r.fromSide ?? 'right').y,
+      stub(r.to, r.toSide ?? 'left').y,
+    ]),
   ]);
   const xIndex = new Map(xs.map((x, i) => [x, i]));
   const yIndex = new Map(ys.map((y, i) => [y, i]));
@@ -227,14 +253,19 @@ export function routeEdges(
         cover(r.box, -1, cells, segs);
       }
     }
-    const start = { x: Math.round(req.from.x + STUB), y: Math.round(req.from.y) };
-    const goal = { x: Math.round(req.to.x - STUB), y: Math.round(req.to.y) };
+    const fromSide = req.fromSide ?? 'right';
+    const toSide = req.toSide ?? 'left';
+    const start = stub(req.from, fromSide);
+    const goal = stub(req.to, toSide);
+    // Se sale hacia fuera del origen y se entra hacia dentro del destino.
+    const startDir = SIDES.indexOf(fromSide) as Dir;
+    const arriveDir = ((SIDES.indexOf(toSide) + 2) & 3) as Dir;
     const sx = xIndex.get(start.x);
     const sy = yIndex.get(start.y);
     const gx = xIndex.get(goal.x);
     const gy = yIndex.get(goal.y);
     if (sx === undefined || sy === undefined || gx === undefined || gy === undefined) {
-      routes[req.id] = stairs(req.from, req.to);
+      routes[req.id] = stairs(req.from, req.to, fromSide, toSide);
       continue;
     }
     const startP = sy * W + sx;
@@ -248,7 +279,7 @@ export function routeEdges(
     const heap = new Heap();
     const h = (p: number) =>
       Math.abs(xs[p % W]! - goal.x) + Math.abs(ys[Math.floor(p / W)]! - goal.y);
-    const startState = startP * 4 + 0;
+    const startState = startP * 4 + startDir;
     best[startState] = 0;
     heap.push(h(startP), startState);
     let reached = -1;
@@ -277,8 +308,8 @@ export function routeEdges(
         const length = Math.abs(xs[ni]! - xs[i]!) + Math.abs(ys[nj]! - ys[j]!);
         const others = used.get(segKey(p, d));
         const shared = others && !(others.size === 1 && others.has(req.source));
-        // Al destino se entra hacia la derecha: llegar en otra dirección es un giro más.
-        const arrival = q === goalP && d !== 0 ? BEND_COST : 0;
+        // Al destino se entra de frente: llegar en otra dirección es un giro más.
+        const arrival = q === goalP && d !== arriveDir ? BEND_COST : 0;
         const step = length * (shared ? 1 + SHARE_COST : 1) + (d === dir ? 0 : BEND_COST) + arrival;
         const next = q * 4 + d;
         if (cost + step < best[next]!) {
@@ -289,7 +320,7 @@ export function routeEdges(
       }
     }
     if (reached < 0) {
-      routes[req.id] = stairs(req.from, req.to);
+      routes[req.id] = stairs(req.from, req.to, fromSide, toSide);
       continue;
     }
     const points: Point[] = [];

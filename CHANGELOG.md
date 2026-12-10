@@ -6,6 +6,13 @@ cambiar la API.
 
 ## [Sin publicar]
 
+### Cambiado
+
+- Las conexiones salen y entran por el lado que más cerca les queda: si el destino está más abajo
+  que a un lado, salen por abajo y entran por arriba; si está detrás, por la izquierda. Antes
+  siempre salían por la derecha y entraban por la izquierda, y daban la vuelta. Lo ajustado a
+  mano conserva sus lados.
+
 ### Añadido
 
 - Cajas plegables en «Por servicio» y «Por dominio». Una caja plegada es una tarjeta con lo que

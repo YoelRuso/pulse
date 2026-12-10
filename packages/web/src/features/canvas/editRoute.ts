@@ -3,6 +3,7 @@
 // recto. El primer y el último tramo no se mueven: son los que salen y entran en los recursos.
 // Puro, sin React, para probarlo solo.
 import type { Point, Route } from './edgePath.js';
+import type { Side } from './router.js';
 
 /** Asa de un tramo: dónde se pinta y hacia dónde se mueve. */
 export interface SegmentHandle {
@@ -59,9 +60,24 @@ export function moveSegment(route: Route, index: number, delta: number): Route {
 export function fitRoute(route: Route, from: Point, to: Point): Route {
   if (route.length < 4) return [from, to];
   const out = route.slice();
+  // Un tramo vertical (sale por arriba o por abajo) sigue vertical; uno horizontal, horizontal.
+  const keep = (end: Point, next: Point, at: Point): Point =>
+    end.x === next.x ? { x: at.x, y: next.y } : { x: next.x, y: at.y };
+  out[1] = keep(route[0]!, route[1]!, from);
   out[0] = from;
-  out[1] = { x: out[1]!.x, y: from.y };
-  out[out.length - 1] = to;
-  out[out.length - 2] = { x: out[out.length - 2]!.x, y: to.y };
+  const n = route.length;
+  out[n - 2] = keep(route[n - 1]!, route[n - 2]!, to);
+  out[n - 1] = to;
   return out;
+}
+
+/** Los lados por los que sale y entra una ruta, según la dirección de su primer y último tramo. */
+export function routeSides(route: Route): { from: Side; to: Side } {
+  const side = (end: Point | undefined, next: Point | undefined): Side => {
+    if (!end || !next) return 'right';
+    if (end.x === next.x && end.y !== next.y) return next.y > end.y ? 'bottom' : 'top';
+    return next.x >= end.x ? 'right' : 'left';
+  };
+  const n = route.length;
+  return { from: side(route[0], route[1]), to: side(route[n - 1], route[n - 2]) };
 }
