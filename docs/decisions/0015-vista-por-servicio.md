@@ -52,6 +52,22 @@ quedaban repartidas. Por eso:
 
 Además, después de ELK cada DLQ se pone a la altura de su cola y las subcajas se reajustan.
 
+## Cajas plegables
+
+Con muchos servicios, todo desplegado sigue siendo mucho. Cada caja de primer nivel (en «Por
+servicio» y en «Por dominio») se puede plegar en una tarjeta (`collapse.ts`, puro):
+
+- A ELK le llega como un nodo del tamaño de la tarjeta, sin subcajas ni recursos, así el plano
+  queda compacto. En «Por dominio» conserva sus puertos y el cable entre cajas sigue llegando.
+- Las conexiones que salen o entran de sus recursos salen o entran de la tarjeta. Las que van entre
+  los mismos dos extremos se juntan en una con su número, y las de dentro no se ven. Cada conexión
+  junta lleva las claves de las reales: así se anima y se atenúa con el recorrido como ellas.
+- La tarjeta suma lo de dentro: mensajes en cola, mensajes en las DLQ (aviso), actividad del
+  recorrido.
+- «Por servicio» empieza con todo plegado: primero el mapa de servicios, y se despliega lo que
+  interesa. Lo plegado se guarda por lienzo y forma, como lo movido a mano.
+- Elegir un recurso oculto (en la lista o en la ejecución) despliega su caja.
+
 ## Consecuencias
 
 - Cada servicio se ve con lo que publica, lo que lee y lo que falla. Las conexiones entre cajas

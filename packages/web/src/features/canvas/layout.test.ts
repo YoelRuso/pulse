@@ -2,6 +2,8 @@ import ElkBundled from 'elkjs/lib/elk.bundled.js';
 import { describe, expect, it } from 'vitest';
 import { urbanMove } from '../simulation/fixture.js';
 import {
+  FOLDED_HEIGHT,
+  FOLDED_WIDTH,
   NO_DOMAIN,
   alignDlqs,
   buildElkGraph,
@@ -261,4 +263,26 @@ describe('por servicio', () => {
     expect(membership(graph, 'flow').size).toBe(0);
     expect(membership(graph, 'domain').get(graph.nodes[0]!.id)).toHaveLength(1);
   });
+});
+
+describe('cajas plegadas', () => {
+  it.each(['service', 'domain'] as const)(
+    'en %s, una caja plegada es una tarjeta sin recursos dentro',
+    async (mode) => {
+      const members = membership(graph, mode);
+      const box = members.get('q-dlq')![0]!;
+      const folded = new Set([box]);
+      const result = readLayout(
+        await elk.layout(buildElkGraph(graph, mode, folded)),
+        graph,
+        folded,
+      );
+      const card = result.groups.find((g) => g.id === box)!;
+      expect(card).toMatchObject({ folded: true, width: FOLDED_WIDTH, height: FOLDED_HEIGHT });
+      expect(result.groups.some((g) => g.parent === box)).toBe(false);
+      for (const [id, chain] of members) {
+        expect(id in result.positions, id).toBe(chain[0] !== box);
+      }
+    },
+  );
 });

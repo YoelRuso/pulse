@@ -32,3 +32,31 @@ test('el selector cambia la disposición del lienzo y se recuerda al recargar', 
   await expect(domainBox).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Cola SQS historial-dlq' })).toBeVisible();
 });
+
+test('«Por servicio» empieza plegado, se despliega con un clic y se vuelve a plegar', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const picker = page.getByRole('group', { name: 'Disposición' });
+  await picker.getByRole('button', { name: 'Por servicio' }).click();
+  const card = page.getByRole('group', { name: /^Historial plegado: .*DLQ/ });
+  const dlq = page.getByRole('group', { name: 'Cola SQS historial-dlq' });
+  await expect(card).toBeVisible();
+  await expect(dlq).toHaveCount(0);
+
+  await card.click();
+  await expect(dlq).toBeVisible();
+  await expect(card).toHaveCount(0);
+
+  // Con el teclado: tras desplegar, la cabecera puede quedar bajo el reproductor.
+  await page.getByRole('button', { name: 'Plegar Historial' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(card).toBeVisible();
+  await expect(dlq).toHaveCount(0);
+
+  // Lo plegado se recuerda, y «Desplegar todo» lo abre todo.
+  await page.reload();
+  await expect(card).toBeVisible();
+  await picker.getByRole('button', { name: 'Desplegar todo' }).click();
+  await expect(dlq).toBeVisible();
+});

@@ -74,3 +74,20 @@ describe('canvasRoutes', () => {
     expect(canvasRoutes([edge], [resource('a', 0, 0)], {}, null)).toEqual({});
   });
 });
+
+describe('canvasRoutes con cajas plegadas', () => {
+  it('la conexión sale del borde de la tarjeta, con su tamaño', () => {
+    const nodes = [
+      { id: 'svc:a', type: 'folded', position: { x: 0, y: 0 }, width: 250, height: 92 },
+      { id: 'q', type: 'resource', position: { x: 500, y: 17 } },
+    ];
+    const routes = canvasRoutes(
+      [{ id: 'e', source: 'svc:a', target: 'q' }],
+      nodes,
+      {},
+      new Map([['q', ['svc:b']]]),
+    );
+    expect(routes.e?.[0]).toEqual({ x: 250, y: 46 });
+    expect(routes.e?.at(-1)).toEqual({ x: 500, y: 46 });
+  });
+});

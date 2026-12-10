@@ -25,6 +25,8 @@ export interface GroupBox {
   parent: string | null;
   /** Aclaración junto al nombre, como «deducido del nombre». */
   note?: string | undefined;
+  /** Plegada: una tarjeta sin recursos dentro (`collapse.ts`). */
+  folded?: boolean | undefined;
   x: number;
   y: number;
   width: number;
@@ -80,6 +82,33 @@ export const GROUP_LABEL_SPACE = 48;
 
 /** Hueco arriba de cada subcaja para su nombre, más discreto que el de la caja. */
 export const SECTION_LABEL_SPACE = 30;
+
+/** Tamaño de la tarjeta de una caja plegada: algo mayor que un recurso, con su resumen. */
+export const FOLDED_WIDTH = NODE_WIDTH + 40;
+export const FOLDED_HEIGHT = NODE_HEIGHT + 34;
+
+/**
+ * Pliega las cajas de primer nivel de `folded`: se quedan sin recursos, sin subcajas y sin
+ * conexiones dentro, con el tamaño de una tarjeta. Conservan sus puertos: en «Por dominio» el
+ * cable entre cajas sigue llegando a ellas.
+ */
+function foldElk(root: ElkNode, folded: ReadonlySet<string>): ElkNode {
+  if (folded.size === 0) return root;
+  return {
+    ...root,
+    children: (root.children ?? []).map((box) => {
+      if (!folded.has(box.id)) return box;
+      const { children: _c, edges: _e, layoutOptions, ...rest } = box;
+      const constraint = layoutOptions?.['elk.portConstraints'];
+      return {
+        ...rest,
+        width: FOLDED_WIDTH,
+        height: FOLDED_HEIGHT,
+        ...(constraint ? { layoutOptions: { 'elk.portConstraints': constraint } } : {}),
+      };
+    }),
+  };
+}
 
 /** Nombre de cada subcaja de «Por servicio». En una caja sin servicio no se publica: se tiene. */
 export function sectionLabel(section: Section, owned: boolean): string {
@@ -173,7 +202,11 @@ function knownEdges(graph: Graph): Graph['edges'] {
 }
 
 /** El grafo que se le pasa a ELK para cada forma de repartir. */
-export function buildElkGraph(graph: Graph, mode: LayoutMode): ElkNode {
+export function buildElkGraph(
+  graph: Graph,
+  mode: LayoutMode,
+  folded: ReadonlySet<string> = new Set(),
+): ElkNode {
   const resource = (n: Graph['nodes'][number]): ElkNode => ({
     id: n.id,
     width: NODE_WIDTH,
@@ -190,7 +223,7 @@ export function buildElkGraph(graph: Graph, mode: LayoutMode): ElkNode {
     targets: [`${e.target}:in`],
   }));
 
-  if (mode === 'service') return serviceGraph(graph, resource);
+  if (mode === 'service') return foldElk(serviceGraph(graph, resource), folded);
   if (mode !== 'domain') {
     return {
       id: 'root',
@@ -201,7 +234,7 @@ export function buildElkGraph(graph: Graph, mode: LayoutMode): ElkNode {
     };
   }
 
-  return domainGraph(graph, resource);
+  return foldElk(domainGraph(graph, resource), folded);
 }
 
 /**
@@ -405,7 +438,11 @@ function cablesOf(graph: Graph): Map<string, string> {
  * Lo que no es un recurso ni una conexión de `graph` lo ha creado `domainGraph`: así un id real
  * nunca se confunde con una caja o un tramo, se llame como se llame.
  */
-export function readLayout(result: ElkNode, graph: Graph): Layout {
+export function readLayout(
+  result: ElkNode,
+  graph: Graph,
+  folded: ReadonlySet<string> = new Set(),
+): Layout {
   const nodeIds = new Set(graph.nodes.map((n) => n.id));
   const edgeIds = new Set(graph.edges.map((e) => e.id));
   const positions: Positions = {};
@@ -441,6 +478,7 @@ export function readLayout(result: ElkNode, graph: Graph): Layout {
         count: countResources(child),
         parent,
         note: child.labels?.[1]?.text,
+        folded: folded.has(child.id),
         x,
         y,
         width: child.width ?? 0,
@@ -517,13 +555,17 @@ export function alignDlqs(layout: Layout, graph: Graph): Layout {
  * Calcula la disposición del grafo en la forma pedida. Si llega otra petición antes de
  * terminar, el resultado viejo se descarta (devuelve `null`).
  */
-export async function layoutGraph(graph: Graph, mode: LayoutMode): Promise<Layout | null> {
+export async function layoutGraph(
+  graph: Graph,
+  mode: LayoutMode,
+  folded: ReadonlySet<string> = new Set(),
+): Promise<Layout | null> {
   elk ??= new ELK({ workerUrl: elkWorkerUrl });
   const request = ++latest;
   const dropped = graph.edges.length - knownEdges(graph).length;
   if (dropped > 0) console.warn(`${dropped} conexiones apuntan a recursos desconocidos: sin ruta`);
-  const result = await elk.layout(buildElkGraph(graph, mode));
+  const result = await elk.layout(buildElkGraph(graph, mode, folded));
   if (request !== latest) return null;
-  const layout = readLayout(result, graph);
+  const layout = readLayout(result, graph, folded);
   return mode === 'service' ? alignDlqs(layout, graph) : layout;
 }
