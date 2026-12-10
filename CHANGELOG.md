@@ -6,15 +6,22 @@ cambiar la API.
 
 ## [Sin publicar]
 
-### Cambiado
+## [0.6.0] - 2026-12-10
 
-- Las conexiones salen y entran por el lado que más cerca les queda: si el destino está más abajo
-  que a un lado, salen por abajo y entran por arriba; si está detrás, por la izquierda. Antes
-  siempre salían por la derecha y entraban por la izquierda, y daban la vuelta. Lo ajustado a
-  mano conserva sus lados.
+Una forma nueva de ver la arquitectura, «Por servicio»: cada servicio en su caja con lo que
+publica, las colas que lee y sus DLQ, plegable en una tarjeta para ver primero el mapa de
+servicios. Las conexiones salen por el lado que más cerca les queda.
 
 ### Añadido
 
+- Vista «Por servicio»: cada servicio en su caja, con subcajas para lo que lo dispara, lo que
+  publica, las colas que lee y sus DLQ. Una cola va con quien la lee y su DLQ con ella; lo que no
+  es de ningún servicio va a una caja por su dominio. Las cajas se ordenan de quien publica a quien
+  lee, y caja y subcaja siguen a sus recursos al moverlos (ADR 0015).
+- Sin servicios configurados, «Por servicio» los deduce del nombre de las colas: una cola que nadie
+  conocido lee va con el servicio de su primera palabra (`disponibilidad-reservas-queue` es de
+  «Disponibilidad»), y su caja lo indica con «deducido del nombre». Cada DLQ queda a la altura de
+  su cola (ADR 0015).
 - Cajas plegables en «Por servicio» y «Por dominio». Una caja plegada es una tarjeta con lo que
   tiene dentro («3 colas · 3 DLQ»), los mensajes en cola y un aviso si hay mensajes en sus DLQ. Sus
   conexiones se juntan en una línea con su número (×3). Un clic la despliega y «Plegar», en la
@@ -25,17 +32,10 @@ cambiar la API.
 
 ### Cambiado
 
-- «Por servicio» ordena también los proyectos sin servicios configurados: una cola que nadie
-  conocido lee va con el servicio de su primera palabra (`disponibilidad-reservas-queue` es de
-  «Disponibilidad»), y su caja lo indica con «deducido del nombre». Cada DLQ queda a la altura de
-  su cola, así la conexión entre las dos es recta (ADR 0015).
-
-### Añadido
-
-- Vista «Por servicio»: cada servicio en su caja, con subcajas para lo que lo dispara, lo que
-  publica, las colas que lee y sus DLQ. Una cola va con quien la lee y su DLQ con ella; lo que no
-  es de ningún servicio va a una caja por su dominio. Las cajas se ordenan de quien publica a quien
-  lee, y caja y subcaja siguen a sus recursos al moverlos (ADR 0015).
+- Las conexiones salen y entran por el lado que más cerca les queda: si el destino está más abajo
+  que a un lado, salen por abajo y entran por arriba; si está detrás, por la izquierda. Antes
+  siempre salían por la derecha y entraban por la izquierda, y daban la vuelta. Lo ajustado a
+  mano conserva sus lados.
 
 ## [0.5.0] - 2026-12-09
 
@@ -232,6 +232,7 @@ con contadores en vivo, y acciones contra LocalStack.
 - `pnpm check` hace lo mismo que la CI: formato, lint, tipos, pruebas, build y E2E.
 - Decisiones documentadas en los ADR 0001 a 0009.
 
+[0.6.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.6.0
 [0.5.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.5.0
 [0.4.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.4.0
 [0.3.2]: https://github.com/YoelRuso/pulse/releases/tag/v0.3.2
