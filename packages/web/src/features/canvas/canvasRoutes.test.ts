@@ -120,3 +120,41 @@ describe('lados de cada conexión', () => {
     expect(canvasRouting([edge], nodes, elk, null).sides.e).toEqual({ from: 'right', to: 'left' });
   });
 });
+
+describe('un punto para cada conexión', () => {
+  // Tres recursos a la izquierda, uno encima de otro, que llegan todos a `t`.
+  const nodes = [
+    resource('a', 0, 0),
+    resource('b', 0, 100),
+    resource('c', 0, 200),
+    resource('t', 500, 100),
+  ];
+  const into = ['c', 'a', 'b'].map((s) => ({ id: s, source: s, target: 't' }));
+
+  it('las que llegan por el mismo lado entran por puntos distintos, en orden y sin cruzarse', () => {
+    const { routes, ends } = canvasRouting(into, nodes, {}, null);
+    const arrivals = ['a', 'b', 'c'].map((id) => routes[id]?.at(-1));
+    // Todas en el borde izquierdo de `t`, de arriba abajo como sus orígenes.
+    for (const p of arrivals) expect(p?.x).toBe(500);
+    const ys = arrivals.map((p) => p?.y ?? 0);
+    expect(ys[0]).toBeLessThan(ys[1]!);
+    expect(ys[1]).toBeLessThan(ys[2]!);
+    // Dentro del lado, y cada extremo donde dice `ends`.
+    for (const y of ys) expect(Math.abs(y - (100 + mid))).toBeLessThan(mid);
+    expect(ends.a?.to).toBe(ys[0]! - (100 + mid));
+  });
+
+  it('la de ELK sigue en el centro y las demás le dejan el sitio', () => {
+    const elkInto = {
+      b: [
+        { x: NODE_WIDTH, y: 100 + mid },
+        { x: 500, y: 100 + mid },
+      ],
+    };
+    const { routes, ends } = canvasRouting(into, nodes, elkInto, null);
+    expect(routes.b).toBe(elkInto.b);
+    expect(ends.b).toBeUndefined();
+    expect(routes.a?.at(-1)?.y).not.toBe(100 + mid);
+    expect(routes.c?.at(-1)?.y).not.toBe(100 + mid);
+  });
+});

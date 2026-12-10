@@ -88,6 +88,13 @@ button:focus-visible {
   background: #5e6977;
 }
 
+/* El punto de salida o llegada que dibuja cada conexión (`FlowEdge.tsx`). */
+.edge-port {
+  fill: #5e6977;
+  stroke: var(--color-canvas);
+  stroke-width: 2;
+}
+
 /* Estados de las conexiones. */
 /* Gris con 3,4:1 sobre el fondo (WCAG 1.4.11): la topología se tiene que ver en reposo. */
 .react-flow__edge-path.edge-idle {

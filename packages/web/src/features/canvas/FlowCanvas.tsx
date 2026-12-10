@@ -282,7 +282,7 @@ export function FlowCanvas({
     [graph, members, appliedFolded],
   );
   const edges = useMemo(() => {
-    const { routes, sides } = canvasRouting(
+    const { routes, sides, ends } = canvasRouting(
       view.edges,
       nodes,
       elkRoutes,
@@ -307,6 +307,7 @@ export function FlowCanvas({
         // Solo si junta varias o toca una caja plegada: si no, la conexión es la suya.
         keys: e.id.startsWith(FOLDED_EDGE) ? e.keys : undefined,
         count: e.count,
+        ends: ends[e.id],
       },
     }));
   }, [view, nodes, elkRoutes, members, manualRoutes, editingEdge, slot]);

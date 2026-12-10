@@ -2,6 +2,7 @@ import {
   BaseEdge,
   EdgeLabelRenderer,
   getSmoothStepPath,
+  Position,
   useViewportStore,
   type Edge,
   type EdgeProps,
@@ -18,9 +19,19 @@ import {
 import { useCanvasLayoutStore } from '../../store/canvasLayout.js';
 import { useEdgesDimmed, useEdgesState, useFlowStore } from '../../store/flow.js';
 import { edgeKey } from '../../store/trace.js';
+import { along } from './canvasRoutes.js';
 import { roundedPath, routeMidpoint, snapRoute, type Point, type Route } from './edgePath.js';
+import type { EndOffsets } from './edgePorts.js';
 import { editableRoute, moveSegment, segmentHandles } from './editRoute.js';
-import { simplify } from './router.js';
+import { simplify, type Side } from './router.js';
+
+/** El lado de React Flow con el nombre que usa el trazador. */
+const SIDE: Record<Position, Side> = {
+  [Position.Left]: 'left',
+  [Position.Right]: 'right',
+  [Position.Top]: 'top',
+  [Position.Bottom]: 'bottom',
+};
 
 /**
  * `route` es la ruta que calculó ELK; sin ella (o si el nodo se movió) se traza en escalera.
@@ -43,9 +54,17 @@ export type FlowEdgeType = Edge<
     keys?: string[] | undefined;
     /** Cuántas conexiones reales junta: con más de una se dice en la línea. */
     count?: number | undefined;
+    /**
+     * Cuánto se apartan la salida y la llegada del centro de su lado, si comparten lado con otras
+     * (`edgePorts.ts`). Sin esto, salen del centro, donde está el punto de React Flow.
+     */
+    ends?: EndOffsets | undefined;
   },
   'flow'
 >;
+
+/** Radio del punto que marca la salida y la llegada, como el de React Flow (8 px con borde). */
+const PORT_RADIUS = 4;
 
 const STROKE: Record<string, string> = {
   idle: 'edge-idle',
@@ -77,10 +96,28 @@ function FlowEdgeComponent({
   const jumps = data?.jumps;
   // Mientras se arrastra un asa, la ruta que se ve es la de la vista previa.
   const [preview, setPreview] = useState<Route | null>(null);
+  const fromOffset = data?.ends?.from ?? 0;
+  const toOffset = data?.ends?.to ?? 0;
   const snapped = useMemo(
     () =>
-      elkRoute ? snapRoute(elkRoute, { x: sourceX, y: sourceY }, { x: targetX, y: targetY }) : null,
-    [elkRoute, sourceX, sourceY, targetX, targetY],
+      elkRoute
+        ? snapRoute(
+            elkRoute,
+            along({ x: sourceX, y: sourceY }, SIDE[sourcePosition], fromOffset),
+            along({ x: targetX, y: targetY }, SIDE[targetPosition], toOffset),
+          )
+        : null,
+    [
+      elkRoute,
+      sourceX,
+      sourceY,
+      targetX,
+      targetY,
+      sourcePosition,
+      targetPosition,
+      fromOffset,
+      toOffset,
+    ],
   );
   const [path, labelX, labelY] = useMemo((): [string, number, number] => {
     const route = preview ?? snapped;
@@ -101,6 +138,13 @@ function FlowEdgeComponent({
   }, [preview, snapped, jumps, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition]);
   const active = state === 'active' || state === 'active-error';
   const editing = data?.editing ?? false;
+  // Cada conexión marca su propia salida y su llegada: con varias por un lado, cada una tiene su
+  // punto (`edgePorts.ts`) y el de React Flow, en el centro, ya no coincidiría. Como antes, solo en
+  // los lados izquierdo y derecho.
+  const drawn = preview ?? snapped;
+  const start = drawn?.[0] ?? { x: sourceX, y: sourceY };
+  const end = drawn?.at(-1) ?? { x: targetX, y: targetY };
+  const sideways = (p: Position) => p === Position.Left || p === Position.Right;
 
   return (
     <>
@@ -109,6 +153,12 @@ function FlowEdgeComponent({
         path={path}
         className={`${STROKE[state]} ${dimmed ? 'edge-dimmed' : ''} ${data?.configured ? 'edge-configured' : ''} ${editing ? 'edge-editing' : ''}`}
       />
+      {sideways(sourcePosition) && (
+        <circle className="edge-port" cx={start.x} cy={start.y} r={PORT_RADIUS} />
+      )}
+      {sideways(targetPosition) && (
+        <circle className="edge-port" cx={end.x} cy={end.y} r={PORT_RADIUS} />
+      )}
       {active && <MovingMessage hopKeys={keys} path={path} labelX={labelX} labelY={labelY} />}
       {!active && count > 1 && (
         <EdgeLabelRenderer>
