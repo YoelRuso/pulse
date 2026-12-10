@@ -1,10 +1,10 @@
 name: CI
 
 on:
+  # Solo en los PR (ADR 0012): lo que entra en `main` ya ha pasado la CI en su PR, y repetirla al
+  # fusionar costaba otros 3 minutos por cambio. A mano, desde Actions, si alguna vez hace falta.
   pull_request:
-  # `main` es la única rama larga (ADR 0012): también se comprueba lo que entra en ella directo.
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -25,7 +25,7 @@ minutos, pero cada tarea acababa parada hasta que el usuario volvía a fusionar.
 3. **`main` está protegida:** solo entra lo que pasa el check `check` de la CI. Eso es lo que hace
    seguro que el PR se fusione sin esperar a nadie.
 4. **Commits directos a `main` solo para lo mínimo:** una errata o un cambio de documentación que
-   no toca código. La CI también corre en cada push a `main`.
+   no toca código.
 5. **Las versiones salen de una etiqueta.** Un PR `chore(release): X.Y.Z` sube la versión de los
    `package.json` y pone fecha a la sección del CHANGELOG. Después se etiqueta ese commit de `main`
    con `vX.Y.Z` y se sube la etiqueta. El workflow `release.yml`:
@@ -34,6 +34,11 @@ minutos, pero cada tarea acababa parada hasta que el usuario volvía a fusionar.
    - Saca las notas de la sección `[X.Y.Z]` del CHANGELOG (falla si no existe).
    - Compila el instalador de Windows en un runner de Windows y crea la Release de GitHub con él.
 6. **Un arreglo urgente** es una tarea más: rama corta, PR a `main` y una versión de parche.
+7. **La CI corre en los PR, no al entrar en `main`** (cambio del 2026-12-10). Lo que se fusiona ya
+   pasó la CI en su PR; repetirla en `main` doblaba la espera de cada cambio (unos 3 minutos más)
+   para cubrir un caso raro con un solo desarrollador: dos PR que pasan por separado y se rompen
+   juntos. Se puede lanzar a mano desde Actions (`workflow_dispatch`). Si ese caso empieza a
+   pasar, la protección de `main` puede exigir que la rama esté al día antes de fusionar.
 
 ## Alternativas descartadas
 
@@ -48,8 +53,8 @@ minutos, pero cada tarea acababa parada hasta que el usuario volvía a fusionar.
 
 - Una tarea entra en `main` en cuanto pasa la CI, sin esperar al usuario. El usuario sigue
   pudiendo revisar cualquier PR antes (quitando la fusión automática) o después, en el historial.
-- `main` siempre pasa la CI. Lo que hay en `main` aún sin etiqueta es lo «Sin publicar» del
-  CHANGELOG.
+- Cada commit de `main` viene de un PR que pasó la CI. Lo que hay en `main` aún sin etiqueta es
+  lo «Sin publicar» del CHANGELOG.
 - El instalador ya no se compila a mano: sale de la etiqueta, siempre desde una máquina limpia.
 - La protección de `main` y la fusión automática son ajustes del repositorio en GitHub, fuera del
   código: si se cambian allí, este flujo deja de ser seguro.
