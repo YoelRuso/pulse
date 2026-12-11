@@ -6,6 +6,10 @@ cambiar la API.
 
 ## [Sin publicar]
 
+## [0.7.0] - 2026-12-11
+
+Las conexiones dejan de montarse en un nudo: cada una tiene su propio punto en cada lado.
+
 ### Cambiado
 
 - Cuando varias conexiones salen o llegan por el mismo lado de un recurso o de una caja plegada,
@@ -239,6 +243,7 @@ con contadores en vivo, y acciones contra LocalStack.
 - `pnpm check` hace lo mismo que la CI: formato, lint, tipos, pruebas, build y E2E.
 - Decisiones documentadas en los ADR 0001 a 0009.
 
+[0.7.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.7.0
 [0.6.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.6.0
 [0.5.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.5.0
 [0.4.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.4.0
