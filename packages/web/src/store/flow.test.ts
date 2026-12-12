@@ -1,6 +1,6 @@
-import type { Hop } from '@pulse/shared';
+import type { Graph, Hop } from '@pulse/shared';
 import { describe, expect, it } from 'vitest';
-import { edgeDimmed, nodeDimmed, useFlowStore } from './flow.js';
+import { edgeDimmed, edgeFocused, neighborhoodOf, nodeDimmed, useFlowStore } from './flow.js';
 import { edgeKey, pathOf } from './trace.js';
 
 const hop = (from: string, to: string): Hop => ({
@@ -31,6 +31,38 @@ describe('atenuación del recorrido', () => {
   it('sin recorrido conocido (en vivo) no se atenúa nada', () => {
     const s = { path: null, completed: [hop('a', 'b')], inFlight: null };
     expect(nodeDimmed(s, 'x')).toBe(false);
+  });
+
+  it('sin traza activa, el foco de vecindario resalta conexiones directas y atenúa el resto', () => {
+    const graph: Graph = {
+      nodes: [
+        { id: 'a', kind: 'topic', label: 'a' },
+        { id: 'b', kind: 'queue', label: 'b' },
+        { id: 'c', kind: 'lambda', label: 'c' },
+        { id: 'x', kind: 'bucket', label: 'x' },
+      ],
+      edges: [
+        { id: 'e1', source: 'a', target: 'b', origin: 'discovered' },
+        { id: 'e2', source: 'b', target: 'c', origin: 'discovered' },
+        { id: 'e3', source: 'c', target: 'x', origin: 'discovered' },
+      ],
+    };
+    const focus = neighborhoodOf(graph, ['b']);
+    const idle = { path: null, focus, completed: [], inFlight: null };
+    expect(nodeDimmed(idle, 'b')).toBe(false);
+    expect(nodeDimmed(idle, 'a')).toBe(false);
+    expect(nodeDimmed(idle, 'c')).toBe(false);
+    expect(nodeDimmed(idle, 'x')).toBe(true);
+    expect(edgeFocused(idle, edgeKey('a', 'b'))).toBe(true);
+    expect(edgeFocused(idle, edgeKey('b', 'c'))).toBe(true);
+    expect(edgeFocused(idle, edgeKey('c', 'x'))).toBe(false);
+    expect(edgeDimmed(idle, edgeKey('c', 'x'))).toBe(true);
+
+    // Con una traza activa manda el recorrido, no el hover.
+    const active = { path, focus, completed: [], inFlight: hop('a', 'b') };
+    expect(edgeFocused(active, edgeKey('a', 'b'))).toBe(false);
+    expect(nodeDimmed(active, 'c')).toBe(false);
+    expect(nodeDimmed(active, 'x')).toBe(true);
   });
 });
 

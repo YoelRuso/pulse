@@ -1,7 +1,7 @@
 // Almacén de lo que pasa en el lienzo. Cualquier fuente de eventos (el reproductor de escenarios
 // o el recorrido en vivo) escribe aquí la traza, y el lienzo solo la lee.
 // Cada nodo y cada conexión se suscriben a su propio trozo, así un salto no re-renderiza todo.
-import type { Hop, QueueStats, ServiceHealth } from '@pulse/shared';
+import type { Graph, Hop, QueueStats, ServiceHealth } from '@pulse/shared';
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import {
@@ -9,6 +9,7 @@ import {
   deriveActivity,
   deriveEdgeStates,
   deriveStats,
+  edgeKey,
   type EdgeState,
   type NodeActivity,
   type NodeStats,
@@ -43,6 +44,12 @@ export interface FlowState {
    */
   path: TracePath | null;
   setPath: (path: TracePath | null) => void;
+  /**
+   * Vecindario directo (conexiones entrantes y salientes) del recurso bajo el ratón o elegido
+   * cuando no hay una traza en marcha: ilumina sus cables y atenúa el resto.
+   */
+  focus: TracePath | null;
+  setFocus: (focus: TracePath | null) => void;
   /**
    * De dónde salen los contadores: de la traza de saltos (simulación) o de lo que dice LocalStack
    * (en vivo, solo colas). El detalle enseña unos datos u otros según esto.
@@ -143,6 +150,8 @@ export const useFlowStore = create<FlowState>()((set, get) => ({
     })),
   path: null,
   setPath: (path) => set({ path }),
+  focus: null,
+  setFocus: (focus) => set({ focus }),
   setTrace: (trace) => {
     const prev = get();
     set({
@@ -158,6 +167,7 @@ export const useFlowStore = create<FlowState>()((set, get) => ({
       stats: {},
       activity: {},
       edgeStates: {},
+      focus: null,
       statsSource: 'trace',
       services: {},
     }),
@@ -170,12 +180,34 @@ export const useNodeService = (id: string): ServiceHealth | undefined =>
   useFlowStore((s) => s.services[id]);
 export const useEdgeState = (id: string) => useFlowStore((s) => s.edgeStates[id] ?? 'idle');
 
-/** Hay un recorrido elegido y en marcha (o ya hecho): lo que no participa se atenúa. */
-type DimInput = Pick<FlowState, 'path' | 'completed' | 'inFlight'>;
-const dimming = (s: DimInput) => s.path !== null && (s.completed.length > 0 || s.inFlight !== null);
+/** Vecindario directo (1 salto) de uno o varios recursos en el grafo. */
+export function neighborhoodOf(graph: Graph, nodeIds: readonly string[]): TracePath {
+  const roots = new Set(nodeIds);
+  const nodes = new Set(nodeIds);
+  const edges = new Set<string>();
+  for (const e of graph.edges) {
+    if (roots.has(e.source) || roots.has(e.target)) {
+      nodes.add(e.source);
+      nodes.add(e.target);
+      edges.add(edgeKey(e.source, e.target));
+    }
+  }
+  return { nodes, edges };
+}
 
-export const nodeDimmed = (s: DimInput, id: string) => dimming(s) && !s.path?.nodes.has(id);
-export const edgeDimmed = (s: DimInput, key: string) => dimming(s) && !s.path?.edges.has(key);
+/** Hay un recorrido elegido y en marcha (o ya hecho): lo que no participa se atenúa. */
+type DimInput = Pick<FlowState, 'path' | 'completed' | 'inFlight'> & {
+  focus?: TracePath | null;
+};
+const traceDimming = (s: DimInput) =>
+  s.path !== null && (s.completed.length > 0 || s.inFlight !== null);
+
+export const nodeDimmed = (s: DimInput, id: string) =>
+  traceDimming(s) ? !s.path?.nodes.has(id) : Boolean(s.focus && !s.focus.nodes.has(id));
+export const edgeDimmed = (s: DimInput, key: string) =>
+  traceDimming(s) ? !s.path?.edges.has(key) : Boolean(s.focus && !s.focus.edges.has(key));
+export const edgeFocused = (s: DimInput, key: string) =>
+  !traceDimming(s) && Boolean(s.focus?.edges.has(key));
 
 export const useNodeDimmed = (id: string) => useFlowStore((s) => nodeDimmed(s, id));
 export const useEdgeDimmed = (key: string) => useFlowStore((s) => edgeDimmed(s, key));
@@ -198,6 +230,8 @@ export const useEdgesState = (keys: readonly string[]) =>
   useFlowStore((s) => strongestEdgeState(keys.map((k) => s.edgeStates[k] ?? 'idle')));
 export const useEdgesDimmed = (keys: readonly string[]) =>
   useFlowStore((s) => keys.every((k) => edgeDimmed(s, k)));
+export const useEdgesFocused = (keys: readonly string[]) =>
+  useFlowStore((s) => keys.some((k) => edgeFocused(s, k)));
 
 /** Lo que pasa dentro de una caja plegada, sumado: así la tarjeta avisa sin desplegarse. */
 export interface FoldedActivity {
