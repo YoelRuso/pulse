@@ -23,6 +23,7 @@ import {
   type ReactNode,
 } from 'react';
 import { layoutSlot, useCanvasLayoutStore, type SavedPositions } from '../../store/canvasLayout.js';
+import { isDraftNodeId, useCanvasDraft, useDraftStore } from '../../store/draft.js';
 import { neighborhoodOf, useFlowStore } from '../../store/flow.js';
 import { touchedNodes } from '../../store/trace.js';
 import { useWorkbenchStore } from '../../store/workbench.js';
@@ -30,6 +31,7 @@ import { canvasRouting, DEFAULT_SIDES } from './canvasRoutes.js';
 import { handleId } from './Ports.js';
 import { boxSummary, FOLDED_EDGE, foldedBoxes, foldGraph, outerBoxes } from './collapse.js';
 import { DomainNode, type DomainNodeType } from './DomainNode.js';
+import { DraftToolbar } from './DraftToolbar.js';
 import { findJumps, type Route } from './edgePath.js';
 import { FlowEdge, type FlowEdgeType } from './FlowEdge.js';
 import { FocusNode } from './FocusNode.js';
@@ -281,6 +283,57 @@ export function FlowCanvas({
     settled: CanvasNode[];
   }>({ nodes: [], settled: [] });
   const [draggingIds, setDraggingIds] = useState<ReadonlySet<string>>(NONE);
+  // Posiciones temporales de nodos borrador mientras se arrastran (se guardan al soltar).
+  const [draftDrag, setDraftDrag] = useState<Record<string, { x: number; y: number }>>({});
+  const draft = useCanvasDraft(layoutKey);
+  const draftMode = useDraftStore((s) => s.draftMode);
+  const setActiveKey = useDraftStore((s) => s.setActiveKey);
+  const moveDraftNodes = useDraftStore((s) => s.moveNodes);
+  const addDraftEdge = useDraftStore((s) => s.addEdge);
+  const removeDraftNode = useDraftStore((s) => s.removeNode);
+  useEffect(() => {
+    setActiveKey(layoutKey);
+    return () => setActiveKey(null);
+  }, [layoutKey, setActiveKey]);
+  const draftNodes = useMemo<ResourceNodeType[]>(
+    () =>
+      draft.nodes.map((n) => ({
+        id: n.id,
+        type: 'resource',
+        position: draftDrag[n.id] ?? n.position,
+        ariaLabel: `Borrador ${KIND_STYLES[n.kind].name} ${n.label}`,
+        data: {
+          label: n.label,
+          subtitle: n.subtitle,
+          kind: n.kind,
+          dlq: false,
+          draft: true,
+        },
+      })),
+    [draft.nodes, draftDrag],
+  );
+  const draftSettled = useMemo<ResourceNodeType[]>(
+    () =>
+      draft.nodes.map((n) => ({
+        id: n.id,
+        type: 'resource',
+        position: n.position,
+        ariaLabel: `Borrador ${KIND_STYLES[n.kind].name} ${n.label}`,
+        data: {
+          label: n.label,
+          subtitle: n.subtitle,
+          kind: n.kind,
+          dlq: false,
+          draft: true,
+        },
+      })),
+    [draft.nodes],
+  );
+  const allNodes = useMemo<CanvasNode[]>(() => [...nodes, ...draftNodes], [nodes, draftNodes]);
+  const allSettled = useMemo<CanvasNode[]>(
+    () => [...settled, ...draftSettled],
+    [settled, draftSettled],
+  );
   const layoutMode = useWorkbenchStore((s) => s.layoutMode);
   const slot = layoutSlot(layoutKey, layoutMode);
   const moved = useCanvasLayoutStore((s) => slot in s.saved || slot in s.routes);
@@ -312,8 +365,36 @@ export function FlowCanvas({
         const moving = next.some((n) => n.dragging);
         return { nodes: next, settled: moving ? prev.settled : next };
       });
+      const currentDraft = useDraftStore.getState().drafts[layoutKey]?.nodes ?? [];
+      if (currentDraft.length === 0) return;
+      setDraftDrag((prev) => {
+        const seed: CanvasNode[] = currentDraft.map((n) => ({
+          id: n.id,
+          type: 'resource',
+          position: prev[n.id] ?? n.position,
+          data: {
+            label: n.label,
+            subtitle: n.subtitle,
+            kind: n.kind,
+            dlq: false,
+            draft: true,
+          },
+        }));
+        const applied = changes.applyTo(seed);
+        let changed = false;
+        const next: Record<string, { x: number; y: number }> = { ...prev };
+        for (let i = 0; i < applied.length; i++) {
+          const a = applied[i]!;
+          const b = seed[i]!;
+          if (a.position.x !== b.position.x || a.position.y !== b.position.y) {
+            next[a.id] = a.position;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
     },
-    [members],
+    [members, layoutKey],
   );
   // Rutas de ELK por id de conexión. Vacío si ELK falla: entonces las traza el trazador propio.
   const [elkRoutes, setRoutes] = useState<Record<string, Route>>({});
@@ -323,19 +404,34 @@ export function FlowCanvas({
     () => foldGraph(graph, members, appliedFolded),
     [graph, members, appliedFolded],
   );
+  const allViewEdges = useMemo(
+    () => [
+      ...view.edges.map((e) => ({ ...e, draft: false as const })),
+      ...draft.edges.map((e) => ({
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        configured: false,
+        keys: [] as string[],
+        count: 1,
+        draft: true as const,
+      })),
+    ],
+    [view.edges, draft.edges],
+  );
   const routing = useMemo(() => {
     const { routes, sides, ends } = canvasRouting(
-      view.edges,
-      settled,
+      allViewEdges,
+      allSettled,
       elkRoutes,
       members.size > 0 ? members : null,
       manualRoutes,
     );
     return { routes, sides, ends, jumps: findJumps(routes) };
-  }, [view.edges, settled, elkRoutes, members, manualRoutes]);
+  }, [allViewEdges, allSettled, elkRoutes, members, manualRoutes]);
   const edges = useMemo(
     () =>
-      view.edges.map((e): FlowEdgeType => {
+      allViewEdges.map((e): FlowEdgeType => {
         // Las conexiones del nodo que se arrastra pasan a escalera ligera hasta soltarlo.
         const moving = draggingIds.has(e.source) || draggingIds.has(e.target);
         return {
@@ -350,6 +446,7 @@ export function FlowCanvas({
             route: moving ? undefined : routing.routes[e.id],
             jumps: moving ? [] : (routing.jumps[e.id] ?? []),
             configured: e.configured,
+            draft: e.draft,
             editing: e.id === editingEdge,
             slot,
             // Solo si junta varias o toca una caja plegada: si no, la conexión es la suya.
@@ -359,7 +456,7 @@ export function FlowCanvas({
           },
         };
       }),
-    [view.edges, routing, draggingIds, editingEdge, slot],
+    [allViewEdges, routing, draggingIds, editingEdge, slot],
   );
   const unfold = useCallback(
     (box: string) => {
@@ -383,10 +480,31 @@ export function FlowCanvas({
   const setFocus = useFlowStore((s) => s.setFocus);
   // Recurso(s) bajo el ratón: en una tarjeta plegada son todos los recursos de dentro.
   const [hoveredIds, setHoveredIds] = useState<readonly string[] | null>(null);
+  const focusGraph = useMemo<Graph>(
+    () =>
+      draft.nodes.length === 0 && draft.edges.length === 0
+        ? graph
+        : {
+            nodes: [
+              ...graph.nodes,
+              ...draft.nodes.map((n) => ({ id: n.id, kind: n.kind, label: n.label })),
+            ],
+            edges: [
+              ...graph.edges,
+              ...draft.edges.map((e) => ({
+                id: e.id,
+                source: e.source,
+                target: e.target,
+                origin: 'configured' as const,
+              })),
+            ],
+          },
+    [graph, draft.nodes, draft.edges],
+  );
   useEffect(() => {
     const target = hoveredIds ?? (selectedId ? [selectedId] : null);
-    setFocus(target ? neighborhoodOf(graph, target) : null);
-  }, [graph, hoveredIds, selectedId, setFocus]);
+    setFocus(target ? neighborhoodOf(focusGraph, target) : null);
+  }, [focusGraph, hoveredIds, selectedId, setFocus]);
   useEffect(() => () => setFocus(null), [setFocus]);
   useEffect(() => {
     const box = selectedId === null ? undefined : view.hidden.get(selectedId);
@@ -442,7 +560,7 @@ export function FlowCanvas({
 
   const canvas = (
     <ReactFlow<CanvasNode, FlowEdgeType>
-      nodes={nodes}
+      nodes={allNodes}
       edges={edges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
@@ -456,9 +574,23 @@ export function FlowCanvas({
         setCanvasNodes((prev) =>
           prev.settled === prev.nodes ? prev : { ...prev, settled: prev.nodes },
         );
-        const resources = dragged.filter((n) => n.type === 'resource' || n.type === 'folded');
+        const draggedDraft = dragged.filter((n) => isDraftNodeId(n.id));
+        if (draggedDraft.length > 0) {
+          moveDraftNodes(
+            layoutKey,
+            Object.fromEntries(draggedDraft.map((n) => [n.id, n.position])),
+          );
+          setDraftDrag({});
+        }
+        const resources = dragged.filter(
+          (n) => !isDraftNodeId(n.id) && (n.type === 'resource' || n.type === 'folded'),
+        );
         if (resources.length === 0) return;
         savePositions(slot, Object.fromEntries(resources.map((n) => [n.id, n.position])));
+      }}
+      onConnect={(connection) => {
+        if (!draftMode || !connection.source || !connection.target) return;
+        addDraftEdge(layoutKey, connection.source, connection.target);
       }}
       onNodeClick={(_, node) => {
         setEditingEdge(null);
@@ -483,7 +615,7 @@ export function FlowCanvas({
         else if (useFlowStore.getState().selectedNodeId !== null) selectNode(null);
         else onDismiss?.();
       }}
-      nodesConnectable={false}
+      nodesConnectable={draftMode}
       deleteKeyCode={null}
       forceColorMode="dark"
       ariaLabelConfig={ARIA_LABELS}
@@ -506,6 +638,7 @@ export function FlowCanvas({
             : undefined
         }
       />
+      <DraftToolbar layoutKey={layoutKey} frameRef={frameRef} />
       <FocusNode />
       <FitOnLayout mode={appliedMode} padding={fitPadding} />
     </ReactFlow>
@@ -517,7 +650,22 @@ export function FlowCanvas({
       className="relative h-full"
       style={{ '--canvas-dock': `${dockHeight}px` } as CSSProperties}
       onKeyDown={(e) => {
-        if (e.key !== 'Escape' || e.defaultPrevented) return;
+        if (e.defaultPrevented) return;
+        const target = e.target as HTMLElement | null;
+        const inField =
+          target?.tagName === 'INPUT' ||
+          target?.tagName === 'TEXTAREA' ||
+          target?.tagName === 'SELECT';
+        if ((e.key === 'Delete' || e.key === 'Backspace') && !inField) {
+          const current = useFlowStore.getState().selectedNodeId;
+          if (current && isDraftNodeId(current)) {
+            removeDraftNode(layoutKey, current);
+            selectNode(null);
+            e.preventDefault();
+          }
+          return;
+        }
+        if (e.key !== 'Escape') return;
         if (editingEdge !== null) setEditingEdge(null);
         else if (useFlowStore.getState().selectedNodeId !== null) selectNode(null);
         else if (onDismiss) onDismiss();

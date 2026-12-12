@@ -19,6 +19,8 @@ export type ResourceNodeData = {
   kind: NodeKind;
   /** Cola de mensajes fallidos: su contador se pinta en rojo cuando tiene algo. */
   dlq: boolean;
+  /** Nodo dibujado a mano como borrador de diseño: no existe en LocalStack. */
+  draft?: boolean | undefined;
 };
 export type ResourceNodeType = Node<ResourceNodeData, 'resource'>;
 
@@ -30,13 +32,15 @@ function ResourceNodeComponent({ id, data }: NodeProps<ResourceNodeType>) {
   const dimmed = useNodeDimmed(id);
   const service = useNodeService(id);
   const kind = KIND_STYLES[data.kind];
-  const count = stats.received || stats.sent;
-  const isQueue = data.kind === 'queue';
-  const dlqAlert = data.dlq && stats.queued > 0;
+  const isDraft = data.draft === true;
+  const count = isDraft ? 0 : stats.received || stats.sent;
+  const isQueue = !isDraft && data.kind === 'queue';
+  const dlqAlert = !isDraft && data.dlq && stats.queued > 0;
 
   // El paso actual late (si el sistema no pide menos movimiento); lo ya recorrido brilla en verde.
-  const ring =
-    activity === 'error'
+  const ring = isDraft
+    ? 'border-dashed border-warn/70 bg-surface/85'
+    : activity === 'error'
       ? 'border-err ring-4 ring-err/20'
       : activity === 'running'
         ? 'border-accent ring-4 ring-accent/25'
@@ -50,12 +54,19 @@ function ResourceNodeComponent({ id, data }: NodeProps<ResourceNodeType>) {
       style={{ width: NODE_WIDTH, height: NODE_HEIGHT }}
       // El nombre se corta para que todos los nodos midan lo mismo: completo al pasar el ratón.
       title={
-        data.subtitle
-          ? `${data.label}
+        isDraft
+          ? `${data.label} (borrador de diseño)`
+          : data.subtitle
+            ? `${data.label}
 ${data.subtitle}`
-          : data.label
+            : data.label
       }
     >
+      {isDraft && (
+        <span className="pointer-events-none absolute -top-2.5 right-2 rounded-full border border-dashed border-warn/70 bg-canvas px-1.5 py-px font-mono text-[9px] font-semibold tracking-wide text-warn uppercase">
+          Borrador
+        </span>
+      )}
       {activity === 'running' && (
         <span
           className="node-glow pointer-events-none absolute -inset-2 rounded-xl border-2 border-accent/60"

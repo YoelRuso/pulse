@@ -3,6 +3,7 @@
 // (siguen ahí: con `display: none` React Flow no podría medirlos): cada conexión dibuja su propio
 // punto (`FlowEdge.tsx`), porque varias por un mismo lado no salen del centro (`edgePorts.ts`).
 import { Handle, Position } from '@xyflow/react';
+import { useDraftStore } from '../../store/draft.js';
 import type { Side } from './router.js';
 
 const POSITION: Record<Side, Position> = {
@@ -17,6 +18,7 @@ const SIDES = Object.keys(POSITION) as Side[];
 export const handleId = (type: 'source' | 'target', side: Side) => `${type}-${side}`;
 
 export function Ports() {
+  const draftMode = useDraftStore((s) => s.draftMode);
   return (
     <>
       {SIDES.flatMap((side) =>
@@ -26,9 +28,9 @@ export function Ports() {
             id={handleId(type, side)}
             type={type}
             position={POSITION[side]}
-            isConnectable={false}
-            className="port"
-            style={{ opacity: 0 }}
+            isConnectable={draftMode}
+            className={`port ${draftMode ? 'port-connectable' : ''}`}
+            style={draftMode ? undefined : { opacity: 0 }}
           />
         )),
       )}
