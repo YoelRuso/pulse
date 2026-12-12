@@ -101,6 +101,33 @@ describe('routeEdges', () => {
     expect(orthogonal(e!)).toBe(true);
   });
 
+  it('en pasillos estrechos reintenta con margen reducido sin atravesar recursos', () => {
+    // Dos recursos apilados con solo 20 px entre ellos (menor que 2 * NODE_PAD = 28 px) y un
+    // obstáculo en medio: no debe caer en `stairs` ni atravesar el nodo intermedio.
+    const top = node('top', 0, 0);
+    const middle = node('middle', 0, 150);
+    const blocker = node('blocker', 100, 300);
+    const target = node('target', 100, 380);
+    const { e } = routeEdges(
+      [
+        {
+          id: 'e',
+          source: 'top',
+          target: 'target',
+          from: { x: top.x + W / 2, y: top.y + H },
+          to: { x: target.x + W / 2, y: target.y },
+          fromSide: 'bottom',
+          toSide: 'top',
+        },
+      ],
+      [top, middle, blocker, target],
+    );
+    expect(e).toBeDefined();
+    expect(orthogonal(e!)).toBe(true);
+    expect(crosses(e!, middle)).toBe(false);
+    expect(crosses(e!, blocker)).toBe(false);
+  });
+
   it('dos conexiones de orígenes distintos no comparten carril', () => {
     const a = node('a', 0, 0);
     const c = node('c', 0, 100);
