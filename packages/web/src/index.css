@@ -93,6 +93,17 @@ button:focus-visible {
   fill: #5e6977;
   stroke: var(--color-canvas);
   stroke-width: 2;
+  transition:
+    fill 150ms ease,
+    opacity 150ms ease;
+}
+
+.edge-port-focused {
+  fill: var(--color-accent);
+}
+
+.edge-port-dimmed {
+  opacity: 0.2;
 }
 
 /* Estados de las conexiones. */
@@ -100,6 +111,15 @@ button:focus-visible {
 .react-flow__edge-path.edge-idle {
   stroke: #5e6977;
   stroke-width: 2;
+  transition:
+    stroke 150ms ease,
+    opacity 150ms ease;
+}
+
+/* Conexión directa de un recurso bajo el ratón o seleccionado (sin traza activa). */
+.react-flow__edge-path.edge-idle.edge-focused {
+  stroke: var(--color-accent);
+  stroke-width: 2.5;
 }
 
 .react-flow__edge-path.edge-done {

@@ -23,7 +23,7 @@ import {
   type ReactNode,
 } from 'react';
 import { layoutSlot, useCanvasLayoutStore, type SavedPositions } from '../../store/canvasLayout.js';
-import { useFlowStore } from '../../store/flow.js';
+import { neighborhoodOf, useFlowStore } from '../../store/flow.js';
 import { touchedNodes } from '../../store/trace.js';
 import { useWorkbenchStore } from '../../store/workbench.js';
 import { canvasRouting, DEFAULT_SIDES } from './canvasRoutes.js';
@@ -377,6 +377,14 @@ export function FlowCanvas({
   // Si se elige un recurso que está dentro de una caja plegada (en la lista o en la ejecución),
   // su caja se despliega para enseñarlo.
   const selectedId = useFlowStore((s) => s.selectedNodeId);
+  const setFocus = useFlowStore((s) => s.setFocus);
+  // Recurso(s) bajo el ratón: en una tarjeta plegada son todos los recursos de dentro.
+  const [hoveredIds, setHoveredIds] = useState<readonly string[] | null>(null);
+  useEffect(() => {
+    const target = hoveredIds ?? (selectedId ? [selectedId] : null);
+    setFocus(target ? neighborhoodOf(graph, target) : null);
+  }, [graph, hoveredIds, selectedId, setFocus]);
+  useEffect(() => () => setFocus(null), [setFocus]);
   useEffect(() => {
     const box = selectedId === null ? undefined : view.hidden.get(selectedId);
     if (box) unfold(box);
@@ -451,6 +459,11 @@ export function FlowCanvas({
         if (node.type === 'resource') selectNode(node.id);
         else if (node.type === 'folded') unfold(node.id);
       }}
+      onNodeMouseEnter={(_, node) => {
+        if (node.type === 'resource') setHoveredIds([node.id]);
+        else if (node.type === 'folded') setHoveredIds(node.data.members);
+      }}
+      onNodeMouseLeave={() => setHoveredIds(null)}
       onEdgeClick={(_, edge) => setEditingEdge(edge.id)}
       // Con teclado (Intro o Espacio sobre un nodo) React Flow selecciona sin hacer clic.
       onSelectionChange={({ nodes: selected }) => {

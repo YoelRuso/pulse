@@ -17,7 +17,7 @@ import {
   type PointerEvent,
 } from 'react';
 import { useCanvasLayoutStore } from '../../store/canvasLayout.js';
-import { useEdgesDimmed, useEdgesState, useFlowStore } from '../../store/flow.js';
+import { useEdgesDimmed, useEdgesFocused, useEdgesState, useFlowStore } from '../../store/flow.js';
 import { edgeKey } from '../../store/trace.js';
 import { along } from './canvasRoutes.js';
 import { roundedPath, routeMidpoint, snapRoute, type Point, type Route } from './edgePath.js';
@@ -91,6 +91,7 @@ function FlowEdgeComponent({
   const keys = useMemo(() => data?.keys ?? [own], [data?.keys, own]);
   const state = useEdgesState(keys);
   const dimmed = useEdgesDimmed(keys);
+  const focused = useEdgesFocused(keys);
   const count = data?.count ?? 1;
   const elkRoute = data?.route;
   const jumps = data?.jumps;
@@ -146,18 +147,20 @@ function FlowEdgeComponent({
   const end = drawn?.at(-1) ?? { x: targetX, y: targetY };
   const sideways = (p: Position) => p === Position.Left || p === Position.Right;
 
+  const portClass = `edge-port ${dimmed ? 'edge-port-dimmed' : focused ? 'edge-port-focused' : ''}`;
+
   return (
     <>
       <BaseEdge
         id={id}
         path={path}
-        className={`${STROKE[state]} ${dimmed ? 'edge-dimmed' : ''} ${data?.configured ? 'edge-configured' : ''} ${editing ? 'edge-editing' : ''}`}
+        className={`${STROKE[state]} ${focused ? 'edge-focused' : ''} ${dimmed ? 'edge-dimmed' : ''} ${data?.configured ? 'edge-configured' : ''} ${editing ? 'edge-editing' : ''}`}
       />
       {sideways(sourcePosition) && (
-        <circle className="edge-port" cx={start.x} cy={start.y} r={PORT_RADIUS} />
+        <circle className={portClass} cx={start.x} cy={start.y} r={PORT_RADIUS} />
       )}
       {sideways(targetPosition) && (
-        <circle className="edge-port" cx={end.x} cy={end.y} r={PORT_RADIUS} />
+        <circle className={portClass} cx={end.x} cy={end.y} r={PORT_RADIUS} />
       )}
       {active && <MovingMessage hopKeys={keys} path={path} labelX={labelX} labelY={labelY} />}
       {!active && count > 1 && (
