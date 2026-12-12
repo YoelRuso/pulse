@@ -5,7 +5,6 @@ import {
   Controls,
   MiniMap,
   ReactFlow,
-  useNodesState,
   useReactFlow,
   type AriaLabelConfig,
   type EdgeTypes,
@@ -75,6 +74,37 @@ const MINIMAP_IDLE = '#3a424e';
 
 /** Por debajo de este ancho el minimapa taparía casi todo el lienzo: no se pinta. */
 const MINIMAP_MIN_WIDTH = 640;
+
+const minimapStrokeColor = (n: CanvasNode) => (n.type === 'domain' ? '#5e6977' : 'transparent');
+
+/**
+ * Minimapa aislado en su propio componente: escucha el recorrido en marcha sin provocar que todo
+ * `FlowCanvas` vuelva a renderizarse en cada salto.
+ */
+function TraceMiniMap() {
+  const completed = useFlowStore((s) => s.completed);
+  const inFlight = useFlowStore((s) => s.inFlight);
+  // Con un recorrido en marcha, el minimapa enseña por dónde va y apaga el resto.
+  const touched = useMemo(() => touchedNodes(completed, inFlight), [completed, inFlight]);
+  const nodeColor = useCallback(
+    (n: CanvasNode) => {
+      if (n.type === 'folded') return '#8b95a3';
+      if (n.type !== 'resource') return 'transparent';
+      return touched.size === 0 || touched.has(n.id) ? KIND_STYLES[n.data.kind].fg : MINIMAP_IDLE;
+    },
+    [touched],
+  );
+  return (
+    <MiniMap<CanvasNode>
+      pannable
+      zoomable
+      className="pulse-minimap"
+      nodeColor={nodeColor}
+      nodeStrokeColor={minimapStrokeColor}
+      nodeBorderRadius={6}
+    />
+  );
+}
 
 /** Tamaño de un elemento, al día con lo que mida (el reproductor pasa a dos filas si no cabe). */
 function useSize(ref: React.RefObject<HTMLElement | null>): { width: number; height: number } {
@@ -234,17 +264,20 @@ export function FlowCanvas({
   const dockHeight = useSize(dockRef).height;
   const frameRef = useRef<HTMLDivElement>(null);
   const frameWidth = useSize(frameRef).width;
-  const completed = useFlowStore((s) => s.completed);
-  const inFlight = useFlowStore((s) => s.inFlight);
-  // Con un recorrido en marcha, el minimapa enseña por dónde va y apaga el resto.
-  const touched = useMemo(() => touchedNodes(completed, inFlight), [completed, inFlight]);
   // Al encuadrar, lo que tapa el reproductor no cuenta como sitio libre.
   const fitPadding = useMemo<Padding>(
     // En forma de objeto, un número son píxeles: la proporción va como porcentaje.
     () => ({ x: '6%', top: '6%', bottom: dockHeight ? `${dockHeight + 24}px` : '6%' }),
     [dockHeight],
   );
-  const [nodes, setNodes] = useNodesState<CanvasNode>([]);
+  const fitViewOptions = useMemo<FitViewOptions>(() => ({ padding: fitPadding }), [fitPadding]);
+  // `settled` congela las posiciones mientras se arrastra un nodo para no recalcular A* en cada
+  // fotograma; al soltar se sincroniza y traza las rutas ortogonales definitivas de una sola vez.
+  const [{ nodes, settled }, setCanvasNodes] = useState<{
+    nodes: CanvasNode[];
+    settled: CanvasNode[];
+  }>({ nodes: [], settled: [] });
+  const [draggingIds, setDraggingIds] = useState<ReadonlySet<string>>(NONE);
   const layoutMode = useWorkbenchStore((s) => s.layoutMode);
   const slot = layoutSlot(layoutKey, layoutMode);
   const moved = useCanvasLayoutStore((s) => slot in s.saved || slot in s.routes);
@@ -270,8 +303,14 @@ export function FlowCanvas({
   const members = useMemo(() => membership(graph, appliedMode), [graph, appliedMode]);
   // Las cajas siguen a sus recursos mientras se arrastran.
   const onNodesChange = useCallback<OnNodesChange<CanvasNode>>(
-    (changes) => setNodes((current) => refitBoxes(changes.applyTo(current), members)),
-    [members, setNodes],
+    (changes) => {
+      setCanvasNodes((prev) => {
+        const next = refitBoxes(changes.applyTo(prev.nodes), members);
+        const moving = next.some((n) => n.dragging);
+        return { nodes: next, settled: moving ? prev.settled : next };
+      });
+    },
+    [members],
   );
   // Rutas de ELK por id de conexión. Vacío si ELK falla: entonces las traza el trazador propio.
   const [elkRoutes, setRoutes] = useState<Record<string, Route>>({});
@@ -281,36 +320,44 @@ export function FlowCanvas({
     () => foldGraph(graph, members, appliedFolded),
     [graph, members, appliedFolded],
   );
-  const edges = useMemo(() => {
+  const routing = useMemo(() => {
     const { routes, sides, ends } = canvasRouting(
       view.edges,
-      nodes,
+      settled,
       elkRoutes,
       members.size > 0 ? members : null,
       manualRoutes,
     );
-    const jumps = findJumps(routes);
-    return view.edges.map((e): FlowEdgeType => ({
-      id: e.id,
-      source: e.source,
-      target: e.target,
-      sourceHandle: handleId('source', (sides[e.id] ?? DEFAULT_SIDES).from),
-      targetHandle: handleId('target', (sides[e.id] ?? DEFAULT_SIDES).to),
-      type: 'flow',
-      focusable: false,
-      data: {
-        route: routes[e.id],
-        jumps: jumps[e.id] ?? [],
-        configured: e.configured,
-        editing: e.id === editingEdge,
-        slot,
-        // Solo si junta varias o toca una caja plegada: si no, la conexión es la suya.
-        keys: e.id.startsWith(FOLDED_EDGE) ? e.keys : undefined,
-        count: e.count,
-        ends: ends[e.id],
-      },
-    }));
-  }, [view, nodes, elkRoutes, members, manualRoutes, editingEdge, slot]);
+    return { routes, sides, ends, jumps: findJumps(routes) };
+  }, [view.edges, settled, elkRoutes, members, manualRoutes]);
+  const edges = useMemo(
+    () =>
+      view.edges.map((e): FlowEdgeType => {
+        // Las conexiones del nodo que se arrastra pasan a escalera ligera hasta soltarlo.
+        const moving = draggingIds.has(e.source) || draggingIds.has(e.target);
+        return {
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          sourceHandle: handleId('source', (routing.sides[e.id] ?? DEFAULT_SIDES).from),
+          targetHandle: handleId('target', (routing.sides[e.id] ?? DEFAULT_SIDES).to),
+          type: 'flow',
+          focusable: false,
+          data: {
+            route: moving ? undefined : routing.routes[e.id],
+            jumps: moving ? [] : (routing.jumps[e.id] ?? []),
+            configured: e.configured,
+            editing: e.id === editingEdge,
+            slot,
+            // Solo si junta varias o toca una caja plegada: si no, la conexión es la suya.
+            keys: e.id.startsWith(FOLDED_EDGE) ? e.keys : undefined,
+            count: e.count,
+            ends: moving ? undefined : routing.ends[e.id],
+          },
+        };
+      }),
+    [view.edges, routing, draggingIds, editingEdge, slot],
+  );
   const unfold = useCallback(
     (box: string) => {
       if (folded.has(box))
@@ -349,17 +396,16 @@ export function FlowCanvas({
     layoutGraph(graph, layoutMode, folding).then(
       (layout) => {
         if (cancelled || !layout) return;
-        setNodes(
-          toNodes(
-            graph,
-            layout.positions,
-            layout.groups,
-            saved,
-            membership(graph, layoutMode),
-            folding,
-            (box) => foldRef.current(box),
-          ),
+        const next = toNodes(
+          graph,
+          layout.positions,
+          layout.groups,
+          saved,
+          membership(graph, layoutMode),
+          folding,
+          (box) => foldRef.current(box),
         );
+        setCanvasNodes({ nodes: next, settled: next });
         setRoutes(layout.routes);
         setAppliedMode(layoutMode);
         setAppliedFolded(folding);
@@ -368,7 +414,8 @@ export function FlowCanvas({
         // Sin ELK el lienzo sigue siendo útil: una rejilla por columnas de tipo.
         console.error('No se pudo calcular la disposición', error);
         if (cancelled) return;
-        setNodes(toNodes(graph, gridLayout(graph), [], saved));
+        const next = toNodes(graph, gridLayout(graph), [], saved);
+        setCanvasNodes({ nodes: next, settled: next });
         setRoutes({});
         setAppliedMode(layoutMode);
         setAppliedFolded(NONE);
@@ -377,7 +424,7 @@ export function FlowCanvas({
     return () => {
       cancelled = true;
     };
-  }, [graph, layoutMode, layoutKey, relayout, foldedKey, setNodes]);
+  }, [graph, layoutMode, layoutKey, relayout, foldedKey]);
 
   const canvas = (
     <ReactFlow<CanvasNode, FlowEdgeType>
@@ -386,8 +433,15 @@ export function FlowCanvas({
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       onNodesChange={onNodesChange}
+      onNodeDragStart={(_event, _node, dragged) => {
+        setDraggingIds(new Set(dragged.map((n) => n.id)));
+      }}
       // Lo movido a mano se recuerda para este lienzo y esta forma de repartir.
       onNodeDragStop={(_event, _node, dragged) => {
+        setDraggingIds(NONE);
+        setCanvasNodes((prev) =>
+          prev.settled === prev.nodes ? prev : { ...prev, settled: prev.nodes },
+        );
         const resources = dragged.filter((n) => n.type === 'resource' || n.type === 'folded');
         if (resources.length === 0) return;
         savePositions(slot, Object.fromEntries(resources.map((n) => [n.id, n.position])));
@@ -415,27 +469,12 @@ export function FlowCanvas({
       forceColorMode="dark"
       ariaLabelConfig={ARIA_LABELS}
       fitView
-      fitViewOptions={{ padding: fitPadding }}
+      fitViewOptions={fitViewOptions}
       minZoom={0.2}
     >
       <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} />
       <Controls showInteractive={false} />
-      {frameWidth >= MINIMAP_MIN_WIDTH && (
-        <MiniMap<CanvasNode>
-          pannable
-          zoomable
-          className="pulse-minimap"
-          nodeColor={(n) => {
-            if (n.type === 'folded') return '#8b95a3';
-            if (n.type !== 'resource') return 'transparent';
-            return touched.size === 0 || touched.has(n.id)
-              ? KIND_STYLES[n.data.kind].fg
-              : MINIMAP_IDLE;
-          }}
-          nodeStrokeColor={(n) => (n.type === 'domain' ? '#5e6977' : 'transparent')}
-          nodeBorderRadius={6}
-        />
-      )}
+      {frameWidth >= MINIMAP_MIN_WIDTH && <TraceMiniMap />}
       <LayoutPicker
         onFoldAll={members.size > 0 ? () => setFolded(slot, outerBoxes(members)) : undefined}
         onUnfoldAll={members.size > 0 ? () => setFolded(slot, []) : undefined}
