@@ -364,7 +364,8 @@ export function buildApp(config: Config, options: AppOptions = {}) {
       queueStats: options.queueStats ?? defaults.queueStats,
       peek: options.peek ?? defaults.peek,
       invocations: options.invocations ?? defaults.invocations,
-      spied: (_connection, graph) => spies.poll(graph),
+      spied: (_connection, graph) =>
+        spies.status().enabled ? spies.poll(graph) : Promise.resolve(null),
       services: () => checkServices(healthTargets(project.get()?.config), healthCheck),
     },
     () => connection,

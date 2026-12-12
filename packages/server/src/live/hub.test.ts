@@ -593,4 +593,58 @@ describe('LiveHub: salud de servicios propios', () => {
     await vi.advanceTimersByTimeAsync(20_000);
     expect(servicesOf(events)).toEqual([]);
   });
+
+  it('al hacer reset a un proyecto sin servicios, limpia los anteriores en clientes ya conectados', async () => {
+    const { state, hub, events, listen } = setup();
+    listen();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(servicesOf(events)).toHaveLength(1);
+    events.length = 0;
+
+    state.services = {};
+    hub.reset();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(servicesOf(events)).toEqual([{ type: 'services', at: AT.toISOString(), services: {} }]);
+  });
+});
+
+describe('LiveHub: colas espía apagadas', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('si spied devuelve null (espías apagadas), no marca LocalStack como alcanzable al caerse', async () => {
+    const state = { down: false };
+    const hub = new LiveHub(
+      {
+        topology: async () => {
+          if (state.down) throw new LocalStackUnreachableError(new Error('ECONNREFUSED'));
+          return topology(['q']);
+        },
+        queueStats: async () => {
+          if (state.down) throw new LocalStackUnreachableError(new Error('ECONNREFUSED'));
+          return stats(0);
+        },
+        spied: async () => null,
+      },
+      () => A,
+      { statsMs: 2000, topologyMs: 15_000, traceMs: 1000, now: () => AT },
+    );
+    const health: boolean[] = [];
+    hub.subscribe((e) => {
+      if (e.type === 'health') health.push(e.reachable);
+    });
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(health).toEqual([true]);
+
+    state.down = true;
+    await vi.advanceTimersByTimeAsync(10_000);
+    // Solo pasa una vez a false: las espías apagadas no deben provocar rebotes cada segundo.
+    expect(health).toEqual([true, false]);
+    hub.stop();
+  });
 });

@@ -24,8 +24,8 @@ export interface LiveSources {
   peek?: (connection: Connection) => Promise<PeekedMessage[]>;
   /** Invocaciones de Lambda que se completan desde la lectura anterior, leídas de sus logs. */
   invocations?: (connection: Connection) => Promise<LambdaInvocation[]>;
-  /** Lo que ha llegado a las colas espía, si el usuario las tiene encendidas. */
-  spied?: (connection: Connection, graph: Graph) => Promise<SpiedMessage[]>;
+  /** Lo que ha llegado a las colas espía, o `null` si están apagadas (sin tocar LocalStack). */
+  spied?: (connection: Connection, graph: Graph) => Promise<SpiedMessage[] | null>;
   /**
    * Salud de los servicios propios de `pulse.config.json` (ADR 0013), por id de nodo. No es de
    * LocalStack: no dice nada de si responde. Nunca falla; vacío si no hay ninguno.
@@ -76,6 +76,8 @@ export class LiveHub {
   /** Lo último de cada tipo, para que una ventana que llega tarde lo vea al momento. */
   private last: Partial<Record<Kind, LiveEvent>> = {};
   private keys: Partial<Record<'topology' | 'stats' | 'services', string>> = {};
+  /** Si alguna vez se envió salud de servicios: tras un `reset` a un proyecto sin ellos, hay que vaciarlos. */
+  private hadServices = false;
   private reachable: boolean | null = null;
   /** Cambia con cada conexión: lo que responda la anterior ya no vale. */
   private generation = 0;
@@ -200,7 +202,7 @@ export class LiveHub {
 
   private async read<T>(
     kind: Reading,
-    fetchData: (connection: Connection) => Promise<T>,
+    fetchData: (connection: Connection) => Promise<T | null>,
     onData: (data: T) => void,
   ): Promise<void> {
     const generation = this.generation;
@@ -209,7 +211,8 @@ export class LiveHub {
     const connection = this.connection();
     try {
       const data = await fetchData(connection);
-      if (generation !== this.generation) return;
+      // `null` indica que la fuente no consultó LocalStack (p. ej. espías apagadas): no cambia salud.
+      if (generation !== this.generation || data === null) return;
       this.setReachable(true, connection.endpoint);
       delete this.lastError[kind];
       onData(data);
@@ -289,8 +292,10 @@ export class LiveHub {
     try {
       const found = await services();
       if (generation !== this.generation) return;
-      // Sin servicios propios no se envía nada: el front no tiene qué pintar.
-      if (Object.keys(found).length === 0 && this.keys.services === undefined) return;
+      // Sin servicios propios no se envía nada, salvo que antes sí hubiera y haya que limpiarlos.
+      const empty = Object.keys(found).length === 0;
+      if (empty && !this.hadServices && this.keys.services === undefined) return;
+      this.hadServices = !empty;
       this.emitChanged('services', JSON.stringify(found), {
         type: 'services',
         at: this.now().toISOString(),
