@@ -139,13 +139,15 @@ function toNodes(
   members: ReadonlyMap<string, readonly string[]> = new Map(),
   folded: ReadonlySet<string> = NONE,
   onFold?: (box: string) => void,
+  onUnfold?: (box: string) => void,
 ): CanvasNode[] {
   const membersOf = (box: string) =>
     graph.nodes
       .filter((n) => members.get(n.id)?.includes(box) && positions[n.id])
       .map((n) => positions[n.id]!);
   const hidden = (id: string) => folded.has(members.get(id)?.[0] ?? '');
-  // Las cajas plegadas son una tarjeta: se arrastran como un recurso y se despliegan con un clic.
+  // Las cajas plegadas son una tarjeta: se arrastran como un recurso y se despliegan con ＋ o
+  // doble clic (no al arrastrar ni al seleccionar).
   const cards = groups
     .filter((g) => g.folded)
     .map((g): FoldedNodeType => {
@@ -156,13 +158,14 @@ function toNodes(
         position: saved[g.id] ?? { x: g.x, y: g.y },
         width: FOLDED_WIDTH,
         height: FOLDED_HEIGHT,
-        ariaLabel: `${g.label} plegado: ${boxSummary(inside)}. Intro para desplegar`,
+        ariaLabel: `${g.label} plegado: ${boxSummary(inside)}`,
         data: {
           label: g.label,
           note: g.note,
           summary: boxSummary(inside),
           members: inside.map((n) => n.id),
           dlqs: inside.filter((n) => n.dlq).map((n) => n.id),
+          onUnfold: onUnfold ? () => onUnfold(g.id) : undefined,
         },
       };
     });
@@ -382,11 +385,13 @@ export function FlowCanvas({
     if (box) unfold(box);
   }, [selectedId, view, unfold]);
   const selectNode = useFlowStore((s) => s.selectNode);
-  // El botón «Plegar» de cada caja: con la lista de plegadas de ahora, sin volver a repartir.
+  // Los botones «Plegar» y «Desplegar» de cada caja: con la lista de ahora, sin volver a repartir.
   const foldRef = useRef(fold);
+  const unfoldRef = useRef(unfold);
   useEffect(() => {
     foldRef.current = fold;
-  }, [fold]);
+    unfoldRef.current = unfold;
+  }, [fold, unfold]);
 
   useEffect(() => {
     let cancelled = false;
@@ -404,6 +409,7 @@ export function FlowCanvas({
           membership(graph, layoutMode),
           folding,
           (box) => foldRef.current(box),
+          (box) => unfoldRef.current(box),
         );
         setCanvasNodes({ nodes: next, settled: next });
         setRoutes(layout.routes);
@@ -449,15 +455,15 @@ export function FlowCanvas({
       onNodeClick={(_, node) => {
         setEditingEdge(null);
         if (node.type === 'resource') selectNode(node.id);
-        else if (node.type === 'folded') unfold(node.id);
+      }}
+      onNodeDoubleClick={(_, node) => {
+        if (node.type === 'folded') unfold(node.id);
       }}
       onEdgeClick={(_, edge) => setEditingEdge(edge.id)}
       // Con teclado (Intro o Espacio sobre un nodo) React Flow selecciona sin hacer clic.
       onSelectionChange={({ nodes: selected }) => {
         const first = selected.find((n) => n.type === 'resource');
         if (first) selectNode(first.id);
-        const card = selected.find((n) => n.type === 'folded');
-        if (card) unfold(card.id);
       }}
       onPaneClick={() => {
         if (editingEdge !== null) setEditingEdge(null);

@@ -17,6 +17,8 @@ export type FoldedNodeType = Node<
     members: string[];
     /** Cuáles de ellos son DLQ: un mensaje ahí es un aviso. */
     dlqs: string[];
+    /** Abre la caja para volver a ver sus recursos. */
+    onUnfold?: (() => void) | undefined;
   },
   'folded'
 >;
@@ -34,9 +36,9 @@ function FoldedNodeComponent({ data }: NodeProps<FoldedNodeType>) {
 
   return (
     <div
-      className={`relative flex cursor-pointer flex-col justify-center gap-1 rounded-xl border bg-surface px-4 shadow-md shadow-black/40 transition-[border-color,opacity] duration-300 ${ring} ${live.dimmed ? 'opacity-45' : ''}`}
+      className={`relative flex cursor-grab flex-col justify-center gap-1 rounded-xl border bg-surface px-4 shadow-md shadow-black/40 transition-[border-color,opacity] duration-300 active:cursor-grabbing ${ring} ${live.dimmed ? 'opacity-45' : ''}`}
       style={{ width: FOLDED_WIDTH, height: FOLDED_HEIGHT }}
-      title={`${data.label}: ${data.summary}. Haz clic para desplegar`}
+      title={`${data.label}: ${data.summary}. Arrastra para mover; doble clic o ＋ para desplegar`}
     >
       {live.activity === 'running' && (
         <span
@@ -56,9 +58,20 @@ function FoldedNodeComponent({ data }: NodeProps<FoldedNodeType>) {
         {data.note && (
           <span className="min-w-0 truncate text-[10px] text-muted italic">{data.note}</span>
         )}
-        <span className="ml-auto shrink-0 text-muted" aria-hidden="true">
-          ＋
-        </span>
+        {data.onUnfold && (
+          <button
+            type="button"
+            aria-label={`Desplegar ${data.label}`}
+            title={`Desplegar ${data.label}`}
+            className="nodrag nopan ml-auto grid h-6 w-6 shrink-0 cursor-pointer place-items-center rounded text-muted transition-colors hover:bg-panel hover:text-ink"
+            onClick={(e) => {
+              e.stopPropagation();
+              data.onUnfold?.();
+            }}
+          >
+            <span aria-hidden="true">＋</span>
+          </button>
+        )}
       </span>
       <span className="truncate text-[11px] text-muted">{data.summary}</span>
       <span className="flex gap-1.5 font-mono text-[10px]">
