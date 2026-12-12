@@ -7,6 +7,7 @@ import { AppHeader } from '../../app/AppHeader.js';
 import { useFlowStore } from '../../store/flow.js';
 import { FlowCanvas } from '../canvas/FlowCanvas.js';
 import { ExecutionLog } from '../execution/ExecutionLog.js';
+import { PlaybackBar } from '../playback/PlaybackBar.js';
 import { CenterTabs } from '../workbench/CenterTabs.js';
 import { Workbench } from '../workbench/Workbench.js';
 import { sameConnection } from './connectionClient.js';
@@ -179,8 +180,14 @@ export function LiveView() {
                 {...(current
                   ? {
                       dock: (
-                        <TraceChip
-                          label={current.correlationId ?? 'sin identificador'}
+                        <PlaybackBar
+                          title="Recorrido de"
+                          correlationId={current.correlationId ?? 'sin identificador'}
+                          steps={current.hops}
+                          state={playback.state}
+                          dispatch={playback.dispatch}
+                          labelOf={labelOf}
+                          playLabel="Reproducir"
                           onDismiss={playback.dismiss}
                         />
                       ),
@@ -195,6 +202,12 @@ export function LiveView() {
             <ExecutionLog
               graph={graph}
               {...(current?.correlationId ? { correlationId: current.correlationId } : {})}
+              {...(current
+                ? {
+                    onPickRow: (step) => playback.dispatch({ type: 'seek', step }),
+                    announce: !playback.state.playing,
+                  }
+                : {})}
               emptyText={
                 playback.executions.length > 0
                   ? 'Elige una ejecución en «Ejecuciones» para verla en el lienzo.'
@@ -205,24 +218,6 @@ export function LiveView() {
         </CenterTabs>
       </Workbench>
     </>
-  );
-}
-
-/** Qué ejecución se ve en el lienzo y cómo volver a ver toda la arquitectura. */
-function TraceChip({ label, onDismiss }: { label: string; onDismiss: () => void }) {
-  return (
-    <div className="mx-auto flex w-fit max-w-full items-center gap-2 rounded-full whitespace-nowrap border border-line bg-panel/95 py-1 pr-1 pl-3 text-[12px] shadow-lg backdrop-blur">
-      <span className="text-muted">Recorrido de</span>
-      <span className="min-w-0 truncate font-mono text-ink">{label}</span>
-      <button
-        type="button"
-        onClick={onDismiss}
-        title="Quitar el recorrido y mostrar toda la arquitectura (Esc)"
-        className="shrink-0 rounded-full border border-line px-2.5 py-0.5 font-semibold text-soft hover:bg-surface hover:text-ink"
-      >
-        Mostrar todo <span aria-hidden="true">✕</span>
-      </button>
-    </div>
   );
 }
 
