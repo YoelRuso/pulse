@@ -146,6 +146,35 @@ describe('routeEdges', () => {
     expect(shared.length).toBeLessThanOrEqual(1);
   });
 
+  it('dos conexiones del mismo origen también se separan cuando hay carriles libres', () => {
+    const src = node('src', 0, 0);
+    const dst1 = node('dst1', 320, 220);
+    const dst2 = node('dst2', 320, 340);
+    const routes = routeEdges(
+      [
+        {
+          id: 'e1',
+          source: 'src',
+          target: 'dst1',
+          from: { x: src.x + W, y: src.y + 20 },
+          to: into(dst1),
+        },
+        {
+          id: 'e2',
+          source: 'src',
+          target: 'dst2',
+          from: { x: src.x + W, y: src.y + 40 },
+          to: into(dst2),
+        },
+      ],
+      [src, dst1, dst2],
+    );
+    const verticalXs = (r: Route) =>
+      r.filter((p, i) => i > 0 && p.x === r[i - 1]!.x).map((p) => p.x);
+    const shared = verticalXs(routes.e1!).filter((x) => verticalXs(routes.e2!).includes(x));
+    expect(shared).toEqual([]);
+  });
+
   it('una arquitectura mediana se traza deprisa', () => {
     const nodes: Obstacle[] = [];
     for (let col = 0; col < 6; col++) {

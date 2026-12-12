@@ -51,8 +51,16 @@ const TIGHT_STUB = 10;
 export const STUB = 20;
 /** Lo que cuesta un giro, en píxeles de recorrido: prefiere rodeos cortos a escaleras. */
 const BEND_COST = 60;
+/** Distancia mínima deseable entre carriles paralelos para que no parezcan un solo cable. */
+const MIN_LANE_GAP = 10;
 /** Lo que cuesta, por píxel, ir por un carril que ya usa una conexión de otro origen. */
-const SHARE_COST = 4;
+const SHARE_COST = 5;
+/** Lo que cuesta, por píxel, compartir carril con otra conexión del mismo origen. */
+const SAME_SOURCE_SHARE_COST = 2.5;
+/** Lo que cuesta, por píxel, ir pegado (< MIN_LANE_GAP) a otro carril ya usado. */
+const NEAR_COST = 3;
+/** Coste fijo por tramo solapado o demasiado pegado, para preferir un carril limpio cercano. */
+const LANE_CONFLICT_BONUS = 30;
 
 type Dir = 0 | 1 | 2 | 3; // derecha, abajo, izquierda, arriba
 const DX = [1, 0, -1, 0];
@@ -196,6 +204,8 @@ interface InflatedObstacle extends Obstacle {
 interface RoutingGrid {
   xs: number[];
   ys: number[];
+  nearX: number[][];
+  nearY: number[][];
   xIndex: Map<number, number>;
   yIndex: Map<number, number>;
   W: number;
@@ -205,6 +215,16 @@ interface RoutingGrid {
   baseSegs: Int16Array;
   used: Map<number, Set<string>>;
   stubLen: number;
+}
+
+/** Para cada índice de carril, los vecinos a menos de `MIN_LANE_GAP` px. */
+function nearbyLanes(coords: readonly number[]): number[][] {
+  return coords.map((v, i) => {
+    const out: number[] = [];
+    for (let k = i - 1; k >= 0 && v - coords[k]! < MIN_LANE_GAP; k--) out.push(k);
+    for (let k = i + 1; k < coords.length && coords[k]! - v < MIN_LANE_GAP; k++) out.push(k);
+    return out;
+  });
 }
 
 function coverRect(
@@ -266,6 +286,8 @@ function buildGrid(
   return {
     xs,
     ys,
+    nearX: nearbyLanes(xs),
+    nearY: nearbyLanes(ys),
     xIndex: new Map(xs.map((x, i) => [x, i])),
     yIndex: new Map(ys.map((y, i) => [y, i])),
     W,
@@ -279,9 +301,20 @@ function buildGrid(
 }
 
 function solveEdge(grid: RoutingGrid, req: RouteRequest): Route | null {
-  const { xs, ys, xIndex, yIndex, W, H, rects, baseCells, baseSegs, used, stubLen } = grid;
+  const { xs, ys, nearX, nearY, xIndex, yIndex, W, H, rects, baseCells, baseSegs, used, stubLen } =
+    grid;
   const segKey = (p: number, dir: Dir) =>
     dir === 0 || dir === 1 ? p * 2 + (dir & 1) : (p - (dir === 2 ? 1 : W)) * 2 + (dir & 1);
+  const nearUsed = (i: number, j: number, dir: Dir): boolean => {
+    if (dir === 0 || dir === 2) {
+      const i0 = dir === 0 ? i : i - 1;
+      for (const ny of nearY[j]!) if (used.has((ny * W + i0) * 2)) return true;
+      return false;
+    }
+    const j0 = dir === 1 ? j : j - 1;
+    for (const nx of nearX[i]!) if (used.has((j0 * W + nx) * 2 + 1)) return true;
+    return false;
+  };
 
   // El origen y el destino también estorban: la ruta sale y entra por su tramo recto, que
   // queda fuera, y no puede cruzarlos por en medio. Sus cajas de dominio, no.
@@ -343,10 +376,19 @@ function solveEdge(grid: RoutingGrid, req: RouteRequest): Route | null {
       if (segs[segKey(p, d)]! > 0 && !trapped) continue;
       const length = Math.abs(xs[ni]! - xs[i]!) + Math.abs(ys[nj]! - ys[j]!);
       const others = used.get(segKey(p, d));
-      const shared = others && !(others.size === 1 && others.has(req.source));
+      const sameSourceOnly = others !== undefined && others.size === 1 && others.has(req.source);
+      let laneMultiplier = 1;
+      let laneBonus = 0;
+      if (others) {
+        laneMultiplier = 1 + (sameSourceOnly ? SAME_SOURCE_SHARE_COST : SHARE_COST);
+        laneBonus = LANE_CONFLICT_BONUS;
+      } else if (nearUsed(i, j, d)) {
+        laneMultiplier = 1 + NEAR_COST;
+        laneBonus = LANE_CONFLICT_BONUS;
+      }
       // Al destino se entra de frente: llegar en otra dirección es un giro más.
       const arrival = q === goalP && d !== arriveDir ? BEND_COST : 0;
-      const step = length * (shared ? 1 + SHARE_COST : 1) + (d === dir ? 0 : BEND_COST) + arrival;
+      const step = length * laneMultiplier + laneBonus + (d === dir ? 0 : BEND_COST) + arrival;
       const next = q * 4 + d;
       if (cost + step < best[next]!) {
         best[next] = cost + step;
