@@ -2,12 +2,13 @@
 // del grafo: no sabe si los saltos vienen de la simulación o del modo en vivo, así que se podrá
 // llevar tal cual a la pestaña Detalle del panel del proyecto.
 import { isExtraNodeId, type Graph, type GraphNode, type Hop } from '@pulse/shared';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useFlowStore, useNodeService, useNodeStats } from '../../store/flow.js';
 import { lastHopFor } from '../../store/trace.js';
 import { KIND_STYLES, labelClass } from '../canvas/nodeKinds.js';
 import { SERVICE_DOT, serviceLabel } from '../canvas/serviceHealth.js';
 import { STATUS_LABEL } from '../execution/statusLabels.js';
+import { CopyButton } from './CopyButton.js';
 import { resourceFacts, type Fact } from './facts.js';
 import { FlowSummary } from './FlowSummary.js';
 import { Tabs, type TabItem } from './Tabs.js';
@@ -75,6 +76,36 @@ function NodeDetail({
   const own = isExtraNodeId(node.id);
   const label = (id: string) => graph.nodes.find((n) => n.id === id)?.label ?? id;
 
+  // En modo En vivo sin recorrido activo se muestran directo la salud o los contadores; cuando
+  // hay una ejecución en el lienzo aparecen también Entrada y Salida como en la simulación.
+  const liveResource = own ? (
+    <section aria-label="Salud del servicio" className="flex flex-col gap-3">
+      {service ? (
+        <p className="flex items-center gap-2 text-[13px]">
+          <span
+            className={`h-2.5 w-2.5 rounded-full ${SERVICE_DOT[service.status]}`}
+            aria-hidden="true"
+          />
+          {serviceLabel(service)}
+        </p>
+      ) : (
+        <p className="text-[13px] text-muted">
+          {node.resource
+            ? 'Comprobando su URL de salud…'
+            : 'Sin URL de salud: añade «health» a este nodo en pulse.config.json.'}
+        </p>
+      )}
+      <p className="text-[11px] text-muted">
+        Servicio declarado en pulse.config.json. Se pregunta a su URL cada cinco segundos.
+      </p>
+    </section>
+  ) : (
+    <section aria-label="Contadores en vivo" className="flex flex-col gap-3">
+      <ResourceFacts facts={resourceFacts(node.kind, stats, source)} />
+      <p className="text-[11px] text-muted">Leídos de LocalStack cada dos segundos.</p>
+    </section>
+  );
+
   return (
     <>
       <header className="border-b border-line px-4 py-3.5">
@@ -93,41 +124,23 @@ function NodeDetail({
         )}
       </header>
 
-      {source === 'live' ? (
-        // En vivo no hay saltos: Entrada y Salida dirían siempre que no hay mensajes.
-        own ? (
-          <section aria-label="Salud del servicio" className="flex flex-col gap-3 px-4 py-3.5">
-            {service ? (
-              <p className="flex items-center gap-2 text-[13px]">
-                <span
-                  className={`h-2.5 w-2.5 rounded-full ${SERVICE_DOT[service.status]}`}
-                  aria-hidden="true"
-                />
-                {serviceLabel(service)}
-              </p>
-            ) : (
-              <p className="text-[13px] text-muted">
-                {node.resource
-                  ? 'Comprobando su URL de salud…'
-                  : 'Sin URL de salud: añade «health» a este nodo en pulse.config.json.'}
-              </p>
-            )}
-            <p className="text-[11px] text-muted">
-              Servicio declarado en pulse.config.json. Se pregunta a su URL cada cinco segundos.
-            </p>
-          </section>
-        ) : (
-          <section aria-label="Contadores en vivo" className="flex flex-col gap-3 px-4 py-3.5">
-            <ResourceFacts facts={resourceFacts(node.kind, stats, source)} />
-            <p className="text-[11px] text-muted">Leídos de LocalStack cada dos segundos.</p>
-          </section>
-        )
+      {source === 'live' && completed.length === 0 ? (
+        <div className="px-4 py-3.5">{liveResource}</div>
       ) : (
         <Tabs label="Vista del recurso" items={TABS} active={tab} onChange={onTabChange}>
           {tab === 'resource' ? (
-            <ResourceFacts facts={resourceFacts(node.kind, stats, source)} />
+            source === 'live' ? (
+              liveResource
+            ) : (
+              <ResourceFacts facts={resourceFacts(node.kind, stats, source)} />
+            )
           ) : (
-            <HopDetail hop={lastHopFor(completed, node.id, tab)} direction={tab} label={label} />
+            <HopDetail
+              hop={lastHopFor(completed, node.id, tab)}
+              direction={tab}
+              label={label}
+              simulated={source !== 'live'}
+            />
           )}
         </Tabs>
       )}
@@ -163,10 +176,12 @@ function HopDetail({
   hop,
   direction,
   label,
+  simulated,
 }: {
   hop: Hop | null;
   direction: 'in' | 'out';
   label: (id: string) => string;
+  simulated: boolean;
 }) {
   if (!hop) {
     return (
@@ -205,38 +220,11 @@ function HopDetail({
           </pre>
         </div>
       )}
-      <p className="text-[11px] text-muted">
-        Nombres de campo provisionales: el sobre común está pendiente de decidir.
-      </p>
+      {simulated && (
+        <p className="text-[11px] text-muted">
+          Nombres de campo provisionales: el sobre común está pendiente de decidir.
+        </p>
+      )}
     </div>
-  );
-}
-
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  // La API del portapapeles solo existe en contextos seguros (https, localhost, Electron).
-  const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
-
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(t);
-  }, [copied]);
-
-  if (!clipboard) return null;
-
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        clipboard.writeText(text).then(
-          () => setCopied(true),
-          () => setCopied(false),
-        );
-      }}
-      className="absolute top-2 right-2 rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-semibold text-soft hover:text-ink"
-    >
-      <span aria-live="polite">{copied ? 'Copiado' : 'Copiar'}</span>
-    </button>
   );
 }

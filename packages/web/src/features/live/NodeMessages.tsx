@@ -3,6 +3,7 @@
 // pasado por ellos en las ejecuciones vistas.
 import type { Execution, GraphNode } from '@pulse/shared';
 import { useMemo } from 'react';
+import { CopyButton } from '../inspector/CopyButton.js';
 import { formatBody, recentMessages } from './recentMessages.js';
 import { useQueueMessages } from './useQueueMessages.js';
 
@@ -158,9 +159,12 @@ function MessageItem({
           </span>
           <span className="text-[11px] text-muted">{meta.join(' · ')}</span>
         </summary>
-        <pre className="max-h-72 overflow-auto border-t border-line px-2.5 py-2 font-mono text-[11px] whitespace-pre-wrap break-all text-soft">
-          {body || '(vacío)'}
-        </pre>
+        <div className="relative border-t border-line">
+          {body && <CopyButton text={body} />}
+          <pre className="max-h-72 overflow-auto px-2.5 py-2 font-mono text-[11px] whitespace-pre-wrap break-all text-soft">
+            {body || '(vacío)'}
+          </pre>
+        </div>
         {truncated && (
           <p className="px-2.5 pb-2 text-[11px] text-muted">Recortado: el original es más largo.</p>
         )}

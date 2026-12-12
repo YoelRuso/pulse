@@ -45,7 +45,9 @@ export function useLivePlayback() {
     dispatch({ type: 'play' });
   }, []);
 
-  const busy = state.playing || state.phase === 'moving';
+  // Ocupado mientras anima o mientras el usuario está pausado inspeccionando un paso intermedio.
+  const pausedMidway = current !== null && state.step >= 0 && state.step < state.stepCount - 1;
+  const busy = state.playing || state.phase === 'moving' || pausedMidway;
   // Solo sirve para que el efecto que vacía la cola se entere de que hay algo nuevo.
   const [queued, setQueued] = useState(0);
 
@@ -83,17 +85,17 @@ export function useLivePlayback() {
     setFollowState(value);
   }, []);
 
-  // Temporizadores: igual que en la simulación, a velocidad 1×.
+  // Temporizadores: igual que en la simulación, respetando la velocidad elegida.
   useEffect(() => {
     if (state.phase === 'moving') {
-      const t = setTimeout(() => dispatch({ type: 'arrive' }), HOP_MS);
+      const t = setTimeout(() => dispatch({ type: 'arrive' }), HOP_MS / state.speed);
       return () => clearTimeout(t);
     }
     if (state.playing) {
-      const t = setTimeout(() => dispatch({ type: 'advance' }), GAP_MS);
+      const t = setTimeout(() => dispatch({ type: 'advance' }), GAP_MS / state.speed);
       return () => clearTimeout(t);
     }
-  }, [state.phase, state.playing, state.step]);
+  }, [state.phase, state.playing, state.step, state.speed]);
 
   const setLiveTrace = useFlowStore((s) => s.setLiveTrace);
   const setPath = useFlowStore((s) => s.setPath);
@@ -113,7 +115,7 @@ export function useLivePlayback() {
     setLiveTrace({
       completed: hops.slice(0, completedCount(state)),
       inFlight,
-      hopDurationMs: HOP_MS,
+      hopDurationMs: HOP_MS / state.speed,
     });
   }, [current, state, setLiveTrace]);
 
@@ -130,6 +132,8 @@ export function useLivePlayback() {
 
   return {
     executions,
+    state,
+    dispatch,
     dismiss,
     follow,
     setFollow,
