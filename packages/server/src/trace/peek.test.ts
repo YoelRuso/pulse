@@ -15,10 +15,12 @@ const withMessage = (message: unknown) => ({
 });
 
 describe('peekQueue', () => {
-  it('arma la URL con la cola, ShowInvisible y ShowDelayed', async () => {
+  it('arma la URL con la cola, ShowInvisible y ShowDelayed y no sigue redirecciones', async () => {
     const seen: string[] = [];
-    const fetchFn = (async (url: string) => {
+    let redirect: string | undefined;
+    const fetchFn = (async (url: string, init?: RequestInit) => {
       seen.push(url);
+      redirect = init?.redirect;
       return json(200, withMessage(null));
     }) as unknown as typeof fetch;
     await peekQueue(ENDPOINT, QUEUE_URL, 'q', fetchFn);
@@ -27,6 +29,7 @@ describe('peekQueue', () => {
     expect(url.searchParams.get('QueueUrl')).toBe(QUEUE_URL);
     expect(url.searchParams.get('ShowInvisible')).toBe('true');
     expect(url.searchParams.get('ShowDelayed')).toBe('true');
+    expect(redirect).toBe('manual');
   });
 
   it('un mensaje suelto (objeto) llega como lista de uno', async () => {

@@ -11,6 +11,8 @@ const HealthBody = z.object({
 
 /** Activo es `running` (ya arrancado) o `available` (arranca con la primera petición). */
 const ACTIVE = new Set(['running', 'available']);
+/** Techo defensivo: `/_localstack/health` son unos pocos KB. */
+const MAX_HEALTH_BYTES = 256 * 1024;
 
 export type Probe = (endpoint: string) => Promise<LocalStackHealth>;
 
@@ -23,10 +25,16 @@ export async function probeLocalStack(
   const down: LocalStackHealth = { endpoint, reachable: false, services: [] };
   try {
     const res = await fetchFn(`${endpoint}/_localstack/health`, {
+      // No seguir redirecciones: un servicio local en ese puerto no debe redirigir fuera.
+      redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return down;
-    const parsed = HealthBody.safeParse(await res.json());
+    const len = Number(res.headers.get('content-length'));
+    if (Number.isFinite(len) && len > MAX_HEALTH_BYTES) return down;
+    const text = await res.text();
+    if (text.length > MAX_HEALTH_BYTES) return down;
+    const parsed = HealthBody.safeParse(JSON.parse(text));
     if (!parsed.success) return down;
     const { version, edition, services } = parsed.data;
     return {

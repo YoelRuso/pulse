@@ -75,6 +75,8 @@ export async function peekQueue(
   try {
     res = await fetchFn(`${endpoint}/_aws/sqs/messages?${params}`, {
       headers: { Accept: 'application/json' },
+      // No seguir redirecciones: el destino ya está validado como LocalStack local.
+      redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {

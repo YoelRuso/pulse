@@ -36,14 +36,28 @@ describe('probeLocalStack', () => {
     expect(await probeLocalStack(ENDPOINT, respond(200, { services: 'x' }))).toEqual(down);
   });
 
-  it('pide la ruta de salud del endpoint', async () => {
+  it('pide la ruta de salud del endpoint sin seguir redirecciones', async () => {
     let asked = '';
-    const spy = (async (url: string) => {
+    let redirect: string | undefined;
+    const spy = (async (url: string, init?: RequestInit) => {
       asked = url;
+      redirect = init?.redirect;
       return new Response('{}');
     }) as unknown as typeof fetch;
     await probeLocalStack(ENDPOINT, spy);
     expect(asked).toBe('http://localhost:4566/_localstack/health');
+    expect(redirect).toBe('manual');
+    // Un 302 no es un LocalStack válido.
+    const moved = (async () =>
+      new Response(null, {
+        status: 302,
+        headers: { location: 'http://example.com' },
+      })) as typeof fetch;
+    expect(await probeLocalStack(ENDPOINT, moved)).toEqual({
+      endpoint: ENDPOINT,
+      reachable: false,
+      services: [],
+    });
   });
 });
 

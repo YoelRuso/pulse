@@ -10,3 +10,13 @@ const app = buildApp(config, { project });
 
 // Solo escucha en local: el tablero no se expone a la red.
 await app.listen({ port: config.port, host: '127.0.0.1' });
+
+// Cierre ordenado en Ctrl+C o parada del proceso para que `preClose` limpie las colas espía.
+let closing = false;
+const shutdown = () => {
+  if (closing) return;
+  closing = true;
+  void app.close().finally(() => process.exit(0));
+};
+process.once('SIGINT', shutdown);
+process.once('SIGTERM', shutdown);
