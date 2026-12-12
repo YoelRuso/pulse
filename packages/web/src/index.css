@@ -88,6 +88,24 @@ button:focus-visible {
   background: #5e6977;
 }
 
+/* En modo borrador los puertos se muestran para poder arrastrar conexiones nuevas. */
+.port.port-connectable.react-flow__handle {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--color-canvas);
+  background: var(--color-warn);
+  opacity: 0.75;
+  cursor: crosshair;
+  transition:
+    transform 120ms ease,
+    opacity 120ms ease;
+}
+
+.port.port-connectable.react-flow__handle:hover {
+  opacity: 1;
+  transform: scale(1.25);
+}
+
 /* El punto de salida o llegada que dibuja cada conexión (`FlowEdge.tsx`). */
 .edge-port {
   fill: #5e6977;
@@ -96,6 +114,12 @@ button:focus-visible {
   transition:
     fill 150ms ease,
     opacity 150ms ease;
+}
+
+.edge-port-draft {
+  fill: var(--color-canvas);
+  stroke: var(--color-warn);
+  stroke-width: 2;
 }
 
 .edge-port-focused {
@@ -186,6 +210,13 @@ button:focus-visible {
 /* Conexión escrita en pulse.config.json: Pulse no la ha descubierto (ADR 0013). */
 .react-flow__edge-path.edge-configured {
   stroke-dasharray: 6 4;
+}
+
+/* Conexión dibujada a mano como borrador: discontinua en ámbar, distinta de las reales. */
+.react-flow__edge-path.edge-draft {
+  stroke: var(--color-warn);
+  stroke-width: 2;
+  stroke-dasharray: 5 5;
 }
 
 /* La conexión elegida para ajustarla: sus asas van encima. */

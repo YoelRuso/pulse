@@ -43,6 +43,8 @@ export type FlowEdgeType = Edge<
     jumps: Point[];
     /** Viene de `pulse.config.json`, no de LocalStack: se pinta discontinua (ADR 0013). */
     configured: boolean;
+    /** Conexión dibujada a mano como borrador de diseño: no existe en LocalStack. */
+    draft?: boolean | undefined;
     /** La conexión elegida: enseña las asas para mover sus tramos (`editRoute.ts`). */
     editing: boolean;
     /** Dónde se guarda lo que se ajuste (`layoutSlot`). */
@@ -147,14 +149,15 @@ function FlowEdgeComponent({
   const end = drawn?.at(-1) ?? { x: targetX, y: targetY };
   const sideways = (p: Position) => p === Position.Left || p === Position.Right;
 
-  const portClass = `edge-port ${dimmed ? 'edge-port-dimmed' : focused ? 'edge-port-focused' : ''}`;
+  const isDraft = data?.draft === true;
+  const portClass = `edge-port ${isDraft ? 'edge-port-draft' : ''} ${dimmed ? 'edge-port-dimmed' : focused ? 'edge-port-focused' : ''}`;
 
   return (
     <>
       <BaseEdge
         id={id}
         path={path}
-        className={`${STROKE[state]} ${focused ? 'edge-focused' : ''} ${dimmed ? 'edge-dimmed' : ''} ${data?.configured ? 'edge-configured' : ''} ${editing ? 'edge-editing' : ''}`}
+        className={`${STROKE[state]} ${isDraft ? 'edge-draft' : ''} ${focused ? 'edge-focused' : ''} ${dimmed ? 'edge-dimmed' : ''} ${data?.configured ? 'edge-configured' : ''} ${editing ? 'edge-editing' : ''}`}
       />
       {sideways(sourcePosition) && (
         <circle className={portClass} cx={start.x} cy={start.y} r={PORT_RADIUS} />
