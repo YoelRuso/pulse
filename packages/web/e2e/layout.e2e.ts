@@ -44,7 +44,7 @@ test('«Por servicio» empieza plegado, se despliega con un clic y se vuelve a p
   await expect(card).toBeVisible();
   await expect(dlq).toHaveCount(0);
 
-  await card.click();
+  await page.getByRole('button', { name: 'Desplegar Historial' }).click();
   await expect(dlq).toBeVisible();
   await expect(card).toHaveCount(0);
 

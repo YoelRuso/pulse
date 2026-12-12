@@ -160,6 +160,27 @@ export function LiveView() {
             </p>
             <button
               type="button"
+              aria-pressed={playback.follow}
+              onClick={() => {
+                const next = !playback.follow;
+                playback.setFollow(next);
+                if (!next && current) playback.dismiss();
+              }}
+              title={
+                playback.follow
+                  ? 'Pausar el seguimiento automático para explorar el grafo sin interrupciones'
+                  : 'Reanudar el seguimiento automático de ejecuciones en directo'
+              }
+              className={`flex items-center gap-2 ${secondary} ${playback.follow ? 'border-ok/50 text-ink' : 'text-muted'}`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${playback.follow ? 'bg-ok' : 'bg-muted/50'}`}
+                aria-hidden="true"
+              />
+              {playback.follow ? 'Seguir en directo' : 'Directo en pausa'}
+            </button>
+            <button
+              type="button"
               className={secondary}
               onClick={refresh}
               disabled={loading}
@@ -188,6 +209,14 @@ export function LiveView() {
                           dispatch={playback.dispatch}
                           labelOf={labelOf}
                           playLabel="Reproducir"
+                          {...(playback.follow
+                            ? {
+                                onPauseFollow: () => {
+                                  playback.setFollow(false);
+                                  playback.dismiss();
+                                },
+                              }
+                            : {})}
                           onDismiss={playback.dismiss}
                         />
                       ),

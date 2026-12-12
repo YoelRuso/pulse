@@ -49,6 +49,7 @@ export function PlaybackBar({
   dispatch,
   labelOf,
   playLabel = 'Ejecutar flujo',
+  onPauseFollow,
   onDismiss,
 }: {
   title: string;
@@ -59,6 +60,8 @@ export function PlaybackBar({
   /** Nombre legible de un recurso, para anunciar cada paso de la línea de tiempo. */
   labelOf: (id: string) => string;
   playLabel?: string;
+  /** En modo En vivo, pausa el seguimiento automático y limpia el lienzo. */
+  onPauseFollow?: () => void;
   /** En modo En vivo, cierra la ejecución actual para volver a ver toda la arquitectura. */
   onDismiss?: () => void;
 }) {
@@ -151,6 +154,17 @@ export function PlaybackBar({
           </button>
         ))}
       </div>
+
+      {onPauseFollow && (
+        <button
+          type="button"
+          onClick={onPauseFollow}
+          title="Pausar el seguimiento en directo y mostrar toda la arquitectura"
+          className={secondary}
+        >
+          Pausar directo
+        </button>
+      )}
 
       {onDismiss && (
         <button
