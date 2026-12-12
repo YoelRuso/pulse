@@ -6,7 +6,16 @@ import type { Point, Route } from './edgePath.js';
 import { fitRoute, routeSides } from './editRoute.js';
 import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 import { sideKey, spreadPorts, type EndOffsets, type PortUse } from './edgePorts.js';
-import { routeEdges, STUB, type Obstacle, type RouteRequest, type Side } from './router.js';
+import {
+  BOX_PAD,
+  NODE_PAD,
+  routeEdges,
+  STUB,
+  stub,
+  type Obstacle,
+  type RouteRequest,
+  type Side,
+} from './router.js';
 
 /** Por qué lados sale y entra cada conexión. */
 export interface EdgeSides {
@@ -46,6 +55,65 @@ export function pickSides(s: Box, t: Box): EdgeSides {
   return DEFAULT_SIDES;
 }
 
+/** Si el tramo recto de salida/llegada por `side` choca con algún obstáculo ajeno. */
+function sideBlocked(
+  box: Box,
+  side: Side,
+  sourceId: string,
+  targetId: string,
+  obstacles: readonly Obstacle[],
+): boolean {
+  const p = stub(anchor(box, side), side);
+  for (const o of obstacles) {
+    if (o.id === sourceId || o.id === targetId) continue;
+    if (o.contains && (o.contains.has(sourceId) || o.contains.has(targetId))) continue;
+    const pad = o.contains ? BOX_PAD : NODE_PAD;
+    if (
+      p.x > o.x - pad + 0.5 &&
+      p.x < o.x + o.width + pad - 0.5 &&
+      p.y > o.y - pad + 0.5 &&
+      p.y < o.y + o.height + pad - 0.5
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Ordena los cuatro lados de `from` según cuál mira mejor hacia `toward`. */
+function sidesToward(from: Box, toward: Box): Side[] {
+  const dx = toward.x + toward.width / 2 - (from.x + from.width / 2);
+  const dy = toward.y + toward.height / 2 - (from.y + from.height / 2);
+  const horiz: Side[] = dx >= 0 ? ['right', 'left'] : ['left', 'right'];
+  const vert: Side[] = dy >= 0 ? ['bottom', 'top'] : ['top', 'bottom'];
+  return Math.abs(dy) > Math.abs(dx)
+    ? [vert[0]!, horiz[0]!, horiz[1]!, vert[1]!]
+    : [horiz[0]!, vert[0]!, vert[1]!, horiz[1]!];
+}
+
+/**
+ * Como `pickSides`, pero evita salir o entrar por un lado tapado por otro recurso o caja pegada
+ * (por ejemplo, dos colas apiladas en una misma subcaja: entra por el lateral libre en vez de por
+ * arriba).
+ */
+function chooseSides(
+  s: Box,
+  t: Box,
+  sourceId: string,
+  targetId: string,
+  obstacles: readonly Obstacle[],
+): EdgeSides {
+  const preferred = pickSides(s, t);
+  const from = sideBlocked(s, preferred.from, sourceId, targetId, obstacles)
+    ? (sidesToward(s, t).find((side) => !sideBlocked(s, side, sourceId, targetId, obstacles)) ??
+      preferred.from)
+    : preferred.from;
+  const to = sideBlocked(t, preferred.to, sourceId, targetId, obstacles)
+    ? (sidesToward(t, s).find((side) => !sideBlocked(t, side, sourceId, targetId, obstacles)) ??
+      preferred.to)
+    : preferred.to;
+  return { from, to };
+}
 /** El punto del borde de `b` en el lado `side`, en su centro. */
 function anchor(b: Box, side: Side) {
   switch (side) {
@@ -131,6 +199,24 @@ export function canvasRouting(
         },
       ]),
   );
+  const obstacles: Obstacle[] = [];
+  for (const [id, p] of resources) obstacles.push({ id, ...p });
+  if (memberOf) {
+    const contents = new Map<string, Set<string>>();
+    for (const [resource, boxes] of memberOf) {
+      for (const box of boxes) contents.set(box, (contents.get(box) ?? new Set()).add(resource));
+    }
+    for (const n of nodes) {
+      if (n.type !== 'domain' || n.width === undefined || n.height === undefined) continue;
+      obstacles.push({
+        id: n.id,
+        ...n.position,
+        width: n.width,
+        height: n.height,
+        contains: contents.get(n.id) ?? new Set(),
+      });
+    }
+  }
   const routes: Record<string, Route> = {};
   const sides: Record<string, EdgeSides> = {};
   const requests: RouteRequest[] = [];
@@ -171,7 +257,7 @@ export function canvasRouting(
         .add(sideKey(e.target, DEFAULT_SIDES.to));
       continue;
     }
-    const picked = pickSides(s, t);
+    const picked = chooseSides(s, t, e.source, e.target, obstacles);
     sides[e.id] = picked;
     requests.push({
       id: e.id,
@@ -215,23 +301,5 @@ export function canvasRouting(
     r.to = along(r.to, r.toSide ?? 'left', offsets.to);
   }
 
-  const obstacles: Obstacle[] = [];
-  for (const [id, p] of resources) obstacles.push({ id, ...p });
-  if (memberOf) {
-    const contents = new Map<string, Set<string>>();
-    for (const [resource, boxes] of memberOf) {
-      for (const box of boxes) contents.set(box, (contents.get(box) ?? new Set()).add(resource));
-    }
-    for (const n of nodes) {
-      if (n.type !== 'domain' || n.width === undefined || n.height === undefined) continue;
-      obstacles.push({
-        id: n.id,
-        ...n.position,
-        width: n.width,
-        height: n.height,
-        contains: contents.get(n.id) ?? new Set(),
-      });
-    }
-  }
   return { routes: { ...routes, ...routeEdges(requests, obstacles) }, sides, ends };
 }

@@ -119,6 +119,18 @@ describe('lados de cada conexión', () => {
     const nodes = [resource('a', 0, 0), resource('b', 400, 0)];
     expect(canvasRouting([edge], nodes, elk, null).sides.e).toEqual({ from: 'right', to: 'left' });
   });
+
+  it('si el lado preferido está tapado por un recurso pegado, entra por un lado libre', () => {
+    // `above` está pegado encima de `b` (20 px de hueco): entrar por `top` chocaría con `above`,
+    // así que elige entrar por un lateral libre.
+    const nodes = [
+      resource('a', 0, 0),
+      resource('above', 100, 300),
+      resource('b', 100, 300 + NODE_HEIGHT + 20),
+    ];
+    const { sides } = canvasRouting([edge], nodes, {}, null);
+    expect(sides.e?.to).not.toBe('top');
+  });
 });
 
 describe('un punto para cada conexión', () => {

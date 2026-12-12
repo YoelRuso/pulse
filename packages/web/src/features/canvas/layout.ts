@@ -343,7 +343,7 @@ function serviceGraph(graph: Graph, resource: (n: Graph['nodes'][number]) => Elk
         layoutOptions: {
           ...OPTIONS,
           'elk.partitioning.activate': 'true',
-          'elk.layered.spacing.nodeNodeBetweenLayers': '36',
+          'elk.layered.spacing.nodeNodeBetweenLayers': '56',
           'elk.padding': `[top=${GROUP_LABEL_SPACE},left=16,bottom=16,right=16]`,
         },
       },
@@ -363,7 +363,7 @@ function serviceGraph(graph: Graph, resource: (n: Graph['nodes'][number]) => Elk
         layoutOptions: {
           ...OPTIONS,
           // Sin conexiones dentro: todos en la misma capa, es decir, en columna.
-          'elk.spacing.nodeNode': '20',
+          'elk.spacing.nodeNode': '28',
           'elk.padding': `[top=${SECTION_LABEL_SPACE},left=12,bottom=12,right=12]`,
           'elk.partitioning.partition': String(SECTIONS.indexOf(p.section)),
         },
@@ -391,8 +391,8 @@ function serviceGraph(graph: Graph, resource: (n: Graph['nodes'][number]) => Elk
     layoutOptions: {
       ...OPTIONS,
       'elk.hierarchyHandling': 'SEPARATE_CHILDREN',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '70',
-      'elk.spacing.nodeNode': '40',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '96',
+      'elk.spacing.nodeNode': '56',
     },
     children: [...boxNodes.values()].filter((b) => b.children.length > 0),
     edges: [...between.values()],

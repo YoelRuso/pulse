@@ -101,6 +101,33 @@ describe('routeEdges', () => {
     expect(orthogonal(e!)).toBe(true);
   });
 
+  it('en pasillos estrechos reintenta con margen reducido sin atravesar recursos', () => {
+    // Dos recursos apilados con solo 20 px entre ellos (menor que 2 * NODE_PAD = 28 px) y un
+    // obstáculo en medio: no debe caer en `stairs` ni atravesar el nodo intermedio.
+    const top = node('top', 0, 0);
+    const middle = node('middle', 0, 150);
+    const blocker = node('blocker', 100, 300);
+    const target = node('target', 100, 380);
+    const { e } = routeEdges(
+      [
+        {
+          id: 'e',
+          source: 'top',
+          target: 'target',
+          from: { x: top.x + W / 2, y: top.y + H },
+          to: { x: target.x + W / 2, y: target.y },
+          fromSide: 'bottom',
+          toSide: 'top',
+        },
+      ],
+      [top, middle, blocker, target],
+    );
+    expect(e).toBeDefined();
+    expect(orthogonal(e!)).toBe(true);
+    expect(crosses(e!, middle)).toBe(false);
+    expect(crosses(e!, blocker)).toBe(false);
+  });
+
   it('dos conexiones de orígenes distintos no comparten carril', () => {
     const a = node('a', 0, 0);
     const c = node('c', 0, 100);
@@ -117,6 +144,35 @@ describe('routeEdges', () => {
     // Bajan por carriles verticales distintos, salvo el último tramo hasta el destino.
     const shared = verticalX(routes.ab!).filter((x) => verticalX(routes.cb!).includes(x));
     expect(shared.length).toBeLessThanOrEqual(1);
+  });
+
+  it('dos conexiones del mismo origen también se separan cuando hay carriles libres', () => {
+    const src = node('src', 0, 0);
+    const dst1 = node('dst1', 320, 220);
+    const dst2 = node('dst2', 320, 340);
+    const routes = routeEdges(
+      [
+        {
+          id: 'e1',
+          source: 'src',
+          target: 'dst1',
+          from: { x: src.x + W, y: src.y + 20 },
+          to: into(dst1),
+        },
+        {
+          id: 'e2',
+          source: 'src',
+          target: 'dst2',
+          from: { x: src.x + W, y: src.y + 40 },
+          to: into(dst2),
+        },
+      ],
+      [src, dst1, dst2],
+    );
+    const verticalXs = (r: Route) =>
+      r.filter((p, i) => i > 0 && p.x === r[i - 1]!.x).map((p) => p.x);
+    const shared = verticalXs(routes.e1!).filter((x) => verticalXs(routes.e2!).includes(x));
+    expect(shared).toEqual([]);
   });
 
   it('una arquitectura mediana se traza deprisa', () => {
