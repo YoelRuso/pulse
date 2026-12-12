@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { ErrorBoundary } from './app/ErrorBoundary.js';
 import { LiveView } from './features/live/LiveView.js';
 import { ConfigWizard } from './features/projects/ConfigWizard.js';
 import { ProjectsHome } from './features/projects/ProjectsHome.js';
@@ -33,17 +34,21 @@ export function App() {
 
   if (homeOpen || wizardOpen) {
     return (
-      <div className="flex min-h-dvh flex-col bg-canvas text-sm text-ink lg:h-dvh">
-        {homeOpen ? <ProjectsHome /> : <ConfigWizard />}
-      </div>
+      <ErrorBoundary>
+        <div className="flex min-h-dvh flex-col bg-canvas text-sm text-ink lg:h-dvh">
+          {homeOpen ? <ProjectsHome /> : <ConfigWizard />}
+        </div>
+      </ErrorBoundary>
     );
   }
 
   return (
     // En pantalla ancha todo cabe en la ventana; en estrecha la página hace scroll y el lienzo
     // tiene una altura fija para que siga siendo usable.
-    <div className="flex min-h-dvh flex-col bg-canvas text-sm text-ink lg:h-dvh">
-      {dataSource === 'live' ? <LiveView /> : <SimulationView fixture={urbanMove} />}
-    </div>
+    <ErrorBoundary>
+      <div className="flex min-h-dvh flex-col bg-canvas text-sm text-ink lg:h-dvh">
+        {dataSource === 'live' ? <LiveView /> : <SimulationView fixture={urbanMove} />}
+      </div>
+    </ErrorBoundary>
   );
 }

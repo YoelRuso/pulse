@@ -146,8 +146,14 @@ function NarrowWorkbench({ graph, sourceViews = {}, nodeActions, children }: Wor
   const sideOpen = useWorkbenchStore((s) => s.sideOpen);
   const setSideOpen = useWorkbenchStore((s) => s.setSideOpen);
 
-  // En pantalla estrecha el panel tapa el lienzo: empieza plegado.
-  useLayoutEffect(() => setSideOpen(false), [setSideOpen]);
+  // En pantalla estrecha el panel tapa el lienzo: empieza plegado, pero al volver a ancha se
+  // respeta cómo lo tenía el usuario antes de estrechar la ventana.
+  useLayoutEffect(() => {
+    const wasOpen = useWorkbenchStore.getState().sideOpen;
+    if (!wasOpen) return;
+    setSideOpen(false);
+    return () => setSideOpen(true);
+  }, [setSideOpen]);
 
   return (
     <div className="flex flex-col">
