@@ -6,6 +6,36 @@ cambiar la API.
 
 ## [Sin publicar]
 
+## [0.8.0] - 2026-12-12
+
+Modo borrador para bocetar nodos y conexiones a mano sobre el lienzo, controles de reproducción e
+inspección de Entrada/Salida en modo En vivo, resaltado del vecindario de conexiones y un trazado
+de cables más limpio y fluido.
+
+### Añadido
+
+- Barra flotante «Borrador» para diseñar nodos y conexiones a mano sobre cualquier lienzo sin tocar
+  LocalStack, con edición de nombre, subtítulo y tipo en el inspector y guardado local en el
+  navegador (#70).
+- Controles de reproducción y salto por fila en modo En vivo, pestañas Entrada/Salida en el detalle
+  de trazas en vivo y botón Copiar en los mensajes (#66).
+- Resaltado del vecindario de conexiones al pasar el ratón o seleccionar un recurso (#68).
+- Botón visible en el lienzo para pausar y reanudar el seguimiento en directo (#69).
+
+### Cambiado
+
+- El minimapa queda aislado y el enrutado A* se difiere durante el arrastre de nodos para que mover
+  recursos sea más fluido.
+
+### Corregido
+
+- Las conexiones evitan atravesar nodos y separan sus carriles paralelos (#67).
+- Arrastrar una caja plegada ya no la despliega por error (#69).
+- Red de seguridad ante errores de renderizado en la interfaz y conservación del panel al
+  redimensionar.
+- Cierre ordenado del servidor en `SIGINT`/`SIGTERM`, endurecimiento de peticiones locales, fin de
+  los rebotes de salud con colas espía apagadas y limpieza de servicios tras un reset.
+
 ## [0.7.0] - 2026-12-11
 
 Las conexiones dejan de montarse en un nudo: cada una tiene su propio punto en cada lado.
