@@ -6,6 +6,11 @@ cambiar la API.
 
 ## [Sin publicar]
 
+## [0.10.0] - 2026-12-24
+
+Pulse pasa a código abierto y se actualiza desde la propia app. Esta versión hay que instalarla a mano;
+las siguientes llegan por «Acerca de Pulse».
+
 ### Añadido
 
 - Pulse es de código abierto, con licencia MIT (ADR 0016). El README explica cómo instalarlo y usarlo;
@@ -312,6 +317,7 @@ con contadores en vivo, y acciones contra LocalStack.
 - `pnpm check` hace lo mismo que la CI: formato, lint, tipos, pruebas, build y E2E.
 - Decisiones documentadas en los ADR 0001 a 0009.
 
+[0.10.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.10.0
 [0.9.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.9.0
 [0.8.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.8.0
 [0.7.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.7.0
