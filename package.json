@@ -18,6 +18,7 @@
   "scripts": {
     "dev": "pnpm --parallel --filter @pulse/server --filter @pulse/web dev",
     "dev:desktop": "pnpm --parallel --filter @pulse/web --filter @pulse/desktop dev",
+    "dev:site": "pnpm --filter @pulse/site dev",
     "desktop:dist": "pnpm --filter @pulse/desktop dist",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
