@@ -1,4 +1,4 @@
-import type { Graph } from '@pulse/shared';
+import { isExtraNodeId, type Graph } from '@pulse/shared';
 import {
   Background,
   BackgroundVariant,
@@ -213,6 +213,8 @@ function toNodes(
         // La marca la pone quien conoce la cola: el descubrimiento (por su RedrivePolicy) o el
         // fixture. Adivinarla por el nombre fallaría con cualquier otra convención.
         dlq: n.dlq ?? false,
+        // La URL de salud de un servicio propio llega en `resource` (ADR 0013).
+        hasHealthUrl: isExtraNodeId(n.id) && n.resource !== undefined,
       },
     }));
   const nodes: CanvasNode[] = [...boxes, ...cards, ...resources];

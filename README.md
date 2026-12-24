@@ -166,7 +166,7 @@ opcionales:
 | `include`           | Solo los recursos cuyo nombre o ARN encaja con algún patrón (comodín `*`).                                                          |
 | `groups`            | Dominio fijado a mano. Gana a la etiqueta y a lo deducido.                                                                          |
 | `correlationIdPath` | Dónde está el identificador de correlación en el mensaje, antes que `correlationId`.                                                |
-| `extraNodes`        | Servicios propios (`container` o `app`). Con `health`, Pulse pregunta a esa URL local cada 5 s y pinta un punto verde, rojo o gris. |
+| `extraNodes`        | Servicios propios (`container` o `app`). Con `health`, Pulse pregunta a esa URL local cada 5 s y dice en el lienzo lo que contesta. |
 | `extraEdges`        | Conexiones que no se descubren. Cada extremo es un id de `extraNodes` o el nombre o ARN de un recurso. Se pintan discontinuas.      |
 
 - En la app de escritorio se lee al abrir el proyecto y con el botón Recargar de Archivos.

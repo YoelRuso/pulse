@@ -11,7 +11,7 @@ import {
 } from '../../store/flow.js';
 import { KindIcon } from './KindIcon.js';
 import { KIND_STYLES, labelClass, NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
-import { SERVICE_DOT, serviceLabel } from './serviceHealth.js';
+import { SERVICE_DOT, SERVICE_TEXT, serviceLabel, serviceState } from './serviceHealth.js';
 
 export type ResourceNodeData = {
   label: string;
@@ -21,6 +21,8 @@ export type ResourceNodeData = {
   dlq: boolean;
   /** Nodo dibujado a mano como borrador de diseño: no existe en LocalStack. */
   draft?: boolean | undefined;
+  /** Servicio propio con URL de salud en `pulse.config.json` (ADR 0013). */
+  hasHealthUrl?: boolean | undefined;
 };
 export type ResourceNodeType = Node<ResourceNodeData, 'resource'>;
 
@@ -30,7 +32,11 @@ function ResourceNodeComponent({ id, data }: NodeProps<ResourceNodeType>) {
   const stats = useNodeStats(id);
   const activity = useNodeActivity(id);
   const dimmed = useNodeDimmed(id);
-  const service = useNodeService(id);
+  const health = useNodeService(id);
+  const service = serviceState(id, data.hasHealthUrl === true, health);
+  const status = service && serviceLabel(service, health?.code);
+  // Que no responda se ve en los colores apagados. Transparente no: eso es «fuera del recorrido».
+  const off = service === 'unreachable';
   const kind = KIND_STYLES[data.kind];
   const isDraft = data.draft === true;
   const count = isDraft ? 0 : stats.received || stats.sent;
@@ -56,10 +62,7 @@ function ResourceNodeComponent({ id, data }: NodeProps<ResourceNodeType>) {
       title={
         isDraft
           ? `${data.label} (borrador de diseño)`
-          : data.subtitle
-            ? `${data.label}
-${data.subtitle}`
-            : data.label
+          : [data.label, data.subtitle, status].filter(Boolean).join('\n')
       }
     >
       {isDraft && (
@@ -75,13 +78,13 @@ ${data.subtitle}`
       )}
       {/* Franja del color del tipo: se reconoce la familia (cómputo, mensajería, datos) de lejos. */}
       <span
-        className="absolute inset-y-0 left-0 w-1 rounded-l-lg"
-        style={{ background: kind.fg }}
+        className={`absolute inset-y-0 left-0 w-1 rounded-l-lg ${off ? 'bg-line' : ''}`}
+        style={off ? undefined : { background: kind.fg }}
         aria-hidden="true"
       />
       <span
-        className="grid h-9 w-9 shrink-0 place-items-center rounded-md"
-        style={{ background: kind.bg, color: kind.fg }}
+        className={`grid h-9 w-9 shrink-0 place-items-center rounded-md ${off ? 'bg-canvas text-muted' : ''}`}
+        style={off ? undefined : { background: kind.bg, color: kind.fg }}
         aria-hidden="true"
       >
         <KindIcon kind={data.kind} size={20} />
@@ -90,20 +93,30 @@ ${data.subtitle}`
         {/* Los identificadores (colas, tópicos…) en monoespaciada y un punto más pequeños, para
             que quepan igual que los nombres de servicio. */}
         <span
-          className={`block truncate font-semibold text-ink ${labelClass(data.kind) ? 'font-mono text-xs' : 'text-[13px]'}`}
+          className={`block truncate font-semibold ${off ? 'text-muted' : 'text-ink'} ${labelClass(data.kind) ? 'font-mono text-xs' : 'text-[13px]'}`}
         >
           {data.label}
         </span>
-        <span className="block truncate text-[11px] text-muted">{data.subtitle ?? kind.name}</span>
+        <span className="flex text-[11px] text-muted">
+          <span className="truncate">{data.subtitle ?? kind.name}</span>
+          {/* Si va bien basta el punto verde. Lo demás se dice con palabras, y sin cortarse. */}
+          {service && status && service !== 'up' && (
+            <span className="shrink-0 whitespace-pre">
+              {' · '}
+              <span className={SERVICE_TEXT[service]}>{status.toLowerCase()}</span>
+            </span>
+          )}
+        </span>
       </span>
       <Badge activity={activity} count={count} errors={stats.errors} />
       {service && (
-        // Salud del servicio propio (ADR 0013): el punto de la esquina, y el texto para lectores.
+        // Salud del servicio propio (ADR 0013). Cuando responde no hay texto a la vista: se deja
+        // aquí para los lectores de pantalla.
         <span
-          className={`absolute -top-1 -right-1 h-3 w-3 rounded-full border-2 border-canvas ${SERVICE_DOT[service.status]}`}
-          title={serviceLabel(service)}
+          className={`absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border-2 ring-2 ring-canvas ${SERVICE_DOT[service]}`}
+          title={status}
         >
-          <span className="sr-only">{serviceLabel(service)}</span>
+          {service === 'up' && <span className="sr-only">{status}</span>}
         </span>
       )}
       {isQueue && (
