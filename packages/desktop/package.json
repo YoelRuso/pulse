@@ -17,6 +17,9 @@
     "test": "vitest run --dir src",
     "test:e2e": "playwright test"
   },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@pulse/server": "workspace:*",

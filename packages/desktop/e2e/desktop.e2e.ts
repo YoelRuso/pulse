@@ -62,6 +62,20 @@ test('la app de escritorio arranca y ejecuta el fallo controlado', async () => {
   await expect(dlq).toContainText('1 en cola', { timeout: 15_000 });
 });
 
+test('Acerca de Pulse dice la versión, y sin empaquetar no se actualiza', async () => {
+  const page = await app.firstWindow();
+  await page.getByRole('button', { name: 'Acerca de Pulse' }).click();
+  const about = page.getByRole('dialog', { name: 'Acerca de Pulse' });
+  const { version } = JSON.parse(await readFile(path.join(desktopDir, 'package.json'), 'utf8')) as {
+    version: string;
+  };
+  await expect(about).toContainText(`Versión ${version}`);
+  await expect(about.getByRole('status')).toContainText('no se actualiza sola');
+  await expect(about.getByRole('button', { name: 'Buscar actualizaciones' })).toHaveCount(0);
+  await about.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(about).toBeHidden();
+});
+
 test('Archivos muestra el proyecto y se recorre con el teclado', async () => {
   const page = await app.firstWindow();
   const project = page.getByRole('complementary', { name: 'Panel del proyecto' });

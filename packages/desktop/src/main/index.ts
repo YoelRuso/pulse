@@ -7,6 +7,10 @@ import path from 'node:path';
 import { registerProjectIpc } from './project/ipc.js';
 import { closeWithin, QUIT_TIMEOUT_MS } from './quit.js';
 import { ALLOWED_PERMISSIONS, isAllowedNavigation, isExternalLink } from './security.js';
+import { registerUpdatesIpc, UPDATE_CHANNELS } from './updates/ipc.js';
+import { loadAuto, saveAuto } from './updates/prefs.js';
+import { UpdateService } from './updates/service.js';
+import { createUpdater } from './updates/updater.js';
 
 /** En desarrollo la ventana carga el Vite del front para tener recarga en caliente. */
 const DEV = process.argv.includes('--dev');
@@ -159,8 +163,18 @@ if (!app.requestSingleInstanceLock()) {
         initialProject: app.isPackaged ? undefined : process.env.PULSE_E2E_PROJECT,
         onConfig: (load) => project.set(load),
       });
+      const updatesFile = path.join(app.getPath('userData'), 'updates.json');
+      const updates = new UpdateService({
+        version: app.getVersion(),
+        updater: createUpdater(),
+        auto: await loadAuto(updatesFile),
+        saveAuto: (auto) => saveAuto(updatesFile, auto),
+        onChange: (status) => mainWindow?.webContents.send(UPDATE_CHANNELS.changed, status),
+      });
+      registerUpdatesIpc(appOrigin, updates);
       await ready;
       await createWindow(appOrigin);
+      if (updates.status.auto) void updates.check({ silent: true });
     } catch (error) {
       console.error('No se pudo arrancar Pulse', error);
       // Empaquetada no hay consola: se avisa con un diálogo antes de salir.

@@ -36,6 +36,8 @@ Descarga la última versión de [Releases](https://github.com/YoelRuso/pulse/rel
   sudo apt install ./Pulse-*-amd64.deb
   ```
 
+Desde la 0.10.0, las versiones nuevas se instalan desde la propia app, en «Acerca de Pulse».
+
 Para el modo En vivo necesitas [LocalStack](https://docs.localstack.cloud/) en marcha. Pulse lo busca
 en `http://localhost:4566`; si está en otro puerto, se cambia en el panel Conexión.
 
@@ -43,6 +45,8 @@ en `http://localhost:4566`; si está en otro puerto, se cambia en el panel Conex
 
 - **Solo local.** Habla con LocalStack y con servicios de tu equipo; rechaza cualquier otra dirección.
   Nunca se conecta a AWS real.
+- **Una sola conexión a internet.** Al abrir pregunta a GitHub cuál es la última versión, sin enviar
+  nada tuyo. Se apaga en «Acerca de Pulse», y nada se descarga ni se instala sin que lo pidas.
 - **No cambia tu proyecto.** Lee la carpeta que tú elijas y solo escribe un `pulse.config.json` si lo
   exportas. Los valores de los `.env` se ocultan.
 - **Las colas espía son opcionales.** Es lo único que crea en LocalStack sin que lances una acción, y

@@ -88,6 +88,9 @@ Monorepo con pnpm workspaces:
     proyectos recientes, «Abrir carpeta…» y la simulación. Se vuelve a ella con el botón Proyectos
     de la barra de actividad (`homeOpen` en `store/workbench.ts`). `ConfigWizard.tsx` es el
     asistente de configuración (lógica pura en `wizardModel.ts`, `wizardOpen` en el almacén).
+  - `src/features/about/`: «Acerca de Pulse» y las actualizaciones, solo en escritorio (ADR 0017).
+    `updatesStore.ts` copia el estado que cuenta el proceso principal, `aboutText.ts` (puro) lo dice
+    con palabras y `AboutDialog.tsx` lo pinta (`aboutOpen` en el almacén).
   - `src/store/project.ts`: el proyecto abierto y las pestañas centrales, que se gestionan en
     `CenterTabs.tsx`.
   - `src/store/workbench.ts`: estado de la interfaz, guardado en localStorage. Es independiente de
@@ -109,6 +112,10 @@ Monorepo con pnpm workspaces:
     `detect.ts` (puro) saca servicios, puertos, salud, conexiones y endpoint, cada uno con su
     fichero y línea, y `docPorts.ts` (puro) busca en los `.md` el puerto que falte. `stored.ts` guarda en la carpeta de datos la configuración del asistente (el
     `pulse.config.json` del proyecto siempre manda) y la exporta a la raíz (ADR 0014).
+  - `src/main/ipcGuard.ts`: `guardedHandle` registra todos los canales IPC y comprueba el remitente.
+  - `src/main/updates/`: actualizaciones desde las Releases de GitHub (ADR 0017). `service.ts` es
+    `UpdateService`, los pasos sin Electron; `updater.ts` lo une a `electron-updater`; `notes.ts` (puro)
+    pasa las notas de HTML a texto; `prefs.ts` guarda si se busca al abrir, e `ipc.ts`, los canales.
 - `infra/localstack`: arquitectura de ejemplo (EventBridge → SNS → SQS con DLQ → Lambda, más un
   bucket S3 y una programación de Scheduler) que se crea al arrancar LocalStack. Es lo que Pulse observa durante el desarrollo.
 
@@ -139,7 +146,8 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
 ## Reglas del proyecto (no negociables)
 
 1. **Solo local.** El backend solo habla con LocalStack local; `loadConfig` rechaza cualquier
-   endpoint que no sea local. Nunca código que apunte a AWS real.
+   endpoint que no sea local. Nunca código que apunte a AWS real. La única conexión a internet es la
+   de las actualizaciones, en el proceso principal de Electron (ADR 0017).
 2. **El navegador no habla con LocalStack.** Todo pasa por el backend.
 3. **Sin credenciales en el código**, en configuración versionada ni en logs. Se leen del
    entorno (`.env`, que no se sube; plantilla en `.env.example`). La única excepción es el par
@@ -185,7 +193,8 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
    CHANGELOG (lo de «Sin publicar» pasa a `[X.Y.Z]`).
 2. Cuando está en `main`: `git tag vX.Y.Z` sobre ese commit y `git push origin vX.Y.Z`.
 3. El workflow `release.yml` comprueba la etiqueta, compila el instalador de Windows y el
-   `.deb` de Linux y, si salen los dos, crea la Release de GitHub con las notas del CHANGELOG.
+   `.deb` de Linux y, si salen los dos, crea la Release de GitHub con las notas del CHANGELOG y los
+   `latest*.yml` que leen las apps instaladas para actualizarse (ADR 0017).
 
 ## Flujo de trabajo
 
