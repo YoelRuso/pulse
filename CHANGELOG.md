@@ -6,15 +6,26 @@ cambiar la API.
 
 ## [Sin publicar]
 
+## [0.9.0] - 2026-12-24
+
+Pulse llega a Linux con su propio paquete, y el lienzo dice con palabras cómo está cada servicio
+propio: si responde, si falla, si no contesta o si nadie lo comprueba.
+
 ### Añadido
 
 - Paquete `.deb` de la app de escritorio para Debian, Ubuntu y Linux Mint. Cada Release lo publica
-  junto al instalador de Windows (ADR 0004).
-- Icono propio de la app, en Windows y en Linux, en vez del genérico de Electron.
+  junto al instalador de Windows (ADR 0004, #72).
+- Icono propio de la app, en Windows y en Linux, en vez del genérico de Electron (#72).
 - El lienzo dice con palabras si un servicio propio falla, no responde, se está comprobando o no tiene
-  URL de salud, y el que no responde se ve apagado. Las cajas plegadas avisan de los suyos (ADR 0013).
+  URL de salud, y el que no responde se ve apagado. Las cajas plegadas avisan de los suyos (ADR 0013,
+  #73).
 - El asistente de configuración busca en la documentación el puerto de los servicios Spring que no lo
-  fijan en su configuración, y avisa si falta el puerto para comprobar la salud (ADR 0014).
+  fijan en su configuración, y avisa si falta el puerto para comprobar la salud (ADR 0014, #74).
+
+### Corregido
+
+- El asistente propone la URL de salud correcta cuando el actuator de Spring va en su propio puerto
+  (`management.server.port`) (#74).
 
 ## [0.8.0] - 2026-12-12
 
@@ -283,6 +294,8 @@ con contadores en vivo, y acciones contra LocalStack.
 - `pnpm check` hace lo mismo que la CI: formato, lint, tipos, pruebas, build y E2E.
 - Decisiones documentadas en los ADR 0001 a 0009.
 
+[0.9.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.9.0
+[0.8.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.8.0
 [0.7.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.7.0
 [0.6.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.6.0
 [0.5.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.5.0
