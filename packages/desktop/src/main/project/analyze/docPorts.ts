@@ -10,7 +10,7 @@ import type { Evidence } from '@pulse/shared';
 /** Si un documento no tiene esto, no hace falta guardarlo. */
 export const MENTIONS_PORT = /server\.port=|SERVER_PORT=/;
 
-/** `--server.port=8085`, `-Dserver.port=8085` o `SERVER_PORT=8085`. */
+/** `--server.port=8085`, `-Dserver.port=8085` o `SERVER_PORT=8085` (ver `portsOf`). */
 const PORT = /(?:--server\.port=|-Dserver\.port=|\bSERVER_PORT=)(\d{2,5})(?!\d)/g;
 
 /** Los bloques sin lenguaje también suelen ser de consola. Un YAML o un `.env` no lo son. */
@@ -30,9 +30,8 @@ const GRADLE = new RegExp(
 const JAR = new RegExp(
   String.raw`^${ENV}java\s(?:.*\s)?-jar\s+["']?(?:\.\/)?(?:target\/|build\/libs\/)?[^\s/\\"']+\.jar(?=["'\s]|$)`,
 );
-/** Maven y Gradle, con esto, trabajan sobre otra carpeta u otro módulo. */
-const OTHER_MODULE =
-  /\s(?:-pl\S*|--projects|-f|--file|-p|--project-dir|-b|--build-file)(?=[\s=]|$)/;
+/** Maven y Gradle, con esto (y su valor, pegado o no), trabajan sobre otra carpeta u otro módulo. */
+const OTHER_MODULE = /\s(?:-pl|-f|-p|-b|--projects|--file|--project-dir|--build-file)/;
 
 const startsHere = (command: string) =>
   JAR.test(command) ||
@@ -41,6 +40,24 @@ const startsHere = (command: string) =>
 /** Cualquier forma de cambiar de carpeta. La que no es un `cd` sencillo no se intenta seguir. */
 const MOVES = /(?:^|\s)(?:cd|chdir|pushd|popd|sl|set-location|push-location|pop-location)(?=\s|$)/i;
 const SIMPLE_CD = /^cd\s+("[^"]+"|'[^']+'|[^\s"']+)$/;
+
+/** Abre una consola en un contenedor o en otro equipo: lo que sigue ya no se ejecuta aquí. */
+const ELSEWHERE =
+  /^(?:sudo\s+)?(?:(?:ssh|wsl|vagrant\s+ssh)(?=\s|$)|(?:docker|podman|kubectl)\s(?:.*\s)?(?:exec|run\s(?:.*\s)?(?:-[a-z]*[it][a-z]*|--interactive|--tty))(?=\s|$))/;
+
+/**
+ * Los puertos de un comando. `-Dserver.port` es de la máquina virtual en la que se escribe: con
+ * Maven y Gradle la aplicación va en otra, y suelto no le llega; detrás de `-jar`, tampoco.
+ */
+function portsOf(command: string): RegExpMatchArray[] {
+  return [...command.matchAll(PORT)].filter((m) => {
+    if (!m[0].startsWith('-D')) return true;
+    const before = command.slice(0, m.index);
+    return JAR.test(command)
+      ? !/\s-jar\s/.test(before)
+      : /jvmArguments=(?:["'][^"']*|\S*)$/.test(before);
+  });
+}
 
 /** Une una ruta a otra, resolviendo `.` y `..`. `null` si se sale del proyecto. */
 function join(from: string, to: string): string | null {
@@ -110,7 +127,7 @@ export function docPorts(
   const conflicts = new Set<string>();
 
   const note = (dir: string, text: string, command: Command, file: string) => {
-    const matches = [...text.matchAll(PORT)];
+    const matches = portsOf(text);
     const port = Number(matches[0]?.[1]);
     if (!matches[0] || port < 1 || port > 65535) return;
     const known = found.get(dir)?.port ?? port;
@@ -125,40 +142,40 @@ export function docPorts(
   for (const [file, content] of docs) {
     const home = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '';
     for (const commands of shellBlocks(content)) {
-      // Cada bloque es otra terminal, en la carpeta del documento. `null`: no se sabe dónde se está.
-      let cwd: string | null = home;
+      // Cada bloque es otra terminal, en la carpeta del documento. Muchos documentos escriben sus
+      // rutas desde la raíz, estén donde estén, así que el primer `cd` abre las dos posibilidades.
+      // Vacío: no se sabe dónde se está.
+      let at: string[] = [home];
       let moved = false;
       for (const command of commands) {
         // Con un `&` al final va en segundo plano: su `cd` no afecta a lo que sigue.
         const background = /[^&]&$/.test(command.text);
         const text = background ? command.text.slice(0, -1).trim() : command.text;
-        const before: { cwd: string | null; moved: boolean } = { cwd, moved };
+        const before: { at: string[]; moved: boolean } = { at, moved };
         // Subconsolas, tuberías y otros `&`: no se siguen. Si cambian de carpeta, se pierde la pista.
-        if (/[()|]|(^|[^&])&(?!&)/.test(text)) {
+        if (/[()|]|(^|[^&])&(?!&)/.test(text) || (background && text.includes(';'))) {
           if (/\b(?:cd|chdir|pushd|popd|sl|set-location|push-location|pop-location)\b/i.test(text))
-            cwd = null;
+            at = [];
           continue;
         }
         for (const part of text.split(/&&|;/).map((p) => p.trim())) {
-          if (MOVES.test(part)) {
-            const arg: string | undefined = SIMPLE_CD.exec(part)?.[1];
-            const to: string = (arg ?? '').replace(/^["']|["']$/g, '').replace(/\\/g, '/');
-            if (cwd === null || to === '' || /^[/~$%-]|^[A-Za-z]:/.test(to)) cwd = null;
-            else {
-              const next: string | null = join(cwd, to);
-              // Muchos documentos escriben el primer `cd` desde la raíz, estén donde estén.
-              const fromRoot = moved ? null : join('', to);
-              cwd =
-                fromRoot !== null && dirs.has(fromRoot) && !(next !== null && dirs.has(next))
-                  ? fromRoot
-                  : next;
-            }
+          if (ELSEWHERE.test(part)) at = [];
+          else if (MOVES.test(part)) {
+            const to = (SIMPLE_CD.exec(part)?.[1] ?? '')
+              .replace(/^["']|["']$/g, '')
+              .replace(/\\/g, '/');
+            const known = to !== '' && !/^[/~$%-]|^[A-Za-z]:/.test(to);
+            const from = moved || at.length === 0 ? at : [...at, ''];
+            const next = known ? from.map((d) => join(d, to)).filter((d) => d !== null) : [];
+            const service = next.find((d) => dirs.has(d));
+            at = service === undefined ? next : [service];
             moved = true;
-          } else if (cwd !== null && dirs.has(cwd) && startsHere(part)) {
-            note(cwd, part, command, file);
+          } else {
+            const dir = at.find((d) => dirs.has(d));
+            if (dir !== undefined && startsHere(part)) note(dir, part, command, file);
           }
         }
-        if (background) ({ cwd, moved } = before);
+        if (background) ({ at, moved } = before);
       }
     }
   }

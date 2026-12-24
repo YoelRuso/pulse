@@ -161,10 +161,13 @@ function springServices(files: ProjectFiles): Draft[] {
       const valueOf = (key: string) => resolveDefaults(find(key)?.prop.value ?? '') || '';
       const base = valueOf('management.endpoints.web.base-path') || '/actuator';
       // El actuator puede ir en un puerto propio: la salud está ahí, y sin la ruta de la aplicación.
-      const own = find('management.server.port');
+      // Solo el de la configuración base: el de un perfil (producción…) no es el de este equipo.
+      const found = find('management.server.port');
+      const own = found && /^application\./i.test(basename(found.file)) ? found : null;
       const ownPort = own ? Number(resolveDefaults(own.prop.value) || NaN) : NaN;
-      const separate = Number.isInteger(ownPort) && ownPort > 0 && ownPort !== port;
-      if (own && separate) {
+      const valid = Number.isInteger(ownPort) && ownPort > 0;
+      const separate = valid && ownPort !== (port ?? 8080);
+      if (own && valid) {
         port = ownPort;
         evidence.push(proof(own.file, own.prop));
       }

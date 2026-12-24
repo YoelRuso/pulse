@@ -103,7 +103,7 @@ describe('analyzeProject', () => {
   it('la documentación da el puerto que falta, pero no cambia uno que ya se sabe', () => {
     const base = project();
     const run = (dir: string, port: number) =>
-      `\`\`\`bash\ncd services/${dir}\n./mvnw spring-boot:run -Dserver.port=${port}\n\`\`\``;
+      `\`\`\`bash\ncd services/${dir}\nSERVER_PORT=${port} ./mvnw spring-boot:run\n\`\`\``;
     const { services } = analyzeProject({
       ...base,
       texts: new Map([...base.texts, ['services/viajes/pom.xml', POM('viajes')]]),
@@ -115,7 +115,7 @@ describe('analyzeProject', () => {
     expect(viajes!.evidence).toContainEqual({
       file: 'docs/local.md',
       line: 3,
-      text: '-Dserver.port=8083',
+      text: 'SERVER_PORT=8083',
     });
     expect(viajes).not.toHaveProperty('springDir');
     expect(services.find((s) => s.id === 'reservas')!.port).toBe(8081);
@@ -130,9 +130,7 @@ describe('analyzeProject', () => {
           ['viajes/pom.xml', POM('viajes')],
           ['viajes/src/main/resources/application.properties', lines.join('\n')],
         ]),
-        docs: new Map([
-          ['viajes/README.md', '```\n./mvnw spring-boot:run -Dserver.port=8083\n```'],
-        ]),
+        docs: new Map([['viajes/README.md', '```\nSERVER_PORT=8083 ./mvnw spring-boot:run\n```']]),
         truncated: false,
       });
       return { port: services[0]!.port, path: services[0]!.healthPath };
@@ -143,7 +141,28 @@ describe('analyzeProject', () => {
       port: 9090,
       path: '/actuator/health',
     });
+    // El mismo puerto que la aplicación (8080 si no se dice otro) no es uno propio.
+    expect(health(context, 'management.server.port=8080')).toEqual({
+      port: 8080,
+      path: '/api/actuator/health',
+    });
     expect(health('management.server.port=-1').path).toBeNull();
+  });
+
+  it('el puerto del actuator en un perfil no cambia el de este equipo', () => {
+    const dir = 'viajes/src/main/resources';
+    const { services } = analyzeProject({
+      name: 'p',
+      paths: ['viajes/src/main/java/x/ViajesApplication.java'],
+      texts: new Map([
+        ['viajes/pom.xml', POM('viajes')],
+        [`${dir}/application.properties`, 'server.port=8081'],
+        [`${dir}/application-prod.properties`, 'management.server.port=9090'],
+      ]),
+      docs: new Map(),
+      truncated: false,
+    });
+    expect(services[0]).toMatchObject({ port: 8081, healthPath: '/actuator/health' });
   });
 
   it('las bases de datos del compose se proponen sin marcar', () => {

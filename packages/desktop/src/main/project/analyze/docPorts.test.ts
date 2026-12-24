@@ -52,10 +52,22 @@ describe('docPorts', () => {
     ],
     ['Gradle', "./gradlew bootRun --args='--server.port=8083'"],
     ['el jar de la carpeta', 'java -Xmx256m -jar target/viajes.jar --server.port=8083'],
-    ['con el símbolo de la consola', '$ mvn spring-boot:run -Dserver.port=8083'],
+    ['la opción de la máquina virtual', 'java -Dserver.port=8083 -jar target/viajes.jar'],
+    [
+      'la opción de la máquina virtual, con Maven',
+      './mvnw spring-boot:run -Dspring-boot.run.jvmArguments="-Xmx256m -Dserver.port=8083"',
+    ],
+    ['con el símbolo de la consola', '$ SERVER_PORT=8083 mvn spring-boot:run'],
     ['en segundo plano', `${run(8083)} &`],
   ])('entiende %s', (_name, command) => {
     expect(ports({ 'src/services/viajes/README.md': block(command) })).toEqual({
+      'src/services/viajes': 8083,
+    });
+  });
+
+  it('levantar antes un contenedor no molesta', () => {
+    const doc = block('docker compose up -d', 'docker run -d -p 5432:5432 postgres', run(8083));
+    expect(ports({ 'src/services/viajes/README.md': doc })).toEqual({
       'src/services/viajes': 8083,
     });
   });
@@ -91,6 +103,9 @@ describe('docPorts', () => {
     expect(
       ports({ 'a.md': block('cd back', 'cd pagos', run(8086)) }, ['pagos', 'back/pagos']),
     ).toEqual({ 'back/pagos': 8086 });
+    expect(ports({ 'docs/a.md': block('cd src/services', 'cd viajes', run(8083)) })).toEqual({
+      'src/services/viajes': 8083,
+    });
     // Sin `cd`, un comando de `docs/` no se atribuye al servicio de la raíz.
     expect(ports({ 'docs/a.md': block(run(8086)) }, [''])).toEqual({});
     expect(ports({ 'README.md': block(run(8086)) }, [''])).toEqual({ '': 8086 });
@@ -127,14 +142,23 @@ describe('docPorts', () => {
       'un contenedor en varias líneas de PowerShell',
       fenced('powershell', 'docker run `', '-e SERVER_PORT=8080 `', '-p 9000:8080 viajes'),
     ],
-    ['otro módulo de Maven', block('./mvnw -pl ../otro spring-boot:run -Dserver.port=8083')],
+    ['otro módulo de Maven', block(`SERVER_PORT=8083 ./mvnw -pl ../otro spring-boot:run`)],
+    ['otro proyecto, con la opción pegada', block(`${run(8086)} -f../pagos/pom.xml`)],
+    ['una opción que se queda en Maven', block('./mvnw spring-boot:run -Dserver.port=8083')],
+    ['una opción detrás del jar', block('java -jar target/v.jar -Dserver.port=8083')],
+    [
+      'lo que sigue a un `cd` antes de `;`',
+      block('cd ../pagos; ./mvnw spring-boot:run &', run(8086)),
+    ],
+    [
+      'lo que se ejecuta dentro de un contenedor',
+      block('docker compose exec viajes bash', 'java -jar app.jar --server.port=8080'),
+    ],
+    ['lo que se ejecuta en otro equipo', block('ssh servidor', run(8083))],
     ['otro módulo de Gradle', block('./gradlew :otro:bootRun --args="--server.port=8083"')],
     ['el jar de otra carpeta', block('java -jar ../pagos/target/p.jar --server.port=8086')],
     ['unas pruebas', block('./mvnw verify -Dserver.port=9999')],
-    [
-      'dos puertos en un comando',
-      block('SERVER_PORT=1111 ./mvnw spring-boot:run -Dserver.port=2222'),
-    ],
+    ['dos puertos en un comando', block('SERVER_PORT=1111 java -jar v.jar --server.port=2222')],
   ])('no cuenta %s', (_name, doc) => {
     expect(ports({ 'src/services/viajes/README.md': doc })).toEqual({});
   });

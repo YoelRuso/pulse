@@ -192,10 +192,7 @@ test('el asistente saca el puerto de la documentación y avisa del que falta', a
     await put(`${name}/pom.xml`, '<a>spring-boot-starter-actuator</a>');
     await put(`${name}/src/main/java/${name}/App.java`, 'class App {}');
   }
-  await put(
-    'docs/local.md',
-    '```bash\ncd viajes\n./mvnw spring-boot:run -Dserver.port=8083\n```\n',
-  );
+  await put('docs/local.md', '```bash\ncd viajes\nSERVER_PORT=8083 ./mvnw spring-boot:run\n```\n');
 
   const page = await app.firstWindow();
   await page
