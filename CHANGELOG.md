@@ -16,6 +16,10 @@ cambiar la API.
 
 - El instalador ya no lleva los mapas de código.
 
+### Seguridad
+
+- Los valores comentados de un `.env` (`# CLAVE=valor`) también se ocultan al verlo en Archivos.
+
 ## [0.9.0] - 2026-12-24
 
 Pulse llega a Linux con su propio paquete, y el lienzo dice con palabras cómo está cada servicio

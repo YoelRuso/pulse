@@ -11,8 +11,8 @@ Solo se corrige la última versión publicada.
 
 ## Qué protege Pulse
 
-- El backend escucha solo en `127.0.0.1`, rechaza cualquier `Host` u `Origin` que no sea local y solo
-  acepta direcciones locales de LocalStack.
+- El backend escucha solo en `127.0.0.1`, rechaza cualquier `Host` que no sea local y solo acepta
+  direcciones locales de LocalStack. Lo que cambia algo exige además un `Origin` local.
 - La ventana no tiene acceso a Node. Lee la carpeta que eliges a través de canales validados, sin
   salir de ella, y los valores de los `.env` llegan ocultos.
 

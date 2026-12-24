@@ -60,11 +60,13 @@ Hace falta Node 24, pnpm y Docker.
 
 ```bash
 pnpm install
-cp .env.example .env   # y pon tu token de LocalStack, si tu versión lo pide
+cp .env.example .env   # y pon en él tu LOCALSTACK_AUTH_TOKEN
 pnpm infra:up          # LocalStack con una arquitectura de ejemplo
 pnpm dev               # http://localhost:5173
 pnpm demo:order        # publica un pedido y míralo pasar
 ```
+
+El token sale de tu cuenta en [app.localstack.cloud](https://app.localstack.cloud); el `.env` no se sube.
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): cómo proponer cambios.
 - [docs/design.md](docs/design.md): el diseño. [docs/decisions/](docs/decisions/): las decisiones.

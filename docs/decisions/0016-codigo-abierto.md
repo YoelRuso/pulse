@@ -13,8 +13,9 @@ repositorio privado una app no puede buscar sus actualizaciones sin repartir un 
 
 1. **El repositorio pasa a ser público, con licencia MIT.** Es la más sencilla, y compatible con las
    dependencias.
-2. **Se conserva el historial.** Antes de abrirlo se revisó entero en busca de claves y datos
-   personales. Reescribirlo rompería las etiquetas y los enlaces a los PR.
+2. **Se conserva el historial.** Antes de abrirlo se revisó entero en busca de claves: no
+   hay ninguna. Los commits antiguos llevan el correo personal del autor, que lo acepta; los nuevos,
+   el anónimo de GitHub. Reescribirlo rompería las etiquetas y los enlaces a los PR.
 3. **El README es para quien llega de fuera.** El diseño, que estaba ahí, pasa a `docs/design.md`.
 4. **El instalador lleva las licencias.** `packages/desktop/scripts/notices.mjs` junta las de las
    dependencias al empaquetar, y van con la de Pulse en la carpeta de recursos de la app.
