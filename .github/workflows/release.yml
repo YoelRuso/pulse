@@ -1,5 +1,6 @@
 # Publicar una versión (ADR 0012): al subir una etiqueta `vX.Y.Z` desde `main`, compila el
-# instalador de Windows y crea la Release de GitHub con las notas de esa versión del CHANGELOG.
+# instalador de Windows y el paquete de Linux y, si salen los dos, crea la Release de GitHub con las
+# notas de esa versión del CHANGELOG.
 name: Publicación
 
 on:
@@ -7,18 +8,15 @@ on:
     tags: ['v*.*.*']
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  installer:
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
+  verify:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,18 +34,58 @@ jobs:
           awk -v v="${GITHUB_REF_NAME#v}" 'index($0, "## [" v "]") == 1 {f=1; next} f && /^## \[/ {exit} f' \
             CHANGELOG.md | sed '/./,$!d' > notes.md
           [ -s notes.md ] || { echo "::error::El CHANGELOG no tiene la sección [${GITHUB_REF_NAME#v}]"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: error
+
+  # Cada instalador se compila en su sistema, a la vez.
+  installer:
+    needs: verify
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            file: '*.exe'
+          - os: ubuntu-latest
+            file: '*.deb'
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # El instalador sin firmar, como hasta ahora (ADR 0004). `--publish never`: la Release la crea
-      # el paso siguiente, no electron-builder.
+      # Sin firmar, como hasta ahora (ADR 0004). `--publish never`: la Release la crea el último
+      # trabajo, no electron-builder.
       - run: pnpm desktop:dist --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.os }}
+          path: packages/desktop/release/${{ matrix.file }}
+          if-no-files-found: error
+
+  release:
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: notes
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          path: installers
+          merge-multiple: true
       - name: Release en GitHub
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" packages/desktop/release/*.exe \
+          gh release create "$GITHUB_REF_NAME" installers/* \
             --title "Pulse ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag

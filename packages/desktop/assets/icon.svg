@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <!-- El logo de la cabecera (AppHeader) sobre el fondo del panel. icon.png sale de aquí. -->
+  <rect x="24" y="24" width="464" height="464" rx="104" fill="#12161c" stroke="#2a313c" stroke-width="8" />
+  <g transform="translate(74 74) scale(13)" stroke="#58a6ff" stroke-width="2.2" stroke-linecap="round">
+    <circle cx="6" cy="14" r="3" />
+    <circle cx="22" cy="7" r="3" />
+    <circle cx="22" cy="21" r="3" />
+    <path d="M9 13l10-5M9 15l10 5" />
+  </g>
+</svg>

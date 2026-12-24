@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "description": "Pulse como aplicación de escritorio",
+  "homepage": "https://github.com/YoelRuso/pulse",
+  "desktopName": "pulse-desktop.desktop",
   "main": "dist/main.cjs",
   "scripts": {
     "dev": "tsup --watch --onSuccess \"electron . --dev\"",
