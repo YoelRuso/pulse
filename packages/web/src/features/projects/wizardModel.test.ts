@@ -1,6 +1,13 @@
 import { ProjectConfig, type ProjectAnalysis } from '@pulse/shared';
 import { describe, expect, it } from 'vitest';
-import { buildConfig, edgeAvailable, healthUrl, initialDraft, splitHealth } from './wizardModel.js';
+import {
+  buildConfig,
+  edgeAvailable,
+  healthProblem,
+  healthUrl,
+  initialDraft,
+  splitHealth,
+} from './wizardModel.js';
 
 const proof = { file: 'a/application.properties', line: 1, text: 'x' };
 
@@ -145,4 +152,22 @@ it('healthUrl solo con puerto válido y ruta', () => {
 it('splitHealth tolera lo que no es una URL', () => {
   expect(splitHealth('no es url')).toEqual({ port: '', healthPath: '' });
   expect(splitHealth(undefined)).toEqual({ port: '', healthPath: '' });
+});
+
+describe('healthProblem', () => {
+  const service = { include: true, port: '8085', healthPath: '/actuator/health' };
+
+  it('con puerto y ruta no hay nada que avisar', () => {
+    expect(healthProblem(service)).toBeNull();
+  });
+
+  it('avisa si hay ruta de salud y el puerto falta o no vale', () => {
+    expect(healthProblem({ ...service, port: ' ' })).toMatch(/Falta el puerto/);
+    expect(healthProblem({ ...service, port: '80a' })).toMatch(/no es válido/);
+  });
+
+  it('sin ruta de salud, o sin incluir el servicio, el puerto da igual', () => {
+    expect(healthProblem({ ...service, port: '', healthPath: '' })).toBeNull();
+    expect(healthProblem({ ...service, port: '', include: false })).toBeNull();
+  });
 });

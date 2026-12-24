@@ -13,6 +13,8 @@ cambiar la API.
 - Icono propio de la app, en Windows y en Linux, en vez del genérico de Electron.
 - El lienzo dice con palabras si un servicio propio falla, no responde, se está comprobando o no tiene
   URL de salud, y el que no responde se ve apagado. Las cajas plegadas avisan de los suyos (ADR 0013).
+- El asistente de configuración busca en la documentación el puerto de los servicios Spring que no lo
+  fijan en su configuración, y avisa si falta el puerto para comprobar la salud (ADR 0014).
 
 ## [0.8.0] - 2026-12-12
 

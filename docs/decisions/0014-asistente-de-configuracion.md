@@ -19,7 +19,7 @@ leer no cambia nada del proyecto observado.
    `ProjectAccess`, con las mismas guardas que la pestaña Archivos:
    - no sale de la carpeta elegida;
    - los `.env` se descartan y las claves no se leen;
-   - solo lee ficheros de configuración;
+   - solo lee ficheros de configuración y, si hay servicios Spring, la documentación (punto 6);
    - se salta dependencias y compilados;
    - tiene límites de tamaño.
 
@@ -48,6 +48,21 @@ leer no cambia nada del proyecto observado.
 
    El resultado del análisis también se valida con el esquema antes de salir del proceso
    principal.
+
+6. **El puerto, también de la documentación** (añadido el 2026-12-24). Muchos servicios no fijan
+   `server.port`: lo reciben al arrancar, y solo está escrito en el comando de un README. Sin puerto
+   no hay URL de salud, y el servicio queda sin comprobar.
+   - Solo cuentan los comandos de los bloques de consola de los `.md` que arrancan un servicio Spring
+     (Maven, Gradle o su `.jar`) en su propia carpeta, con `--server.port`, `-Dserver.port` o
+     `SERVER_PORT`. Lo que no se entiende entero (contenedores, subconsolas, otros módulos) no cuenta:
+     un puerto equivocado es peor que ninguno.
+   - Es el último recurso: el código, la configuración y el compose mandan, porque un documento
+     puede estar viejo.
+   - Si dos documentos dan puertos distintos, se deja vacío.
+   - La prueba enseña solo el trozo del puerto, no la línea entera: ahí puede haber una clave.
+   - Los `.md` tienen su propio límite de lectura, para no dejar sin leer la configuración.
+
+   Si aun así falta el puerto, el asistente lo avisa junto al servicio.
 
 ## Consecuencias
 

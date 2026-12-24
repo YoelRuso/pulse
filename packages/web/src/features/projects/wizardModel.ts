@@ -154,6 +154,19 @@ export function healthUrl(service: Pick<ServiceDraft, 'port' | 'healthPath'>): s
 }
 
 /**
+ * Por qué no se va a comprobar la salud de un servicio que tiene ruta para ello. Sin este aviso, el
+ * servicio se guardaría sin URL y nadie sabría por qué.
+ */
+export function healthProblem(
+  service: Pick<ServiceDraft, 'include' | 'port' | 'healthPath'>,
+): string | null {
+  if (!service.include || service.healthPath.trim() === '' || healthUrl(service)) return null;
+  return service.port.trim() === ''
+    ? 'Falta el puerto para comprobar la salud.'
+    : 'El puerto no es válido: no se comprobará la salud.';
+}
+
+/**
  * El `pulse.config.json` del borrador. Lo que el asistente no edita (nombre, `include`, dominios,
  * correlación) se conserva de la configuración previa.
  */
