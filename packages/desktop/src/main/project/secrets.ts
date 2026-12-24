@@ -17,8 +17,12 @@ export function isSecretFile(name: string): boolean {
 
 const ASSIGNMENT = /^(\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_.-]*\s*=\s*)(.*)$/;
 
+/** Una asignación dentro de un comentario: a menudo es una clave vieja, o desactivada un rato. */
+const COMMENTED = /^(\s*#[^=]*=\s*)(\S.*)$/;
+
 /**
- * Oculta los valores de un `.env` y conserva los nombres y los comentarios. Cualquier línea que no
+ * Oculta los valores de un `.env`, también los comentados, y conserva los nombres y el resto de
+ * comentarios. Cualquier línea que no
  * sea una asignación, un comentario o una línea en blanco (por ejemplo, la continuación de un
  * valor entre comillas de varias líneas) se oculta entera: ante la duda, no se muestra.
  */
@@ -28,7 +32,13 @@ export function maskEnv(text: string): { content: string; masked: boolean } {
   const out = lines.map((line) => {
     if (line === '\n' || line === '\r\n') return line;
     const trimmed = line.trim();
-    if (trimmed === '' || trimmed.startsWith('#')) return line;
+    if (trimmed === '') return line;
+    if (trimmed.startsWith('#')) {
+      const comment = COMMENTED.exec(line);
+      if (!comment) return line;
+      masked = true;
+      return `${comment[1] ?? ''}${MASK}`;
+    }
     const m = ASSIGNMENT.exec(line);
     if (m) {
       const value = m[2] ?? '';

@@ -15,7 +15,7 @@ que se levante con un comando. El desarrollo se hace en Windows.
   un tópico SNS que reparte a dos colas SQS; una de ellas tiene DLQ y la consume una Lambda
   que falla a propósito con los pedidos marcados (`pnpm demo:order fail`).
 - **Pulse se ejecuta fuera de Docker** (`pnpm dev`) mientras se desarrolla.
-- Más adelante, una **imagen Docker de Pulse** para distribuirlo (README, sección 7).
+- Más adelante, una **imagen Docker de Pulse** para distribuirlo. (Descartada: se distribuye como app de escritorio, ADR 0004.)
 
 ## Alternativas descartadas
 

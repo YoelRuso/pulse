@@ -1,5 +1,5 @@
 // Funciones Lambda, lo que las dispara (cola, stream o tabla → Lambda) y adónde mandan el
-// resultado de una invocación asíncrona (Lambda → destino) (README, sección 3).
+// resultado de una invocación asíncrona (Lambda → destino) (docs/design.md, sección 3).
 import {
   paginateListEventSourceMappings,
   paginateListFunctionEventInvokeConfigs,

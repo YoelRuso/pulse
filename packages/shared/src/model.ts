@@ -1,4 +1,4 @@
-// Modelo de datos compartido entre el backend y el front (README, sección 6).
+// Modelo de datos compartido entre el backend y el front (docs/design.md, sección 6).
 // Los esquemas Zod validan lo que llega por la red; los tipos se derivan de ellos.
 import { z } from 'zod';
 

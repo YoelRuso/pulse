@@ -1,4 +1,4 @@
-// Tópicos SNS y sus suscripciones: tópico → cola, Lambda o URL (README, sección 3).
+// Tópicos SNS y sus suscripciones: tópico → cola, Lambda o URL (docs/design.md, sección 3).
 import {
   paginateListSubscriptions,
   paginateListTopics,

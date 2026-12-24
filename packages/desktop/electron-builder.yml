@@ -2,6 +2,7 @@
 # su sistema. Ver ADR 0004.
 appId: dev.pulse.app
 productName: Pulse
+copyright: Copyright © 2026 Joel Morera Apaza
 directories:
   output: release
   buildResources: assets
@@ -9,11 +10,18 @@ icon: assets/icon.png
 # tsup lo empaqueta todo en dist: el instalador no necesita node_modules.
 files:
   - dist/**
+  # Los mapas de código pesan el doble que la app y solo sirven para depurar.
+  - '!dist/**/*.map'
+  - '!dist/THIRD-PARTY-NOTICES.txt'
   - package.json
 # El front compilado se sirve desde el backend embebido.
 extraResources:
   - from: ../web/dist
     to: web
+  - from: ../../LICENSE
+    to: LICENSE.txt
+  - from: dist/THIRD-PARTY-NOTICES.txt
+    to: THIRD-PARTY-NOTICES.txt
 win:
   target: nsis
 nsis:

@@ -4,13 +4,15 @@
   "private": true,
   "type": "module",
   "description": "Pulse como aplicación de escritorio",
+  "license": "MIT",
+  "author": "Joel Morera Apaza",
   "homepage": "https://github.com/YoelRuso/pulse",
   "desktopName": "pulse-desktop.desktop",
   "main": "dist/main.cjs",
   "scripts": {
     "dev": "tsup --watch --onSuccess \"electron . --dev\"",
     "build": "tsup",
-    "dist": "pnpm --filter @pulse/web build && tsup && electron-builder --config electron-builder.yml",
+    "dist": "pnpm --filter @pulse/web build && tsup && node scripts/notices.mjs && electron-builder --config electron-builder.yml",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --dir src",
     "test:e2e": "playwright test"

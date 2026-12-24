@@ -1,5 +1,5 @@
 // Buses de EventBridge y sus reglas: bus → destino si la regla filtra eventos, y una
-// programación → destino si la regla se dispara por tiempo (README, sección 3).
+// programación → destino si la regla se dispara por tiempo (docs/design.md, sección 3).
 import {
   ListEventBusesCommand,
   ListRulesCommand,

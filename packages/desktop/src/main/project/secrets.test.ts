@@ -40,6 +40,16 @@ describe('maskEnv', () => {
     expect(content).not.toContain('MIIE');
   });
 
+  it('oculta también los valores comentados', () => {
+    const { content, masked } = maskEnv(
+      '# TOKEN=abc\n  #export CLAVE = "def"\n# la vieja: OTRA=ghi=\n# VACIA=\n',
+    );
+    expect(content).toBe(
+      `# TOKEN=${MASK}\n  #export CLAVE = ${MASK}\n# la vieja: OTRA=${MASK}\n# VACIA=\n`,
+    );
+    expect(masked).toBe(true);
+  });
+
   it('sin valores no marca nada como oculto', () => {
     expect(maskEnv('# solo comentarios\n')).toEqual({
       content: '# solo comentarios\n',

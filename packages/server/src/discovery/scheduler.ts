@@ -1,4 +1,4 @@
-// Programaciones de EventBridge Scheduler: programación → destino (README, sección 3).
+// Programaciones de EventBridge Scheduler: programación → destino (docs/design.md, sección 3).
 import {
   paginateListSchedules,
   type ScheduleSummary,

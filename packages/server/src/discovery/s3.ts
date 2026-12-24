@@ -1,4 +1,4 @@
-// Buckets S3 y sus notificaciones: bucket → cola, tópico o Lambda (README, sección 3).
+// Buckets S3 y sus notificaciones: bucket → cola, tópico o Lambda (docs/design.md, sección 3).
 import {
   GetBucketNotificationConfigurationCommand,
   paginateListBuckets,

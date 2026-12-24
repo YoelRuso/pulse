@@ -8,7 +8,7 @@
 Lo descubierto en LocalStack no siempre basta. Con UrbanMove, el identificador de correlación no
 tiene uno de los nombres que Pulse busca (`correlationId`, `traceId`…). Algunos recursos ya no
 interesan, y el dominio deducido a veces no coincide con el que tiene el equipo en la cabeza. El
-README ya proponía un fichero en la raíz del proyecto observado (sección 5).
+diseño (`docs/design.md`) ya proponía un fichero en la raíz del proyecto observado (sección 5).
 
 Ese fichero viene del proyecto, no de Pulse. Hay que tratarlo como una entrada no fiable: no puede
 servir para que Pulse mire AWS real, ni para que la ventana llegue al disco por un camino nuevo.

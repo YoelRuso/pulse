@@ -9,7 +9,7 @@ El Nivel 2 tiene que pintar la arquitectura real de un proyecto sin configurar n
 servir con cualquier proyecto que use LocalStack, se haya creado la arquitectura como se haya
 creado: scripts de arranque, Terraform con `tflocal`, CDK, SAM, Serverless o a mano.
 
-El README (sección 4) dejaba pendiente qué fuentes de observación entran primero.
+El documento de diseño (`docs/design.md`, sección 4) dejaba pendiente qué fuentes de observación entran primero.
 
 ## Decisión
 

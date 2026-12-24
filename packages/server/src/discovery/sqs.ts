@@ -1,4 +1,4 @@
-// Colas SQS y su cola de mensajes fallidos: cola → DLQ (README, sección 3).
+// Colas SQS y su cola de mensajes fallidos: cola → DLQ (docs/design.md, sección 3).
 import {
   GetQueueAttributesCommand,
   paginateListQueues,

@@ -4,7 +4,7 @@ import { z } from 'zod';
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', 'localstack']);
 
 /**
- * Principio 2 del README: solo local, nunca contra AWS real. Devuelve el origen del endpoint
+ * Principio 2 de docs/design.md: solo local, nunca contra AWS real. Devuelve el origen del endpoint
  * (sin ruta ni usuario) o lanza un error que se puede enseñar a quien lo escribió.
  */
 export function parseLocalEndpoint(value: string): string {
