@@ -128,7 +128,7 @@ LocalStack corre en Docker (`docker-compose.yml`, versión fijada); Pulse corre 
 | `pnpm check`                                     | Formato, lint, tipos, pruebas, build y E2E: lo mismo que la CI         |
 | `pnpm test`                                      | Pruebas de todos los paquetes (Vitest)                                 |
 | `pnpm dev:desktop`                               | App de escritorio contra el Vite del front (recarga en caliente)       |
-| `pnpm desktop:dist`                              | Genera el instalador de Windows en `packages/desktop/release/`         |
+| `pnpm desktop:dist`                              | Instalador del sistema actual en `packages/desktop/release/`           |
 | `pnpm test:e2e`                                  | E2E del front (Chromium) y del escritorio (Electron), con Playwright   |
 | `pnpm typecheck`                                 | Comprobación de tipos de todos los paquetes                            |
 | `pnpm format`                                    | Formatea todo con Prettier                                             |
@@ -183,8 +183,8 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
 1. PR `chore(release): X.Y.Z`: sube la versión de los `package.json` y pone fecha a la sección del
    CHANGELOG (lo de «Sin publicar» pasa a `[X.Y.Z]`).
 2. Cuando está en `main`: `git tag vX.Y.Z` sobre ese commit y `git push origin vX.Y.Z`.
-3. El workflow `release.yml` comprueba la etiqueta, compila el instalador de Windows y crea la
-   Release de GitHub con las notas del CHANGELOG.
+3. El workflow `release.yml` comprueba la etiqueta, compila el instalador de Windows y el
+   `.deb` de Linux y, si salen los dos, crea la Release de GitHub con las notas del CHANGELOG.
 
 ## Flujo de trabajo
 

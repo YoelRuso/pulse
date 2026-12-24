@@ -47,4 +47,7 @@ navegador no lo da. La versión web, solo con la simulación, se mantiene como d
   instalador.
 - Abrir proyectos, leer archivos y logs llegarán por IPC con canales explícitos, limitados a la
   carpeta que elija el usuario.
-- macOS, Linux, la firma del código y las actualizaciones automáticas quedan fuera por ahora.
+- **Linux** (añadido el 2026-12-24): electron-builder genera también un paquete `.deb` para Debian,
+  Ubuntu y Mint. No necesita cambios en la app y usa la barra de título del sistema. El AppImage
+  queda fuera por ahora.
+- macOS, la firma del código y las actualizaciones automáticas quedan fuera por ahora.

@@ -6,6 +6,12 @@ cambiar la API.
 
 ## [Sin publicar]
 
+### Añadido
+
+- Paquete `.deb` de la app de escritorio para Debian, Ubuntu y Linux Mint. Cada Release lo publica
+  junto al instalador de Windows (ADR 0004).
+- Icono propio de la app, en Windows y en Linux, en vez del genérico de Electron.
+
 ## [0.8.0] - 2026-12-12
 
 Modo borrador para bocetar nodos y conexiones a mano sobre el lienzo, controles de reproducción e

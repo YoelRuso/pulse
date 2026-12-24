@@ -1,8 +1,11 @@
-# Instalador de Windows (NSIS, sin firmar por ahora). Ver ADR 0004.
+# Instalador de Windows (NSIS) y paquete `.deb` de Linux, sin firmar por ahora. Cada uno se genera en
+# su sistema. Ver ADR 0004.
 appId: dev.pulse.app
 productName: Pulse
 directories:
   output: release
+  buildResources: assets
+icon: assets/icon.png
 # tsup lo empaqueta todo en dist: el instalador no necesita node_modules.
 files:
   - dist/**
@@ -16,6 +19,17 @@ win:
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
+linux:
+  target: deb
+  category: Development
+  executableName: pulse-desktop
+  # Con `desktopName` (package.json), el escritorio asocia la ventana con su lanzador y su icono.
+  syncDesktopName: true
+  maintainer: YoelRuso <116205447+YoelRuso@users.noreply.github.com>
+deb:
+  packageName: pulse-desktop
+  # Sin nombre fijo se usa el del paquete, `@pulse/desktop`, y la barra rompe la ruta del fichero.
+  artifactName: Pulse-${version}-${arch}.${ext}
 # Fusibles de Electron: se apaga lo que la app no usa.
 electronFuses:
   runAsNode: false
