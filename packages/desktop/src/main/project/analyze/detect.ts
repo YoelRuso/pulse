@@ -158,11 +158,22 @@ function springServices(files: ProjectFiles): Draft[] {
 
     let healthPath: string | null = null;
     if (build.includes('spring-boot-starter-actuator')) {
-      const base =
-        resolveDefaults(find('management.endpoints.web.base-path')?.prop.value ?? '') ||
-        '/actuator';
-      const context = resolveDefaults(find('server.servlet.context-path')?.prop.value ?? '') || '';
-      healthPath = `${context.replace(/\/$/, '')}${base}/health`.replace(/\/{2,}/g, '/');
+      const valueOf = (key: string) => resolveDefaults(find(key)?.prop.value ?? '') || '';
+      const base = valueOf('management.endpoints.web.base-path') || '/actuator';
+      // El actuator puede ir en un puerto propio: la salud está ahí, y sin la ruta de la aplicación.
+      const own = find('management.server.port');
+      const ownPort = own ? Number(resolveDefaults(own.prop.value) || NaN) : NaN;
+      const separate = Number.isInteger(ownPort) && ownPort > 0 && ownPort !== port;
+      if (own && separate) {
+        port = ownPort;
+        evidence.push(proof(own.file, own.prop));
+      }
+      const context = valueOf(
+        separate ? 'management.server.base-path' : 'server.servlet.context-path',
+      );
+      // Con -1 no se publica por HTTP.
+      if (ownPort !== -1)
+        healthPath = `${context.replace(/\/$/, '')}${base}/health`.replace(/\/{2,}/g, '/');
       evidence.push(lineOf(buildFile, build, 'spring-boot-starter-actuator'));
     }
 

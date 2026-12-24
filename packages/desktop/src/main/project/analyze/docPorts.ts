@@ -1,22 +1,46 @@
 // El puerto de un servicio según la documentación del proyecto. Muchos equipos no lo fijan en la
 // configuración: lo pasan al arrancar, y solo queda escrito en el comando de un README. Puro.
 //
-// Solo cuentan los comandos de los bloques de código, y solo los que se ejecutan en la carpeta de
-// un servicio conocido (por su `cd`, o porque el documento está en ella). Si dos documentos dan
-// puertos distintos para el mismo servicio, no se elige ninguno.
+// Un puerto equivocado es peor que ninguno, así que solo se acepta lo que se entiende entero: un
+// comando que arranca el servicio de la carpeta en la que se ejecuta, dentro de un bloque de
+// código de consola. Lo demás (contenedores, subconsolas, otros módulos, pruebas) no cuenta, y si
+// dos documentos dan puertos distintos para el mismo servicio no se elige ninguno.
 import type { Evidence } from '@pulse/shared';
 
 /** Si un documento no tiene esto, no hace falta guardarlo. */
 export const MENTIONS_PORT = /server\.port=|SERVER_PORT=/;
 
 /** `--server.port=8085`, `-Dserver.port=8085` o `SERVER_PORT=8085`. */
-const PORT = /(?:--server\.port=|-Dserver\.port=|\bSERVER_PORT=)(\d{2,5})(?!\d)/;
+const PORT = /(?:--server\.port=|-Dserver\.port=|\bSERVER_PORT=)(\d{2,5})(?!\d)/g;
 
-/**
- * Comandos cuyo puerto no es el de la carpeta en la que se ejecutan: `docker` publica el suyo con
- * `-p`, y Maven con `-pl` o `-f` arranca otro módulo.
- */
-const ELSEWHERE = /\bdocker\b|\s(?:-pl|--projects|-f|--file)[\s=]/;
+/** Los bloques sin lenguaje también suelen ser de consola. Un YAML o un `.env` no lo son. */
+const SHELLS =
+  /^(|bash|sh|shell|zsh|fish|console|terminal|shell-?session|powershell|pwsh|ps1?|cmd|bat|batch)$/i;
+
+/** Variables delante del comando (`CLAVE=valor ./mvnw …`), con sus comillas. */
+const ENV = String.raw`(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"'])*\s+)*`;
+const TOOL = String.raw`(?:\.[\\/])?`;
+const MAVEN = new RegExp(
+  String.raw`^${ENV}${TOOL}mvnw?(?:\.cmd)?\s(?:.*\s)?spring-boot:(?:run|test-run|start)(?=\s|$)`,
+);
+const GRADLE = new RegExp(
+  String.raw`^${ENV}${TOOL}gradlew?(?:\.bat)?\s(?:.*\s)?boot(?:Test)?Run(?=\s|$)`,
+);
+/** Solo un `.jar` de la propia carpeta: el de `../otro/target` es otro servicio. */
+const JAR = new RegExp(
+  String.raw`^${ENV}java\s(?:.*\s)?-jar\s+["']?(?:\.\/)?(?:target\/|build\/libs\/)?[^\s/\\"']+\.jar(?=["'\s]|$)`,
+);
+/** Maven y Gradle, con esto, trabajan sobre otra carpeta u otro módulo. */
+const OTHER_MODULE =
+  /\s(?:-pl\S*|--projects|-f|--file|-p|--project-dir|-b|--build-file)(?=[\s=]|$)/;
+
+const startsHere = (command: string) =>
+  JAR.test(command) ||
+  ((MAVEN.test(command) || GRADLE.test(command)) && !OTHER_MODULE.test(command));
+
+/** Cualquier forma de cambiar de carpeta. La que no es un `cd` sencillo no se intenta seguir. */
+const MOVES = /(?:^|\s)(?:cd|chdir|pushd|popd|sl|set-location|push-location|pop-location)(?=\s|$)/i;
+const SIMPLE_CD = /^cd\s+("[^"]+"|'[^']+'|[^\s"']+)$/;
 
 /** Une una ruta a otra, resolviendo `.` y `..`. `null` si se sale del proyecto. */
 function join(from: string, to: string): string | null {
@@ -29,43 +53,49 @@ function join(from: string, to: string): string | null {
   return out.join('/');
 }
 
-/** Las órdenes de los bloques de código, con las líneas que acaban en `\` ya unidas. */
-function commands(content: string): { block: number; lines: { n: number; text: string }[] }[] {
-  const out: { block: number; lines: { n: number; text: string }[] }[] = [];
+interface Command {
+  text: string;
+  /** Las líneas que ocupa, para decir en cuál está el puerto. */
+  lines: { n: number; text: string }[];
+}
+
+/** Los bloques de consola de un documento, cada uno con sus comandos. */
+function shellBlocks(content: string): Command[][] {
+  const blocks: Command[][] = [];
   let fence: string | null = null;
-  let block = 0;
-  let open = false;
+  let commands: Command[] | null = null;
+  let open: Command | null = null;
   content.split(/\r?\n/).forEach((raw, i) => {
-    const text = raw.trim();
-    const mark = /^(`{3,}|~{3,})/.exec(text)?.[1];
+    const line = raw.trim();
+    const mark = /^(`{3,}|~{3,})\s*([^\s`{]*)/.exec(line);
     if (fence === null) {
-      if (mark) {
-        fence = mark;
-        block++;
-        open = false;
-      }
+      if (!mark) return;
+      fence = mark[1]!;
+      commands = SHELLS.test(mark[2]!) ? [] : null;
+      if (commands) blocks.push(commands);
+      open = null;
       return;
     }
-    if (mark?.startsWith(fence) && text === mark) {
+    if (mark && line === mark[1] && line.startsWith(fence)) {
       fence = null;
       return;
     }
-    if (!open && (text === '' || text.startsWith('#'))) return;
-    const line = { n: i + 1, text: text.replace(/\\$/, '') };
-    if (open) out.at(-1)!.lines.push(line);
-    else out.push({ block, lines: [line] });
-    open = text.endsWith('\\');
+    if (!commands) return;
+    // Sin el símbolo de la consola ni los comentarios.
+    const text = line.replace(/^[$>]\s+/, '').replace(/(^|\s)#.*$/, '');
+    // `\` en bash, `` ` `` en PowerShell y `^` en cmd: el comando sigue en la línea siguiente.
+    const more = /[\\`^]$/.test(text);
+    const piece = { n: i + 1, text: (more ? text.slice(0, -1) : text).trim() };
+    if (open) {
+      open.text = `${open.text} ${piece.text}`.trim();
+      open.lines.push(piece);
+    } else if (piece.text) {
+      open = { text: piece.text, lines: [piece] };
+      commands.push(open);
+    }
+    if (!more) open = null;
   });
-  return out;
-}
-
-/** A dónde lleva un `cd`, o `null` si no se sabe (una variable, una ruta absoluta…). */
-function changeDir(cwd: string | null, arg: string, dirs: ReadonlySet<string>): string | null {
-  const to = arg.replace(/^["']|["']$/g, '').replace(/\\/g, '/');
-  if (/^[/~$%-]|^[A-Za-z]:/.test(to)) return null;
-  // Los documentos suelen escribir la ruta desde la raíz del proyecto, estén donde estén.
-  const options = [join('', to), cwd === null ? null : join(cwd, to)];
-  return options.find((d) => d !== null && dirs.has(d)) ?? options[1] ?? null;
+  return blocks;
 }
 
 /**
@@ -78,29 +108,57 @@ export function docPorts(
 ): Map<string, { port: number; evidence: Evidence }> {
   const found = new Map<string, { port: number; evidence: Evidence }>();
   const conflicts = new Set<string>();
+
+  const note = (dir: string, text: string, command: Command, file: string) => {
+    const matches = [...text.matchAll(PORT)];
+    const port = Number(matches[0]?.[1]);
+    if (!matches[0] || port < 1 || port > 65535) return;
+    const known = found.get(dir)?.port ?? port;
+    if (matches.some((m) => Number(m[1]) !== known)) conflicts.add(dir);
+    if (found.has(dir)) return;
+    // Solo el trozo del puerto: en la misma línea puede haber una clave.
+    const token = matches[0][0];
+    const line = command.lines.find((l) => l.text.includes(token))?.n;
+    found.set(dir, { port, evidence: { file, ...(line ? { line } : {}), text: token } });
+  };
+
   for (const [file, content] of docs) {
     const home = file.includes('/') ? file.slice(0, file.lastIndexOf('/')) : '';
-    const start = dirs.has(home) ? home : '';
-    let block = 0;
-    let cwd: string | null = start;
-    for (const command of commands(content)) {
-      // Cada bloque es otra terminal.
-      if (command.block !== block) cwd = start;
-      block = command.block;
-      const whole = command.lines.map((l) => l.text).join(' ');
-      for (const part of whole.split(/&&|;/)) {
-        const cd = /^[\s$>(]*cd\s+("[^"]+"|'[^']+'|[^\s)]+)/.exec(part);
-        if (cd) cwd = changeDir(cwd, cd[1]!, dirs);
-        const match = PORT.exec(part);
-        if (!match || ELSEWHERE.test(part) || cwd === null || !dirs.has(cwd)) continue;
-        const port = Number(match[1]);
-        if (port < 1 || port > 65535) continue;
-        const known = found.get(cwd);
-        if (known && known.port !== port) conflicts.add(cwd);
-        if (known) continue;
-        // Solo el trozo del puerto: en la misma línea puede haber una clave.
-        const line = command.lines.find((l) => l.text.includes(match[0]))!.n;
-        found.set(cwd, { port, evidence: { file, line, text: match[0] } });
+    for (const commands of shellBlocks(content)) {
+      // Cada bloque es otra terminal, en la carpeta del documento. `null`: no se sabe dónde se está.
+      let cwd: string | null = home;
+      let moved = false;
+      for (const command of commands) {
+        // Con un `&` al final va en segundo plano: su `cd` no afecta a lo que sigue.
+        const background = /[^&]&$/.test(command.text);
+        const text = background ? command.text.slice(0, -1).trim() : command.text;
+        const before: { cwd: string | null; moved: boolean } = { cwd, moved };
+        // Subconsolas, tuberías y otros `&`: no se siguen. Si cambian de carpeta, se pierde la pista.
+        if (/[()|]|(^|[^&])&(?!&)/.test(text)) {
+          if (/\b(?:cd|chdir|pushd|popd|sl|set-location|push-location|pop-location)\b/i.test(text))
+            cwd = null;
+          continue;
+        }
+        for (const part of text.split(/&&|;/).map((p) => p.trim())) {
+          if (MOVES.test(part)) {
+            const arg: string | undefined = SIMPLE_CD.exec(part)?.[1];
+            const to: string = (arg ?? '').replace(/^["']|["']$/g, '').replace(/\\/g, '/');
+            if (cwd === null || to === '' || /^[/~$%-]|^[A-Za-z]:/.test(to)) cwd = null;
+            else {
+              const next: string | null = join(cwd, to);
+              // Muchos documentos escriben el primer `cd` desde la raíz, estén donde estén.
+              const fromRoot = moved ? null : join('', to);
+              cwd =
+                fromRoot !== null && dirs.has(fromRoot) && !(next !== null && dirs.has(next))
+                  ? fromRoot
+                  : next;
+            }
+            moved = true;
+          } else if (cwd !== null && dirs.has(cwd) && startsHere(part)) {
+            note(cwd, part, command, file);
+          }
+        }
+        if (background) ({ cwd, moved } = before);
       }
     }
   }

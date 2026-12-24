@@ -52,8 +52,10 @@ leer no cambia nada del proyecto observado.
 6. **El puerto, también de la documentación** (añadido el 2026-12-24). Muchos servicios no fijan
    `server.port`: lo reciben al arrancar, y solo está escrito en el comando de un README. Sin puerto
    no hay URL de salud, y el servicio queda sin comprobar.
-   - Solo cuentan los comandos de los bloques de código de los `.md` que se ejecutan en la carpeta de
-     un servicio Spring: `--server.port`, `-Dserver.port` o `SERVER_PORT`.
+   - Solo cuentan los comandos de los bloques de consola de los `.md` que arrancan un servicio Spring
+     (Maven, Gradle o su `.jar`) en su propia carpeta, con `--server.port`, `-Dserver.port` o
+     `SERVER_PORT`. Lo que no se entiende entero (contenedores, subconsolas, otros módulos) no cuenta:
+     un puerto equivocado es peor que ninguno.
    - Es el último recurso: el código, la configuración y el compose mandan, porque un documento
      puede estar viejo.
    - Si dos documentos dan puertos distintos, se deja vacío.

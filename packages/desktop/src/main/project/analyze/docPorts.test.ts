@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { docPorts } from './docPorts.js';
 
-const DIRS = new Set(['src/services/inventario', 'src/services/viajes']);
-const block = (...lines: string[]) => ['```bash', ...lines, '```'].join('\n');
-const RUN = './mvnw spring-boot:test-run -Dspring-boot.run.arguments="--server.port=';
+const DIRS = ['src/services/inventario', 'src/services/viajes'];
+const fenced = (lang: string, ...lines: string[]) => [`\`\`\`${lang}`, ...lines, '```'].join('\n');
+const block = (...lines: string[]) => fenced('bash', ...lines);
+const run = (port: number) =>
+  `./mvnw spring-boot:test-run -Dspring-boot.run.arguments="--server.port=${port} --otra=true"`;
 
 /** Los puertos que salen de unos documentos, por carpeta. */
-const ports = (docs: Record<string, string>, dirs: ReadonlySet<string> = DIRS) =>
+const ports = (docs: Record<string, string>, dirs: string[] = DIRS) =>
   Object.fromEntries(
-    [...docPorts(new Map(Object.entries(docs)), dirs)].map(([dir, { port }]) => [dir, port]),
+    [...docPorts(new Map(Object.entries(docs)), new Set(dirs))].map(([dir, { port }]) => [
+      dir,
+      port,
+    ]),
   );
 
 describe('docPorts', () => {
@@ -16,9 +21,9 @@ describe('docPorts', () => {
     const doc = `# Arrancar\n\n${block(
       'cd src/services/inventario',
       'AWS_SECRET_ACCESS_KEY=secreto \\',
-      `  ${RUN}8085 --otra=true"`,
+      `  ${run(8085)}`,
     )}`;
-    expect(docPorts(new Map([['docs/arrancar.md', doc]]), DIRS)).toEqual(
+    expect(docPorts(new Map([['docs/arrancar.md', doc]]), new Set(DIRS))).toEqual(
       new Map([
         [
           'src/services/inventario',
@@ -32,61 +37,105 @@ describe('docPorts', () => {
   });
 
   it('no enseña el resto de la línea, que puede llevar una clave', () => {
-    const doc = block('cd src/services/viajes && DB_PASSWORD=secreto SERVER_PORT=8083 ./mvnw');
-    const found = docPorts(new Map([['a.md', doc]]), DIRS);
-    expect(JSON.stringify([...found])).not.toContain('secreto');
+    const doc = block(
+      'cd src/services/viajes && DB_PASSWORD="secre to" SERVER_PORT=8083 ./mvnw spring-boot:run',
+    );
+    const found = docPorts(new Map([['a.md', doc]]), new Set(DIRS));
+    expect(JSON.stringify([...found])).not.toContain('secre');
     expect(found.get('src/services/viajes')?.port).toBe(8083);
   });
 
+  it.each([
+    [
+      'Maven en Windows',
+      '.\\mvnw.cmd spring-boot:run -Dspring-boot.run.arguments=--server.port=8083',
+    ],
+    ['Gradle', "./gradlew bootRun --args='--server.port=8083'"],
+    ['el jar de la carpeta', 'java -Xmx256m -jar target/viajes.jar --server.port=8083'],
+    ['con el símbolo de la consola', '$ mvn spring-boot:run -Dserver.port=8083'],
+    ['en segundo plano', `${run(8083)} &`],
+  ])('entiende %s', (_name, command) => {
+    expect(ports({ 'src/services/viajes/README.md': block(command) })).toEqual({
+      'src/services/viajes': 8083,
+    });
+  });
+
   it('cada bloque es otra terminal: un `cd` no pasa al siguiente', () => {
-    const doc = [block('cd src/services/viajes'), block(`${RUN}8083"`)].join('\n\n');
+    const doc = [block('cd src/services/viajes'), block(run(8083))].join('\n\n');
     expect(ports({ 'a.md': doc })).toEqual({});
   });
 
   it('dentro de un bloque, sigue los `cd` relativos', () => {
-    const doc = block('cd src/services/viajes', `${RUN}8083"`, 'cd ../inventario', `${RUN}8085"`);
+    const doc = block('cd src/services/viajes', run(8083), 'cd ../inventario', run(8085));
     expect(ports({ 'a.md': doc })).toEqual({
       'src/services/viajes': 8083,
       'src/services/inventario': 8085,
     });
   });
 
-  it('un `cd` cuenta aunque su línea arranque también un contenedor', () => {
-    const doc = block('cd src/services/viajes && docker compose up -d', `${RUN}8083"`);
-    expect(ports({ 'a.md': doc })).toEqual({ 'src/services/viajes': 8083 });
-  });
-
-  it('el README de la carpeta del servicio no necesita `cd`', () => {
-    expect(ports({ 'src/services/viajes/README.md': block(`${RUN}8083"`) })).toEqual({
+  it('un `cd` en segundo plano no afecta a lo que sigue', () => {
+    const doc = block(
+      `cd src/services/viajes && ${run(8083)} &`,
+      `cd src/services/inventario && ${run(8085)}`,
+    );
+    expect(ports({ 'docs/a.md': doc })).toEqual({
       'src/services/viajes': 8083,
+      'src/services/inventario': 8085,
     });
   });
 
+  it('las rutas salen de la carpeta del documento, y si no, de la raíz', () => {
+    expect(ports({ 'svc/README.md': block('cd a', run(8086)) }, ['svc/a', 'a'])).toEqual({
+      'svc/a': 8086,
+    });
+    expect(
+      ports({ 'a.md': block('cd back', 'cd pagos', run(8086)) }, ['pagos', 'back/pagos']),
+    ).toEqual({ 'back/pagos': 8086 });
+    // Sin `cd`, un comando de `docs/` no se atribuye al servicio de la raíz.
+    expect(ports({ 'docs/a.md': block(run(8086)) }, [''])).toEqual({});
+    expect(ports({ 'README.md': block(run(8086)) }, [''])).toEqual({ '': 8086 });
+  });
+
   it('el mismo puerto en dos documentos vale; dos distintos, ninguno', () => {
-    const doc = (port: number) => block('cd src/services/viajes', `${RUN}${port}"`);
+    const doc = (port: number) => block('cd src/services/viajes', run(port));
     expect(ports({ 'a.md': doc(8083), 'b.md': doc(8083) })).toEqual({
       'src/services/viajes': 8083,
     });
     expect(ports({ 'a.md': doc(8083), 'b.md': doc(9000), 'c.md': doc(8083) })).toEqual({});
   });
 
+  // En el README del propio servicio: sin estas reglas, cada caso le daría un puerto que no es suyo.
   it.each([
-    ['el texto fuera de un bloque', 'cd src/services/viajes\n`--server.port=8083`'],
-    ['un comentario', block('cd src/services/viajes', '# --server.port=8083')],
-    ['una carpeta que no es un servicio', block('cd src/otra', `${RUN}8083"`)],
-    ['una ruta que no se conoce', block('cd $DIR', `${RUN}8083"`)],
-    ['una ruta fuera del proyecto', block('cd ../../src/services/viajes', `${RUN}8083"`)],
-    ['el puerto de administración', block('cd src/services/viajes', 'MANAGEMENT_SERVER_PORT=9090')],
-    ['un puerto imposible', block('cd src/services/viajes', `${RUN}99999"`)],
+    ['el texto fuera de un bloque', run(8083)],
+    ['un comentario', block(`# ${run(8083)}`)],
+    ['un comentario al final', block('./mvnw spring-boot:run # o --server.port=9000')],
+    ['un bloque que no es de consola', fenced('yaml', '- SERVER_PORT=8080', 'ports: "9000:8080"')],
+    ['una carpeta que no es un servicio', block('cd otra', run(8083))],
+    ['una ruta que no se conoce', block('cd $DIR', run(8083))],
+    ['una ruta fuera del proyecto', block('cd ../../../../viajes', run(8083))],
+    ['otra forma de cambiar de carpeta', block('pushd ../pagos', run(8083))],
+    ['un `cd` que no se entiende', block('PS C:\\> cd ../pagos', run(8083))],
+    ['lo que sigue a una subconsola', block('(cd ../pagos && ls)', run(8083))],
     [
-      'un contenedor, que publica otro puerto',
-      block('cd src/services/viajes', 'docker run -e SERVER_PORT=8083 -p 9000:8083 viajes'),
+      'varios servicios en una línea',
+      block(`./mvnw spring-boot:run & cd ../pagos && ${run(8086)}`),
     ],
+    ['el puerto de administración', block('MANAGEMENT_SERVER_PORT=9090 ./mvnw spring-boot:run')],
+    ['un puerto imposible', block(run(99999))],
+    ['un contenedor', block('docker run -e SERVER_PORT=8080 -p 9000:8080 viajes')],
     [
-      'otro módulo de Maven',
-      block('cd src/services/viajes', './mvnw -pl ../otro spring-boot:run -Dserver.port=8083'),
+      'un contenedor en varias líneas de PowerShell',
+      fenced('powershell', 'docker run `', '-e SERVER_PORT=8080 `', '-p 9000:8080 viajes'),
+    ],
+    ['otro módulo de Maven', block('./mvnw -pl ../otro spring-boot:run -Dserver.port=8083')],
+    ['otro módulo de Gradle', block('./gradlew :otro:bootRun --args="--server.port=8083"')],
+    ['el jar de otra carpeta', block('java -jar ../pagos/target/p.jar --server.port=8086')],
+    ['unas pruebas', block('./mvnw verify -Dserver.port=9999')],
+    [
+      'dos puertos en un comando',
+      block('SERVER_PORT=1111 ./mvnw spring-boot:run -Dserver.port=2222'),
     ],
   ])('no cuenta %s', (_name, doc) => {
-    expect(ports({ 'a.md': doc })).toEqual({});
+    expect(ports({ 'src/services/viajes/README.md': doc })).toEqual({});
   });
 });
