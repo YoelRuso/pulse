@@ -47,9 +47,16 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            file: '*.exe'
+            files: |
+              packages/desktop/release/*.exe
+              packages/desktop/release/*.exe.blockmap
+              packages/desktop/release/latest.yml
+            metadata: latest.yml
           - os: ubuntu-latest
-            file: '*.deb'
+            files: |
+              packages/desktop/release/*.deb
+              packages/desktop/release/latest-linux.yml
+            metadata: latest-linux.yml
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -62,10 +69,14 @@ jobs:
       # Sin firmar, como hasta ahora (ADR 0004). `--publish never`: la Release la crea el último
       # trabajo, no electron-builder.
       - run: pnpm desktop:dist --publish never
+      # Sin ellos la Release parece buena, pero las apps instaladas no pueden actualizarse a ella.
+      - name: Están los metadatos de actualización
+        shell: bash
+        run: test -s "packages/desktop/release/${{ matrix.metadata }}"
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.os }}
-          path: packages/desktop/release/${{ matrix.file }}
+          path: ${{ matrix.files }}
           if-no-files-found: error
 
   release:
@@ -87,5 +98,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" installers/* \
+          # En borrador hasta que esté todo subido: publicada a medias, una app que buscara justo
+          # entonces no encontraría su instalador.
+          gh release create "$GITHUB_REF_NAME" installers/* --draft \
             --title "Pulse ${GITHUB_REF_NAME#v}" --notes-file notes.md --verify-tag
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

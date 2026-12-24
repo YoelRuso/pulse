@@ -9,3 +9,4 @@ export * from './messages.js';
 export * from './projectConfig.js';
 export * from './projectConfigSchema.js';
 export * from './projectAnalysis.js';
+export * from './updates.js';

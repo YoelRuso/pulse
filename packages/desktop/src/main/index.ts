@@ -7,6 +7,10 @@ import path from 'node:path';
 import { registerProjectIpc } from './project/ipc.js';
 import { closeWithin, QUIT_TIMEOUT_MS } from './quit.js';
 import { ALLOWED_PERMISSIONS, isAllowedNavigation, isExternalLink } from './security.js';
+import { registerUpdatesIpc, UPDATE_CHANNELS } from './updates/ipc.js';
+import { loadPrefs, savePrefs } from './updates/prefs.js';
+import { UpdateService } from './updates/service.js';
+import { createUpdater } from './updates/updater.js';
 
 /** En desarrollo la ventana carga el Vite del front para tener recarga en caliente. */
 const DEV = process.argv.includes('--dev');
@@ -53,6 +57,15 @@ async function startBackend(): Promise<string> {
   const address = server.server.address();
   if (!address || typeof address === 'string') throw new Error('El backend no tiene puerto');
   return `http://127.0.0.1:${address.port}`;
+}
+
+let stopping: Promise<void> | null = null;
+/** Cierra el backend, una sola vez aunque se pida al actualizar y al salir. */
+function stopBackend(): Promise<void> {
+  stopping ??= closeWithin(server?.close() ?? Promise.resolve(), QUIT_TIMEOUT_MS).then((closed) => {
+    if (!closed) console.warn('El backend no se cerró a tiempo; se sale igualmente');
+  });
+  return stopping;
 }
 
 function hardenSessions(appOrigin: string) {
@@ -159,8 +172,22 @@ if (!app.requestSingleInstanceLock()) {
         initialProject: app.isPackaged ? undefined : process.env.PULSE_E2E_PROJECT,
         onConfig: (load) => project.set(load),
       });
+      const updatesFile = path.join(app.getPath('userData'), 'updates.json');
+      const prefs = await loadPrefs(updatesFile);
+      // El intento anterior se cuenta una vez.
+      if (prefs.attempt)
+        await savePrefs(updatesFile, { ...prefs, attempt: null }).catch(() => undefined);
+      const updates = new UpdateService({
+        version: app.getVersion(),
+        updater: createUpdater(stopBackend),
+        prefs,
+        savePrefs: (value) => savePrefs(updatesFile, value),
+        onChange: (status) => mainWindow?.webContents.send(UPDATE_CHANNELS.changed, status),
+      });
+      registerUpdatesIpc(appOrigin, updates);
       await ready;
       await createWindow(appOrigin);
+      if (updates.status.auto) void updates.check({ silent: true });
     } catch (error) {
       console.error('No se pudo arrancar Pulse', error);
       // Empaquetada no hay consola: se avisa con un diálogo antes de salir.
@@ -179,9 +206,6 @@ if (!app.requestSingleInstanceLock()) {
     if (closing || !server) return;
     closing = true;
     event.preventDefault();
-    void closeWithin(server.close(), QUIT_TIMEOUT_MS).then((closed) => {
-      if (!closed) console.warn('El backend no se cerró a tiempo; se sale igualmente');
-      app.quit();
-    });
+    void stopBackend().then(() => app.quit());
   });
 }

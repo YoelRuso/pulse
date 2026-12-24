@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { projectApi } from '../../platform.js';
 import { useProjectStore } from '../../store/project.js';
 import { useWorkbenchStore } from '../../store/workbench.js';
+import { describeUpdate, hasNews } from '../about/aboutText.js';
+import { useUpdatesStore } from '../about/updatesStore.js';
 import { openedAgo } from './openedAgo.js';
 import { ScreenHeader } from './ScreenHeader.js';
 
@@ -52,6 +54,8 @@ export function ProjectsHome() {
   const setDataSource = useWorkbenchStore((s) => s.setDataSource);
   const setHomeOpen = useWorkbenchStore((s) => s.setHomeOpen);
   const setWizardOpen = useWorkbenchStore((s) => s.setWizardOpen);
+  const setAboutOpen = useWorkbenchStore((s) => s.setAboutOpen);
+  const updates = useUpdatesStore((s) => s.status);
   const now = new Date();
 
   useEffect(() => {
@@ -235,6 +239,26 @@ export function ProjectsHome() {
           </section>
         </div>
       </main>
+
+      <footer className="flex items-center justify-between gap-4 border-t border-line px-5 py-2 text-[12px] text-muted">
+        <button
+          type="button"
+          onClick={() => setAboutOpen(true)}
+          className="rounded px-1 hover:text-ink"
+        >
+          Acerca de Pulse{updates && ` ${updates.version}`}
+        </button>
+        {updates && hasNews(updates) && (
+          <button
+            type="button"
+            onClick={() => setAboutOpen(true)}
+            className="flex items-center gap-2 rounded px-1 font-semibold text-accent hover:underline"
+          >
+            <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent" />
+            {describeUpdate(updates)}
+          </button>
+        )}
+      </footer>
     </div>
   );
 }

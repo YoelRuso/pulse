@@ -12,8 +12,8 @@ import {
   type ProjectInfo,
 } from '@pulse/shared';
 import { z } from 'zod';
-import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { isAllowedNavigation } from '../security.js';
+import { BrowserWindow, dialog } from 'electron';
+import { guardedHandle } from '../ipcGuard.js';
 import { ProjectAccess } from './access.js';
 import { collectProject } from './analyze/collect.js';
 import { analyzeProject } from './analyze/detect.js';
@@ -107,24 +107,7 @@ export function registerProjectIpc({
 
   const info = (): ProjectInfo | null => (project ? { name: project.name } : null);
 
-  /**
-   * Registra un canal: comprueba el remitente y, si algo falla, responde con un error genérico.
-   * Electron reenvía a la ventana el mensaje del error, y los de `fs` llevan la ruta absoluta.
-   */
-  const handle = <A extends unknown[], R>(
-    channel: string,
-    run: (event: IpcMainInvokeEvent, ...args: A) => Promise<R>,
-  ) => {
-    ipcMain.handle(channel, async (event, ...args: unknown[]) => {
-      const url = event.senderFrame?.url ?? '';
-      if (!isAllowedNavigation(url, appOrigin)) throw new Error('Remitente no permitido');
-      try {
-        return await run(event, ...(args as A));
-      } catch {
-        throw new Error('No se pudo completar la operación');
-      }
-    });
-  };
+  const handle = guardedHandle(appOrigin);
 
   const current = async () => {
     await ready;

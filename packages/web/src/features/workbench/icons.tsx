@@ -49,6 +49,13 @@ export const SettingsIcon = () => (
   </svg>
 );
 
+export const AboutIcon = () => (
+  <svg {...base}>
+    <circle cx="10" cy="10" r="7.2" />
+    <path d="M10 9.2v4.3M10 6.4v.1" />
+  </svg>
+);
+
 export const DetailIcon = () => (
   <svg {...base}>
     <rect x="3" y="3" width="14" height="14" rx="2" />

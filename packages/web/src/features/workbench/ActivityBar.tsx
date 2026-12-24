@@ -6,7 +6,10 @@ import {
   type SourceView,
 } from '../../store/workbench.js';
 import { isDesktop } from '../../platform.js';
+import { hasNews } from '../about/aboutText.js';
+import { useUpdatesStore } from '../about/updatesStore.js';
 import {
+  AboutIcon,
   ConnectionIcon,
   HomeIcon,
   ExecutionsIcon,
@@ -39,6 +42,8 @@ export function ActivityBar({
   const toggleSideView = useWorkbenchStore((s) => s.toggleSideView);
   const setSideOpen = useWorkbenchStore((s) => s.setSideOpen);
   const setHomeOpen = useWorkbenchStore((s) => s.setHomeOpen);
+  const setAboutOpen = useWorkbenchStore((s) => s.setAboutOpen);
+  const news = useUpdatesStore((s) => hasNews(s.status));
   const vertical = orientation === 'vertical';
 
   return (
@@ -87,6 +92,23 @@ export function ActivityBar({
         );
       })}
       <span className="flex-1" />
+      {isDesktop() && (
+        <button
+          type="button"
+          aria-label={news ? 'Acerca de Pulse: hay una versión nueva' : 'Acerca de Pulse'}
+          title={news ? 'Hay una versión nueva de Pulse' : 'Acerca de Pulse'}
+          onClick={() => setAboutOpen(true)}
+          className={`${button} relative text-muted hover:text-soft`}
+        >
+          <AboutIcon />
+          {news && (
+            <span
+              aria-hidden="true"
+              className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-accent"
+            />
+          )}
+        </button>
+      )}
       <button
         type="button"
         disabled

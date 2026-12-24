@@ -13,6 +13,7 @@ files:
   # Los mapas de código pesan el doble que la app y solo sirven para depurar.
   - '!dist/**/*.map'
   - '!dist/THIRD-PARTY-NOTICES.txt'
+  - '!node_modules/**'
   - package.json
 # El front compilado se sirve desde el backend embebido.
 extraResources:
@@ -22,9 +23,17 @@ extraResources:
     to: LICENSE.txt
   - from: dist/THIRD-PARTY-NOTICES.txt
     to: THIRD-PARTY-NOTICES.txt
+# De aquí salen `app-update.yml` (dónde busca la app sus versiones) y `latest*.yml` (cuál es la
+# última y su sha512). Subirlos a la Release es cosa de `release.yml`. Ver ADR 0017.
+publish:
+  provider: github
+  owner: YoelRuso
+  repo: pulse
 win:
   target: nsis
 nsis:
+  # Sin espacios: GitHub los cambia por puntos y la actualización no encontraría el fichero.
+  artifactName: Pulse-Setup-${version}.${ext}
   oneClick: false
   allowToChangeInstallationDirectory: true
 linux:

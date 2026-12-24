@@ -11,10 +11,14 @@ cambiar la API.
 - Pulse es de código abierto, con licencia MIT (ADR 0016). El README explica cómo instalarlo y usarlo;
   el diseño pasa a `docs/design.md`.
 - La app incluye las licencias de los componentes que usa.
+- «Acerca de Pulse», en la barra de actividad de la app de escritorio: la versión, buscar
+  actualizaciones, qué traen, descargarlas y reiniciar para instalarlas. Al abrir avisa si hay una
+  nueva, y se puede apagar. Nada se descarga sin pedirlo (ADR 0017).
 
 ### Cambiado
 
 - El instalador ya no lleva los mapas de código.
+- El de Windows se llama `Pulse-Setup-X.Y.Z.exe`, sin espacios.
 
 ### Seguridad
 

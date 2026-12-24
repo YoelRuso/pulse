@@ -31,6 +31,8 @@ export interface WorkbenchState {
   homeOpen: boolean;
   /** El asistente de configuración del proyecto abierto (ADR 0014). */
   wizardOpen: boolean;
+  /** El diálogo «Acerca de Pulse» de la app de escritorio (ADR 0017). */
+  aboutOpen: boolean;
 }
 
 export interface WorkbenchActions {
@@ -47,6 +49,7 @@ export interface WorkbenchActions {
   focusNode: (id: string) => void;
   setHomeOpen: (open: boolean) => void;
   setWizardOpen: (open: boolean) => void;
+  setAboutOpen: (open: boolean) => void;
 }
 
 export const INITIAL_WORKBENCH: WorkbenchState = {
@@ -63,6 +66,7 @@ export const INITIAL_WORKBENCH: WorkbenchState = {
   focusSeq: 0,
   homeOpen: false,
   wizardOpen: false,
+  aboutOpen: false,
 };
 
 /** Vistas que solo existen con una fuente de datos: escenarios en simulación, conexión en vivo. */
@@ -121,6 +125,7 @@ export const useWorkbenchStore = create<WorkbenchState & WorkbenchActions>()(
       focusNode: (id) => set((s) => workbenchReducers.focusNode(s, id)),
       setHomeOpen: (homeOpen) => set({ homeOpen }),
       setWizardOpen: (wizardOpen) => set({ wizardOpen }),
+      setAboutOpen: (aboutOpen) => set({ aboutOpen }),
     }),
     {
       name: 'pulse-workbench',

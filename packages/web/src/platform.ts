@@ -8,6 +8,7 @@ import {
   ProjectConfigStatus,
   ProjectInfo,
   RecentProject,
+  UpdateStatus,
   type ProjectConfig,
 } from '@pulse/shared';
 
@@ -26,10 +27,20 @@ interface ProjectBridge {
   exportConfig: (overwrite: boolean) => Promise<unknown>;
 }
 
+interface UpdatesBridge {
+  status: () => Promise<unknown>;
+  check: () => Promise<unknown>;
+  download: () => Promise<unknown>;
+  install: () => Promise<unknown>;
+  setAuto: (auto: boolean) => Promise<unknown>;
+  onChange: (listener: (status: unknown) => void) => () => void;
+}
+
 export interface PulseBridge {
   isDesktop: true;
   platform: string;
   project: ProjectBridge;
+  updates: UpdatesBridge;
 }
 
 declare global {
@@ -85,3 +96,23 @@ export function projectApi() {
 }
 
 export type ProjectApi = NonNullable<ReturnType<typeof projectApi>>;
+
+/** Las actualizaciones de la app de escritorio (ADR 0017). `null` en el navegador. */
+export function updatesApi() {
+  const bridge = typeof window === 'undefined' ? undefined : window.pulse?.updates;
+  if (!bridge) return null;
+  return {
+    status: async () => UpdateStatus.parse(await bridge.status()),
+    check: async () => UpdateStatus.parse(await bridge.check()),
+    download: async () => UpdateStatus.parse(await bridge.download()),
+    install: async () => UpdateStatus.parse(await bridge.install()),
+    setAuto: async (auto: boolean) => UpdateStatus.parse(await bridge.setAuto(auto)),
+    onChange: (listener: (status: UpdateStatus) => void) =>
+      bridge.onChange((raw) => {
+        const status = UpdateStatus.safeParse(raw);
+        if (status.success) listener(status.data);
+      }),
+  };
+}
+
+export type UpdatesApi = NonNullable<ReturnType<typeof updatesApi>>;

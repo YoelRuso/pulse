@@ -1,11 +1,13 @@
 import { useEffect } from 'react';
 import { ErrorBoundary } from './app/ErrorBoundary.js';
 import { LiveView } from './features/live/LiveView.js';
+import { AboutDialog } from './features/about/AboutDialog.js';
+import { watchUpdates } from './features/about/updatesStore.js';
 import { ConfigWizard } from './features/projects/ConfigWizard.js';
 import { ProjectsHome } from './features/projects/ProjectsHome.js';
 import { urbanMove } from './features/simulation/fixture.js';
 import { SimulationView } from './features/simulation/SimulationView.js';
-import { projectApi } from './platform.js';
+import { isDesktop, projectApi } from './platform.js';
 import { useProjectStore } from './store/project.js';
 import { useWorkbenchStore } from './store/workbench.js';
 
@@ -32,12 +34,16 @@ export function App() {
       .catch(() => undefined);
   }, []);
 
+  // En el navegador no hay nada que escuchar.
+  useEffect(() => watchUpdates(), []);
+
   if (homeOpen || wizardOpen) {
     return (
       <ErrorBoundary>
         <div className="flex min-h-dvh flex-col bg-canvas text-sm text-ink lg:h-dvh">
           {homeOpen ? <ProjectsHome /> : <ConfigWizard />}
         </div>
+        {isDesktop() && <AboutDialog />}
       </ErrorBoundary>
     );
   }
@@ -49,6 +55,7 @@ export function App() {
       <div className="flex min-h-dvh flex-col bg-canvas text-sm text-ink lg:h-dvh">
         {dataSource === 'live' ? <LiveView /> : <SimulationView fixture={urbanMove} />}
       </div>
+      {isDesktop() && <AboutDialog />}
     </ErrorBoundary>
   );
 }
