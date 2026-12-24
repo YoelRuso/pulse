@@ -4,6 +4,12 @@
   "private": true,
   "description": "Tablero visual para ver en tiempo real cómo circulan los mensajes por una arquitectura en LocalStack",
   "license": "MIT",
+  "author": "Joel Morera Apaza",
+  "homepage": "https://github.com/YoelRuso/pulse",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YoelRuso/pulse.git"
+  },
   "type": "module",
   "packageManager": "pnpm@11.5.3",
   "engines": {

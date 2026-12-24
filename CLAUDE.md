@@ -1,8 +1,9 @@
 # Pulse
 
 Tablero visual para ver en tiempo real cómo circulan los mensajes por una arquitectura que
-corre en LocalStack. El diseño completo está en [README.md](README.md); las decisiones
-técnicas, en [docs/decisions/](docs/decisions/).
+corre en LocalStack. El diseño completo está en [docs/design.md](docs/design.md); las
+decisiones técnicas, en [docs/decisions/](docs/decisions/). El repositorio es de código abierto
+(ADR 0016): todo lo que se sube, PR incluidos, es público.
 
 ## Estructura
 

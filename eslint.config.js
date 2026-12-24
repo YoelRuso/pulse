@@ -23,6 +23,7 @@ export default tseslint.config(
     files: [
       'packages/server/**/*.ts',
       '.claude/hooks/**/*.mjs',
+      'packages/*/scripts/**/*.mjs',
       '*.config.{js,ts}',
       'packages/*/*.config.{js,ts}',
     ],
