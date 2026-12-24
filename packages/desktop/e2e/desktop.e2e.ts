@@ -182,6 +182,38 @@ test('la pantalla de proyectos se abre desde la barra y se vuelve al proyecto', 
   await expect(page.getByRole('complementary', { name: 'Panel del proyecto' })).toBeVisible();
 });
 
+test('el asistente saca el puerto de la documentación y avisa del que falta', async () => {
+  const root = path.join(base, 'urbanmove-demo');
+  const put = async (file: string, content: string) => {
+    await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+    await writeFile(path.join(root, file), content);
+  };
+  for (const name of ['viajes', 'pagos']) {
+    await put(`${name}/pom.xml`, '<a>spring-boot-starter-actuator</a>');
+    await put(`${name}/src/main/java/${name}/App.java`, 'class App {}');
+  }
+  await put('docs/local.md', '```bash\ncd viajes\n./mvnw --server.port=8083\n```\n');
+
+  const page = await app.firstWindow();
+  await page
+    .getByRole('navigation', { name: 'Herramientas' })
+    .getByRole('button', { name: 'Proyectos' })
+    .click();
+  await page.getByRole('button', { name: /Configurar urbanmove-demo/ }).click();
+  const row = (name: string) =>
+    page.getByRole('listitem').filter({ has: page.getByLabel(`Incluir ${name}`) });
+  await expect(row('Viajes').getByLabel('Puerto')).toHaveValue('8083');
+  await expect(row('Viajes')).not.toContainText('Falta el puerto');
+  await expect(row('Pagos')).toContainText('Falta el puerto para comprobar la salud');
+  await row('Pagos').getByLabel('Puerto').fill('8086');
+  await expect(row('Pagos')).not.toContainText('Falta el puerto');
+  await page.getByRole('button', { name: 'Ahora no' }).click();
+
+  // La prueba siguiente parte de un proyecto sin servicios.
+  for (const dir of ['viajes', 'pagos', 'docs'])
+    await rm(path.join(root, dir), { recursive: true });
+});
+
 test('el asistente guarda la configuración en Pulse y la exporta al proyecto', async () => {
   const page = await app.firstWindow();
   await page

@@ -4,6 +4,7 @@
 // límites, para no tardar en un repositorio grande.
 import type { ProjectAccess } from '../access.js';
 import type { ProjectFiles } from './detect.js';
+import { MENTIONS_PORT } from './docPorts.js';
 
 /** Carpetas que no son código del proyecto. Las que empiezan por punto, tampoco. */
 const SKIP_DIRS = new Set([
@@ -23,6 +24,8 @@ const SKIP_DIRS = new Set([
   'temp',
 ]);
 
+const BUILD_FILE = /(^|\/)(pom\.xml|build\.gradle(\.kts)?)$/;
+
 /** Los ficheros que miran los detectores (`detect.ts`). */
 const INTERESTING = [
   /^pom\.xml$/,
@@ -34,7 +37,17 @@ const INTERESTING = [
   /\.tf$/,
 ];
 
-export const ANALYZE_LIMITS = { maxDepth: 20, maxDirs: 3000, maxPaths: 20000, maxReads: 400 };
+/**
+ * La documentación tiene su propio límite, para que un repositorio con muchos `.md` no deje sin leer
+ * la configuración.
+ */
+export const ANALYZE_LIMITS = {
+  maxDepth: 20,
+  maxDirs: 3000,
+  maxPaths: 20000,
+  maxReads: 400,
+  maxDocs: 200,
+};
 
 export async function collectProject(
   access: ProjectAccess,
@@ -84,5 +97,22 @@ export async function collectProject(
       }
     }
   }
-  return { name: access.name, paths, texts, truncated };
+
+  // La documentación solo se mira si hay servicios Spring: es de los que se saca el puerto. Se
+  // guarda la que habla de él, y el resto se descarta.
+  const docs = new Map<string, string>();
+  if ([...texts].some(([p, text]) => BUILD_FILE.test(p) && text.includes('spring-boot'))) {
+    const pages = paths.filter((p) => /\.md$/i.test(p));
+    if (pages.length > limits.maxDocs) truncated = true;
+    for (const page of pages.slice(0, limits.maxDocs)) {
+      try {
+        const content = await access.read(page);
+        if (content.kind === 'text' && !content.masked && MENTIONS_PORT.test(content.content))
+          docs.set(page, content.content);
+      } catch {
+        // Como arriba: se sigue con lo demás.
+      }
+    }
+  }
+  return { name: access.name, paths, texts, docs, truncated };
 }

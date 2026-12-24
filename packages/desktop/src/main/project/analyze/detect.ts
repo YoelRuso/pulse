@@ -4,6 +4,7 @@
 // (fichero y línea), para que el usuario decida en el asistente. Es heurístico: lo que no se puede
 // saber se deja sin rellenar, nunca se inventa.
 import type { EdgeProposal, Evidence, ProjectAnalysis, ServiceProposal } from '@pulse/shared';
+import { docPorts } from './docPorts.js';
 import {
   parseProperties,
   parseYaml,
@@ -19,6 +20,8 @@ export interface ProjectFiles {
   paths: readonly string[];
   /** Los ficheros que interesan, ya leídos. */
   texts: ReadonlyMap<string, string>;
+  /** La documentación que habla de puertos (`docPorts.ts`). */
+  docs: ReadonlyMap<string, string>;
   /** El recorrido se cortó por los límites. */
   truncated: boolean;
 }
@@ -67,6 +70,8 @@ interface Draft extends ServiceProposal {
   aliases: Set<string>;
   /** Su configuración, para buscar conexiones. */
   props: { file: string; props: Prop[] }[];
+  /** Su carpeta, si es un servicio Spring: la documentación dice con ella de quién es un puerto. */
+  springDir?: string;
 }
 
 /** Palabras que no identifican a un servicio en una clave como `urbanmove.availability.base-url`. */
@@ -190,6 +195,7 @@ function springServices(files: ProjectFiles): Draft[] {
         evidence,
         aliases,
         props: configs,
+        springDir: dir,
       },
     ];
   });
@@ -561,11 +567,22 @@ export function analyzeProject(files: ProjectFiles): ProjectAnalysis {
     }
   }
 
+  // Lo último, y solo para quien sigue sin puerto: el código y la configuración mandan sobre la
+  // documentación, que puede haberse quedado vieja.
+  const spring = services.filter((s) => s.springDir !== undefined);
+  const documented = docPorts(files.docs, new Set(spring.map((s) => s.springDir!)));
+  for (const service of spring) {
+    const doc = documented.get(service.springDir!);
+    if (!doc || service.port !== null) continue;
+    service.port = doc.port;
+    service.evidence.push(doc.evidence);
+  }
+
   return {
     name: files.name.slice(0, 80),
     endpoint,
     region,
-    services: services.slice(0, 100).map(({ aliases: _a, props: _p, ...s }) => ({
+    services: services.slice(0, 100).map(({ aliases: _a, props: _p, springDir: _d, ...s }) => ({
       ...s,
       label: s.label.slice(0, 80),
       tech: s.tech.slice(0, 60),

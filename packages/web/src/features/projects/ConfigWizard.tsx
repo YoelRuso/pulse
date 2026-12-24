@@ -8,7 +8,7 @@ import {
   type ProjectAnalysis,
   type ProjectConfigStatus,
 } from '@pulse/shared';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { projectApi } from '../../platform.js';
 import { useProjectStore } from '../../store/project.js';
 import { useWorkbenchStore } from '../../store/workbench.js';
@@ -16,6 +16,7 @@ import { ScreenHeader } from './ScreenHeader.js';
 import {
   buildConfig,
   edgeAvailable,
+  healthProblem,
   initialDraft,
   type EdgeDraft,
   type ServiceDraft,
@@ -84,6 +85,8 @@ function ServiceRow({
   onChange: (patch: Partial<ServiceDraft>) => void;
 }) {
   const off = !service.include;
+  const problem = healthProblem(service);
+  const problemId = useId();
   return (
     <li className="py-3 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -123,6 +126,7 @@ function ServiceRow({
               disabled={off}
               inputMode="numeric"
               placeholder="—"
+              aria-describedby={problem ? problemId : undefined}
               className={`${input} w-16 font-mono`}
             />
           </label>
@@ -149,6 +153,11 @@ function ServiceRow({
         </span>
       </div>
       <div className="pl-7">
+        {problem && (
+          <p id={problemId} className="mt-1.5 text-[12px] text-warn">
+            {problem}
+          </p>
+        )}
         <Proof evidence={service.evidence} />
       </div>
     </li>

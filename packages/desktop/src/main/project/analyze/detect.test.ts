@@ -63,7 +63,7 @@ function project(): ProjectFiles {
     'services/reservas/src/main/java/com/um/reservations/ReservationsApplication.java',
     'services/disponibilidad/src/main/java/com/um/availability/AvailabilityApplication.java',
   ];
-  return { name: 'urbanmove', paths, texts, truncated: false };
+  return { name: 'urbanmove', paths, texts, docs: new Map(), truncated: false };
 }
 
 describe('analyzeProject', () => {
@@ -100,6 +100,27 @@ describe('analyzeProject', () => {
     expect(service('web')).toMatchObject({ kind: 'app', tech: 'React (Vite)', port: 5175 });
   });
 
+  it('la documentación da el puerto que falta, pero no cambia uno que ya se sabe', () => {
+    const base = project();
+    const run = (dir: string, port: number) =>
+      `\`\`\`bash\ncd services/${dir}\n./mvnw spring-boot:run --server.port=${port}\n\`\`\``;
+    const { services } = analyzeProject({
+      ...base,
+      texts: new Map([...base.texts, ['services/viajes/pom.xml', POM('viajes')]]),
+      paths: [...base.paths, 'services/viajes/src/main/java/com/um/rides/RidesApplication.java'],
+      docs: new Map([['docs/local.md', `${run('viajes', 8083)}\n${run('reservas', 9999)}`]]),
+    });
+    const viajes = services.find((s) => s.id === 'viajes');
+    expect(viajes).toMatchObject({ port: 8083, healthPath: '/actuator/health' });
+    expect(viajes!.evidence).toContainEqual({
+      file: 'docs/local.md',
+      line: 3,
+      text: '--server.port=8083',
+    });
+    expect(viajes).not.toHaveProperty('springDir');
+    expect(services.find((s) => s.id === 'reservas')!.port).toBe(8081);
+  });
+
   it('las bases de datos del compose se proponen sin marcar', () => {
     expect(service('reservas-db')).toMatchObject({
       tech: 'PostgreSQL',
@@ -134,7 +155,13 @@ describe('analyzeProject', () => {
   });
 
   it('un proyecto vacío no propone nada', () => {
-    const empty = analyzeProject({ name: 'x', paths: [], texts: new Map(), truncated: false });
+    const empty = analyzeProject({
+      name: 'x',
+      paths: [],
+      texts: new Map(),
+      docs: new Map(),
+      truncated: false,
+    });
     expect(empty).toMatchObject({ endpoint: null, region: null, services: [], edges: [] });
   });
 });
@@ -159,6 +186,6 @@ it('toId da ids válidos para extraNodes', () => {
 it('una carpeta con caracteres de expresión regular no rompe el análisis', () => {
   const texts = new Map([['api(v2)/pom.xml', POM('api')]]);
   const paths = [...texts.keys(), 'api(v2)/src/main/java/x/ApiApplication.java'];
-  const analysis = analyzeProject({ name: 'p', paths, texts, truncated: false });
+  const analysis = analyzeProject({ name: 'p', paths, texts, docs: new Map(), truncated: false });
   expect(analysis.services.map((s) => s.id)).toEqual(['api-v2']);
 });
