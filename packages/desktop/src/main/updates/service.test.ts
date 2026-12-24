@@ -1,27 +1,30 @@
 import type { UpdateStatus } from '@pulse/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UpdateService, type UpdaterPort } from './service.js';
+import type { UpdatePrefs } from './prefs.js';
+import { InstallError, UpdateService, type UpdaterPort } from './service.js';
 
 const NEXT = { version: '0.10.1', notes: [{ kind: 'item' as const, text: 'Algo nuevo' }] };
 
-function setup(port: Partial<UpdaterPort> | null = {}) {
+function setup(
+  port: Partial<UpdaterPort> | null = {},
+  prefs: UpdatePrefs = { auto: true, attempt: null },
+) {
   const updater = port && {
     check: vi.fn(async () => NEXT),
     download: vi.fn(async () => undefined),
-    install: vi.fn(),
+    install: vi.fn(async () => undefined),
     ...port,
   };
   const seen: UpdateStatus[] = [];
-  const saveAuto = vi.fn(async () => undefined);
+  const savePrefs = vi.fn(async (_prefs: UpdatePrefs) => undefined);
   const service = new UpdateService({
     version: '0.10.0',
     updater,
-    auto: true,
-    saveAuto,
+    prefs,
+    savePrefs,
     onChange: (s) => seen.push(s),
-    installDelayMs: 0,
   });
-  return { service, updater, seen, saveAuto };
+  return { service, updater, seen, savePrefs };
 }
 
 describe('UpdateService', () => {
@@ -76,17 +79,37 @@ describe('UpdateService', () => {
     expect(status.error).toContain('no coincide');
   });
 
-  it('si no se da permiso para instalar, sigue lista', async () => {
-    const { service } = setup({
-      install: () => {
-        throw new Error('pkexec: 126');
-      },
-    });
+  it.each([
+    [new InstallError('permission', '126'), 'ready', 'permiso'],
+    [new InstallError('missing', 'ENOENT'), 'available', 'Descárgalo otra vez'],
+    [new InstallError('failed', '100'), 'ready', 'No se pudo instalar'],
+    [new Error('otro'), 'ready', 'No se pudo instalar'],
+  ])('si no se instala por %s, dice por qué y se puede repetir', async (error, phase, text) => {
+    const { service, savePrefs } = setup({ install: () => Promise.reject(error) });
     await service.check();
     await service.download();
     const status = await service.install();
-    expect(status.phase).toBe('ready');
-    expect(status.error).toContain('permiso');
+    expect(status.phase).toBe(phase);
+    expect(status.error).toContain(text);
+    // Ya se ha contado: al volver a abrir no se repite.
+    expect(savePrefs).toHaveBeenLastCalledWith({ auto: true, attempt: null });
+  });
+
+  it('apunta el intento antes de instalar, y al volver dice si no llegó a hacerse', async () => {
+    const { service, savePrefs } = setup();
+    await service.check();
+    await service.download();
+    await service.install();
+    const prefs = { auto: true, attempt: { from: '0.10.0', to: '0.10.1' } };
+    expect(savePrefs).toHaveBeenLastCalledWith(prefs);
+
+    const back = setup({}, prefs).service;
+    // La comprobación al abrir no se lleva el aviso por delante.
+    expect((await back.check({ silent: true })).error).toContain('0.10.1 no llegó a instalarse');
+    expect((await back.check()).error).toBeNull();
+    // Ya en otra versión, no hay nada que contar.
+    const older = { auto: true, attempt: { from: '0.9.9', to: '0.10.0' } };
+    expect(setup({}, older).service.status.error).toBeNull();
   });
 
   it('no se salta pasos ni hace dos veces el mismo', async () => {
@@ -105,8 +128,8 @@ describe('UpdateService', () => {
   });
 
   it('guarda si se busca al abrir', async () => {
-    const { service, saveAuto } = setup();
+    const { service, savePrefs } = setup();
     expect((await service.setAuto(false)).auto).toBe(false);
-    expect(saveAuto).toHaveBeenCalledWith(false);
+    expect(savePrefs).toHaveBeenCalledWith({ auto: false, attempt: null });
   });
 });

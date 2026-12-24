@@ -18,7 +18,7 @@ export function describeUpdate(status: UpdateStatus): string {
     case 'downloading':
       return `Descargando la ${next}…`;
     case 'ready':
-      return `La ${next} está descargada. Se instala al reiniciar Pulse.`;
+      return `La ${next} está descargada y lista para instalar.`;
     case 'installing':
       return `Instalando la ${next}…`;
   }

@@ -8,7 +8,7 @@ import { registerProjectIpc } from './project/ipc.js';
 import { closeWithin, QUIT_TIMEOUT_MS } from './quit.js';
 import { ALLOWED_PERMISSIONS, isAllowedNavigation, isExternalLink } from './security.js';
 import { registerUpdatesIpc, UPDATE_CHANNELS } from './updates/ipc.js';
-import { loadAuto, saveAuto } from './updates/prefs.js';
+import { loadPrefs, savePrefs } from './updates/prefs.js';
 import { UpdateService } from './updates/service.js';
 import { createUpdater } from './updates/updater.js';
 
@@ -57,6 +57,15 @@ async function startBackend(): Promise<string> {
   const address = server.server.address();
   if (!address || typeof address === 'string') throw new Error('El backend no tiene puerto');
   return `http://127.0.0.1:${address.port}`;
+}
+
+let stopping: Promise<void> | null = null;
+/** Cierra el backend, una sola vez aunque se pida al actualizar y al salir. */
+function stopBackend(): Promise<void> {
+  stopping ??= closeWithin(server?.close() ?? Promise.resolve(), QUIT_TIMEOUT_MS).then((closed) => {
+    if (!closed) console.warn('El backend no se cerró a tiempo; se sale igualmente');
+  });
+  return stopping;
 }
 
 function hardenSessions(appOrigin: string) {
@@ -164,11 +173,15 @@ if (!app.requestSingleInstanceLock()) {
         onConfig: (load) => project.set(load),
       });
       const updatesFile = path.join(app.getPath('userData'), 'updates.json');
+      const prefs = await loadPrefs(updatesFile);
+      // El intento anterior se cuenta una vez.
+      if (prefs.attempt)
+        await savePrefs(updatesFile, { ...prefs, attempt: null }).catch(() => undefined);
       const updates = new UpdateService({
         version: app.getVersion(),
-        updater: createUpdater(),
-        auto: await loadAuto(updatesFile),
-        saveAuto: (auto) => saveAuto(updatesFile, auto),
+        updater: createUpdater(stopBackend),
+        prefs,
+        savePrefs: (value) => savePrefs(updatesFile, value),
         onChange: (status) => mainWindow?.webContents.send(UPDATE_CHANNELS.changed, status),
       });
       registerUpdatesIpc(appOrigin, updates);
@@ -193,9 +206,6 @@ if (!app.requestSingleInstanceLock()) {
     if (closing || !server) return;
     closing = true;
     event.preventDefault();
-    void closeWithin(server.close(), QUIT_TIMEOUT_MS).then((closed) => {
-      if (!closed) console.warn('El backend no se cerró a tiempo; se sale igualmente');
-      app.quit();
-    });
+    void stopBackend().then(() => app.quit());
   });
 }

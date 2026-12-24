@@ -114,8 +114,10 @@ Monorepo con pnpm workspaces:
     `pulse.config.json` del proyecto siempre manda) y la exporta a la raíz (ADR 0014).
   - `src/main/ipcGuard.ts`: `guardedHandle` registra todos los canales IPC y comprueba el remitente.
   - `src/main/updates/`: actualizaciones desde las Releases de GitHub (ADR 0017). `service.ts` es
-    `UpdateService`, los pasos sin Electron; `updater.ts` lo une a `electron-updater`; `notes.ts` (puro)
-    pasa las notas de HTML a texto; `prefs.ts` guarda si se busca al abrir, e `ipc.ts`, los canales.
+    `UpdateService`, los pasos sin Electron; `updater.ts` lo une a `electron-updater`
+    e `installDeb.ts` instala el `.deb`; `notes.ts` (puro)
+    pasa las notas de HTML a texto; `prefs.ts` guarda si se busca al abrir y el último
+    intento, e `ipc.ts`, los canales.
 - `infra/localstack`: arquitectura de ejemplo (EventBridge → SNS → SQS con DLQ → Lambda, más un
   bucket S3 y una programación de Scheduler) que se crea al arrancar LocalStack. Es lo que Pulse observa durante el desarrollo.
 

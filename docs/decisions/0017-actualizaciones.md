@@ -25,6 +25,13 @@ Releases sin token ni servidor propio.
 5. **No se identifica la instalación.** `electron-updater` manda por defecto un identificador fijo para
    los despliegues graduales; Pulse lo sustituye por un valor igual para todos.
 
+6. **En Linux el `.deb` lo instala Pulse** con `pkexec apt-get install`, y no `electron-updater`: este,
+   si se cancela la contraseña, pide otra para `apt-get install -f` y da por buena una instalación que
+   no ha ocurrido. En Windows sí lo hace él, con el backend ya cerrado para que se borren las colas
+   espía.
+7. **Se apunta cada intento.** En Windows el instalador corre con Pulse cerrado. Si no termina (por
+   ejemplo, si se rechaza el permiso), Pulse lo dice la próxima vez que se abre.
+
 ## Alternativas descartadas
 
 - **Descargar en segundo plano e instalar al salir**, como viene de fábrica. Pulse promete no hacer nada
@@ -39,7 +46,7 @@ Releases sin token ni servidor propio.
   solo habla con LocalStack.
 - El sha512 protege de una descarga dañada, no de una cuenta de GitHub comprometida: para eso hace falta
   firmar los instaladores, que siguen sin firma (ADR 0004).
-- En Linux, instalar pide la contraseña del sistema, y la ventana no responde mientras tanto.
+- En Linux, instalar pide la contraseña del sistema.
 - Las versiones hasta la 0.9.0 no saben actualizarse: hay que instalar a mano la primera que lo trae.
 - El nombre del instalador de Windows ya no lleva espacios (`Pulse-Setup-X.Y.Z.exe`): GitHub los cambia y
   la app no lo encontraría.
