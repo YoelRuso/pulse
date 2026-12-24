@@ -243,6 +243,9 @@ export interface FoldedActivity {
   /** Mensajes que han pasado por ella en el recorrido. */
   count: number;
   errors: number;
+  /** Servicios propios que contestan con un error, y los que no contestan (ADR 0013). */
+  failing: number;
+  unreachable: number;
   dimmed: boolean;
 }
 
@@ -265,6 +268,8 @@ export const useFoldedActivity = (
         inDlq: members.reduce((n, id, i) => n + (dlq.has(id) ? stats[i]!.queued : 0), 0),
         count: stats.reduce((n, st) => n + (st.received || st.sent), 0),
         errors: stats.reduce((n, st) => n + st.errors, 0),
+        failing: members.filter((id) => s.services[id]?.status === 'down').length,
+        unreachable: members.filter((id) => s.services[id]?.status === 'unreachable').length,
         dimmed: members.every((id) => nodeDimmed(s, id)),
       };
     }),

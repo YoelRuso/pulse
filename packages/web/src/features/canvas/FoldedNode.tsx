@@ -6,6 +6,7 @@ import { Ports } from './Ports.js';
 import { memo } from 'react';
 import { useFoldedActivity } from '../../store/flow.js';
 import { FOLDED_HEIGHT, FOLDED_WIDTH } from './layout.js';
+import { foldedServiceNote, SERVICE_TEXT } from './serviceHealth.js';
 
 export type FoldedNodeType = Node<
   {
@@ -25,6 +26,7 @@ export type FoldedNodeType = Node<
 
 function FoldedNodeComponent({ data }: NodeProps<FoldedNodeType>) {
   const live = useFoldedActivity(data.members, data.dlqs);
+  const service = foldedServiceNote(live.failing, live.unreachable);
   const ring =
     live.activity === 'error'
       ? 'border-err ring-4 ring-err/20'
@@ -73,7 +75,15 @@ function FoldedNodeComponent({ data }: NodeProps<FoldedNodeType>) {
           </button>
         )}
       </span>
-      <span className="truncate text-[11px] text-muted">{data.summary}</span>
+      <span className="flex text-[11px] text-muted">
+        <span className="truncate">{data.summary}</span>
+        {service && (
+          <span className="shrink-0 whitespace-pre">
+            {' · '}
+            <span className={SERVICE_TEXT[service.state]}>{service.text}</span>
+          </span>
+        )}
+      </span>
       <span className="flex gap-1.5 font-mono text-[10px]">
         {live.count > 0 && <span className="text-ok">✓ {live.count}</span>}
         {live.errors > 0 && <span className="text-err">✕ {live.errors}</span>}

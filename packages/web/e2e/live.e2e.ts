@@ -285,6 +285,83 @@ test('los contadores de las colas llegan en vivo y la DLQ con mensajes se pone e
   await expect(facts).toContainText('En proceso1');
 });
 
+test('los servicios propios dicen en el lienzo si responden, fallan o no se comprueban', async ({
+  page,
+}) => {
+  const service = (id: string, label: string, health?: string) => ({
+    id: `pulse:node/${id}`,
+    kind: 'container',
+    label,
+    group: id,
+    groupSource: 'config',
+    ...(health ? { resource: health } : {}),
+  });
+  const url = (port: number) => `http://localhost:${port}/actuator/health`;
+  const nodes = [
+    service('reservas', 'Reservas', url(8081)),
+    service('pagos', 'Pagos', url(8082)),
+    service('viajes', 'Viajes', url(8083)),
+    service('precios', 'Precios', url(8084)),
+    service('zonas', 'Zonas'),
+  ];
+  await page.route('/api/topology', (route) =>
+    route.fulfill({
+      json: {
+        ...TOPOLOGY,
+        graph: { ...TOPOLOGY.graph, nodes: [...TOPOLOGY.graph.nodes, ...nodes] },
+      },
+    }),
+  );
+  await goLive(page);
+  const services = {
+    type: 'services',
+    at: '2026-12-07T10:00:05.000Z',
+    services: {
+      'pulse:node/reservas': { status: 'up', code: 200 },
+      'pulse:node/pagos': { status: 'down', code: 503 },
+      'pulse:node/viajes': { status: 'unreachable' },
+    },
+  };
+  await page.route('/api/events', (route) =>
+    route.fulfill({
+      headers: { 'Content-Type': 'text/event-stream' },
+      // Como el backend: los contadores (aquí, ninguna cola) y la salud, cada uno en su evento.
+      body: [{ type: 'stats', at: services.at, queues: {} }, services]
+        .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+        .join(''),
+    }),
+  );
+  await page.reload();
+
+  const card = (label: string) => page.getByRole('group', { name: `Servicio ${label}` });
+  await expect(card('Pagos')).toContainText('Servicio · falla (503)');
+  await expect(card('Viajes')).toContainText('Servicio · no responde');
+  await expect(card('Precios')).toContainText('Servicio · comprobando…');
+  await expect(card('Zonas')).toContainText('Servicio · sin comprobar');
+  await expect(card('Reservas')).toContainText('Responde (200)');
+  await expect(card('Reservas')).not.toContainText('·');
+
+  await card('Zonas').click();
+  await expect(page.getByRole('region', { name: 'Salud del servicio' })).toContainText(
+    'No tiene URL de salud',
+  );
+
+  // Una caja plegada avisa de lo que pasa dentro sin abrirla.
+  await page
+    .getByRole('group', { name: 'Disposición' })
+    .getByRole('button', { name: 'Por servicio' })
+    .click();
+  await expect(page.getByRole('group', { name: /^Pagos plegado/ })).toContainText(
+    '· un servicio falla',
+  );
+  await expect(page.getByRole('group', { name: /^Viajes plegado/ })).toContainText(
+    '· un servicio no responde',
+  );
+  await expect(page.getByRole('group', { name: /^Reservas plegado/ })).not.toContainText(
+    'responde',
+  );
+});
+
 /** Sirve las ejecuciones por SSE y recarga para que la vista las reciba al abrir el canal. */
 async function serveTraces(page: Page, executions: unknown[]) {
   const body = executions

@@ -1,7 +1,7 @@
 // Panel de detalle del recurso seleccionado. Solo lee del almacén (la traza y la selección) y
 // del grafo: no sabe si los saltos vienen de la simulación o del modo en vivo, así que se podrá
 // llevar tal cual a la pestaña Detalle del panel del proyecto.
-import { isExtraNodeId, type Graph, type GraphNode, type Hop, type NodeKind } from '@pulse/shared';
+import { type Graph, type GraphNode, type Hop, type NodeKind } from '@pulse/shared';
 import { useState, type ReactNode } from 'react';
 import {
   isDraftNodeId,
@@ -13,7 +13,7 @@ import {
 import { useFlowStore, useNodeService, useNodeStats } from '../../store/flow.js';
 import { lastHopFor } from '../../store/trace.js';
 import { KIND_STYLES, labelClass } from '../canvas/nodeKinds.js';
-import { SERVICE_DOT, serviceLabel } from '../canvas/serviceHealth.js';
+import { SERVICE_DOT, serviceLabel, serviceState } from '../canvas/serviceHealth.js';
 import { STATUS_LABEL } from '../execution/statusLabels.js';
 import { CopyButton } from './CopyButton.js';
 import { resourceFacts, type Fact } from './facts.js';
@@ -220,32 +220,26 @@ function NodeDetail({
   const completed = useFlowStore((s) => s.completed);
   const stats = useNodeStats(node.id);
   const source = useFlowStore((s) => s.statsSource);
-  const service = useNodeService(node.id);
+  const health = useNodeService(node.id);
   // Un servicio propio de pulse.config.json: no tiene contadores, tiene salud (ADR 0013).
-  const own = isExtraNodeId(node.id);
+  const service = serviceState(node.id, node.resource !== undefined, health);
   const label = (id: string) => graph.nodes.find((n) => n.id === id)?.label ?? id;
 
   // En modo En vivo sin recorrido activo se muestran directo la salud o los contadores; cuando
   // hay una ejecución en el lienzo aparecen también Entrada y Salida como en la simulación.
-  const liveResource = own ? (
+  const liveResource = service ? (
     <section aria-label="Salud del servicio" className="flex flex-col gap-3">
-      {service ? (
-        <p className="flex items-center gap-2 text-[13px]">
-          <span
-            className={`h-2.5 w-2.5 rounded-full ${SERVICE_DOT[service.status]}`}
-            aria-hidden="true"
-          />
-          {serviceLabel(service)}
-        </p>
-      ) : (
-        <p className="text-[13px] text-muted">
-          {node.resource
-            ? 'Comprobando su URL de salud…'
-            : 'Sin URL de salud: añade «health» a este nodo en pulse.config.json.'}
-        </p>
-      )}
+      <p className="flex items-center gap-2 text-[13px]">
+        <span
+          className={`h-2.5 w-2.5 rounded-full border-2 ${SERVICE_DOT[service]}`}
+          aria-hidden="true"
+        />
+        {serviceLabel(service, health?.code)}
+      </p>
       <p className="text-[11px] text-muted">
-        Servicio declarado en pulse.config.json. Se pregunta a su URL cada cinco segundos.
+        {service === 'unchecked'
+          ? 'No tiene URL de salud: añade «health» a este servicio en pulse.config.json.'
+          : 'Servicio declarado en pulse.config.json. Se pregunta a su URL cada cinco segundos.'}
       </p>
     </section>
   ) : (
