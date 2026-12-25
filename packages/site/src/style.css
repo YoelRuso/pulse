@@ -27,6 +27,7 @@
   --warn: #e3b341;
   --gutter: clamp(1.25rem, 5vw, 5.5rem);
   --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 * {
@@ -60,9 +61,9 @@ a {
 h1,
 h2 {
   color: var(--ink);
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.04;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
   text-wrap: balance;
 }
 h1 {
@@ -76,7 +77,7 @@ p {
 }
 .copy > p,
 .get > p {
-  margin-top: 1.35rem;
+  margin-top: 1.25rem;
   font-size: clamp(1.0625rem, 1.35vw, 1.25rem);
 }
 .copy > .detail,
@@ -107,12 +108,17 @@ p {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.85rem var(--gutter);
-  background: linear-gradient(var(--canvas) 35%, transparent);
+  padding: 0.75rem var(--gutter) 2rem;
+  /* Opaco detrás del menú: la escena pasa por debajo y no debe cruzarse con él. */
+  background: linear-gradient(var(--canvas) 62%, transparent);
+  pointer-events: none;
+  > * {
+    pointer-events: auto;
+  }
   nav {
     display: flex;
     align-items: center;
-    gap: clamp(0.9rem, 2vw, 1.75rem);
+    gap: clamp(1rem, 2vw, 1.75rem);
     font-size: 0.9375rem;
   }
   a {
@@ -125,8 +131,8 @@ p {
 .brand {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  font-weight: 650;
+  gap: 0.5rem;
+  font-weight: 600;
   font-size: 1.125rem;
   color: var(--ink);
   letter-spacing: -0.02em;
@@ -142,8 +148,10 @@ p {
   margin-top: 2rem;
 }
 .button {
-  display: inline-block;
-  padding: 0.8rem 1.35rem;
+  display: inline-flex;
+  align-items: center;
+  height: 3rem;
+  padding: 0 1.25rem;
   border: 1px solid transparent;
   border-radius: 10px;
   background: var(--accent);
@@ -151,8 +159,12 @@ p {
   font-weight: 600;
   text-decoration: none;
   transition:
-    background-color 0.15s,
-    border-color 0.15s;
+    background-color 0.15s var(--ease),
+    border-color 0.15s var(--ease),
+    scale 0.15s var(--ease);
+  &:active {
+    scale: 0.98;
+  }
   &:hover {
     background: #7ab8ff;
   }
@@ -165,7 +177,8 @@ p {
     }
   }
   &.small {
-    padding: 0.4rem 0.9rem;
+    height: 2.25rem;
+    padding: 0 1rem;
     border-radius: 8px;
   }
 }
@@ -178,10 +191,13 @@ p {
 .track {
   position: absolute;
   inset: 0;
+  display: flex;
+  flex-direction: column;
 }
 .stage {
   position: sticky;
   top: 0;
+  flex: none;
   height: 100lvh;
   overflow: hidden;
   /* Se funde con la página al terminar, y deja leer el texto de la izquierda. */
@@ -243,7 +259,7 @@ p {
     @keyframes pass {
       cover 14% {
         opacity: 0;
-        translate: 0 3rem;
+        translate: 0 0.75rem;
       }
       cover 27%,
       cover 68% {
@@ -252,7 +268,7 @@ p {
       }
       cover 80% {
         opacity: 0;
-        translate: 0 -3rem;
+        translate: 0 -0.75rem;
       }
     }
     /* La última no tiene otra detrás que la releve: se queda. */
@@ -262,7 +278,7 @@ p {
     @keyframes arrive {
       cover 14% {
         opacity: 0;
-        translate: 0 3rem;
+        translate: 0 0.75rem;
       }
       cover 27%,
       cover 100% {
@@ -425,15 +441,6 @@ p {
     fill: var(--ok);
   }
 }
-.glow {
-  fill: url('#halo-moving');
-  &.ok {
-    fill: url('#halo-ok');
-  }
-  &.error {
-    fill: url('#halo-error');
-  }
-}
 .card {
   .card-box {
     fill: #0b0e12;
@@ -479,12 +486,14 @@ p {
   fill: var(--accent);
 }
 
+/* Pegado abajo mientras dura la historia; al acabar se va con ella y no tapa el pie. */
 .motion {
-  position: fixed;
+  position: sticky;
   z-index: 4;
-  right: var(--gutter);
   bottom: 1.25rem;
-  padding: 0.45rem 0.85rem;
+  align-self: flex-end;
+  margin: auto var(--gutter) 1.25rem 0;
+  padding: 0.5rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: rgb(18 22 28 / 0.85);
@@ -501,12 +510,22 @@ p {
   }
 }
 
+/* El final: una sola cosa que hacer, en el centro de la pantalla. */
 .get {
-  max-width: 46rem;
-  padding: 9rem var(--gutter) 8rem;
-  box-sizing: content-box;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: calc(100svh - 4.5rem);
+  padding: 6rem var(--gutter);
+  text-align: center;
   h2 {
     font-size: clamp(2.25rem, 5vw, 4.25rem);
+  }
+  > p {
+    max-width: 36rem;
+  }
+  .actions {
+    justify-content: center;
   }
 }
 .foot {
@@ -534,10 +553,10 @@ p {
     max-width: 34rem;
   }
   .actions {
-    margin-top: 1.4rem;
+    margin-top: 1.5rem;
   }
   .copy > p {
-    margin-top: 0.9rem;
+    margin-top: 1rem;
   }
   .top nav a[href^='https'] {
     display: none;

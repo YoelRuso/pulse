@@ -49,7 +49,7 @@ function start(story: HTMLElement, host: HTMLElement, button: HTMLButtonElement)
     if (playing) seconds += dt;
     draw(frame, seconds);
     // Solo hace falta donde algo se mueve sin que nadie lo pida.
-    button.classList.toggle('away', !visible || frame.ambient === 0);
+    button.classList.toggle('away', frame.ambient === 0);
     // Sin nada que mover se para: no gasta batería.
     if (visible && (shown !== goal || (playing && frame.ambient > 0))) wake();
   };
@@ -71,14 +71,10 @@ function start(story: HTMLElement, host: HTMLElement, button: HTMLButtonElement)
     label();
     wake();
   });
-  new IntersectionObserver(
-    ([entry]) => {
-      visible = entry?.isIntersecting ?? true;
-      button.classList.toggle('away', !visible);
-      wake();
-    },
-    { rootMargin: '0px 0px -40%' },
-  ).observe(story);
+  new IntersectionObserver(([entry]) => {
+    visible = entry?.isIntersecting ?? true;
+    wake();
+  }).observe(story);
   addEventListener('scroll', wake, { passive: true });
   addEventListener('resize', wake);
   label();
@@ -93,7 +89,10 @@ function markSystem() {
     : /Linux/.test(agent) && !/Android/.test(agent)
       ? 'linux'
       : null;
-  if (!os) return;
-  for (const link of document.querySelectorAll<HTMLElement>('[data-os]'))
-    link.classList.toggle('quiet', link.dataset.os !== os);
+  const own = document.querySelector<HTMLElement>(`[data-os='${os}']`);
+  if (!own) return;
+  for (const link of document.querySelectorAll('[data-os]'))
+    link.classList.toggle('quiet', link !== own);
+  // La suya, la primera también al recorrerlas con el teclado.
+  own.parentElement?.prepend(own);
 }

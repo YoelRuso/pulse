@@ -15,7 +15,7 @@ test('al bajar, el mensaje espera, falla y al reenviarlo llega', async ({ page }
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('./');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Mira por dónde va cada mensaje.',
+    'Mira por dónde va cada mensaje',
   );
 
   await goTo(page, 2);
@@ -74,6 +74,16 @@ test.describe('sin JavaScript', () => {
       /releases\/latest$/,
     );
   });
+});
+
+test('la descarga queda centrada, y nada tapa el pie', async ({ page }) => {
+  await page.goto('./');
+  await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+  const box = await page.getByRole('heading', { name: 'Pruébalo con tu proyecto' }).boundingBox();
+  const width = await page.evaluate(() => document.documentElement.clientWidth);
+  expect(Math.abs(box!.x + box!.width / 2 - width / 2)).toBeLessThan(2);
+  // `trial` comprueba que un clic llegaría al enlace, sin darlo.
+  await page.getByRole('link', { name: 'Licencia MIT' }).click({ trial: true });
 });
 
 test('en un móvil no se desborda a lo ancho', async ({ page }) => {

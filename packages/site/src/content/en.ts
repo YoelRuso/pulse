@@ -12,7 +12,7 @@ export const en: Content = {
   skip: 'Skip to content',
   nav: { code: 'GitHub', download: 'Download' },
   hero: {
-    title: 'See where every message goes.',
+    title: 'See where every message goes',
     text: 'Pulse draws your LocalStack architecture and animates it in real time. You see the path a message took, which queue it’s waiting in and where it failed.',
     download: 'Download Pulse',
     code: 'View the code',
@@ -21,31 +21,31 @@ export const en: Content = {
   motion: { pause: 'Pause animation', play: 'Resume animation' },
   stops: [
     {
-      title: 'Your architecture draws itself.',
+      title: 'Your architecture draws itself',
       text: 'Pulse asks LocalStack what’s there and draws every resource, already connected. There’s nothing to declare and no code to change.',
-      detail: 'SNS, SQS, Lambda, S3, EventBridge and Scheduler.',
+      detail: 'SNS, SQS, Lambda, S3, EventBridge and Scheduler',
     },
     {
-      title: 'Look inside a queue without touching it.',
+      title: 'Look inside a queue without touching it',
       text: 'You see how many messages are waiting and what each one carries. Pulse reads them without consuming them, so your code still receives every one.',
     },
     {
-      title: 'When something fails, you see where.',
+      title: 'When something fails, you see where',
       text: 'The Lambda tries three times and the message ends up in the DLQ. The whole path stays in view, next to the function’s logs.',
     },
     {
-      title: 'Fix it and send it again.',
+      title: 'Fix it and send it again',
       text: 'Publish to a topic, send to a queue, invoke a Lambda or upload a file right from the canvas. Then follow the message to the end.',
     },
     {
-      title: 'It all stays on your computer.',
+      title: 'It all stays on your computer',
       text: 'Pulse rejects any address that isn’t local and never connects to AWS. It reads your project folder without changing it.',
       detail:
         'Its only internet connection checks GitHub for new versions, and you can turn it off. The code is open, so you can check for yourself.',
     },
   ],
   get: {
-    title: 'Try it with your project.',
+    title: 'Try it with your project',
     text: 'Open the folder, start LocalStack and send a message. No LocalStack yet? Pulse comes with a simulation.',
     windows: 'Download for Windows',
     linux: 'Download for Linux',

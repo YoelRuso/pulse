@@ -1,7 +1,7 @@
 // Pinta un fotograma del guion en SVG. Se monta una vez y luego solo cambian atributos: con el
 // scroll llegan sesenta fotogramas por segundo.
 import type { SceneText } from '../content/types.js';
-import type { Dot, Frame, Mark } from './script.js';
+import type { Dot, Frame } from './script.js';
 import {
   EDGES,
   edgePath,
@@ -58,13 +58,6 @@ const TAIL = 5;
 const JOURNEY: ReadonlySet<string> = new Set(['billing', 'charge', 'dlq', 'invoices']);
 const JOURNEY_EDGES: ReadonlySet<string> = new Set(['charge', 'giveUp', 'invoice']);
 
-/** El resplandor, uno por color: un degradado de SVG no hereda el de quien lo usa. */
-const HALOS = [
-  ['moving', '#58a6ff'],
-  ['ok', '#57c785'],
-  ['error', '#f47067'],
-] as const;
-
 const FRAME = { x: -70, y: -250, w: 1630, h: 850, r: 44 };
 
 function el<K extends keyof SVGElementTagNameMap>(
@@ -94,8 +87,7 @@ export function createStage(host: HTMLElement, words: SceneText) {
   const svg = el('svg', { class: 'canvas' }, host);
   const defs = el('defs', {}, svg);
   defs.innerHTML = `
-    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="1.2" cy="1.2" r="1.2" fill="#262d37"/></pattern>
-${HALOS.map(([id, color]) => `<radialGradient id="halo-${id}"><stop offset="0" stop-color="${color}" stop-opacity=".42"/><stop offset=".45" stop-color="${color}" stop-opacity=".1"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`).join('')}`;
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="1.2" cy="1.2" r="1.2" fill="#262d37"/></pattern>`;
   const world = el('g', {}, svg);
   el('rect', { x: -2400, y: -1800, width: 6400, height: 4200, fill: 'url(#grid)' }, world);
 
@@ -107,8 +99,6 @@ ${HALOS.map(([id, color]) => `<radialGradient id="halo-${id}"><stop offset="0" s
     frameBox,
   );
   const frameName = text(frameBox, `${words.computer} · localhost`, x + 40, y + 56, 'frame-name');
-
-  const glow = el('circle', { r: 230, class: 'glow' }, world);
 
   const edges = new Map<EdgeId, { path: SVGPathElement; length: number }>();
   for (const id of Object.keys(EDGES) as EdgeId[]) {
@@ -243,28 +233,6 @@ ${HALOS.map(([id, color]) => `<radialGradient id="halo-${id}"><stop offset="0" s
     return null;
   }
 
-  /** Dónde brilla el fondo: en el mensaje si se mueve o, si no, en el recurso que lo tiene. */
-  function drawGlow(f: Frame) {
-    const main = f.dots.find((d) => JOURNEY_EDGES.has(d.edge) || d.edge === 'publish') ?? f.dots[0];
-    const holder =
-      f.nodes.charge === 'active'
-        ? 'charge'
-        : (['invoices', 'dlq', 'billing', 'topic', 'api'] as const).find(
-            (id) => f.nodes[id] !== undefined,
-          );
-    const status: Mark | Dot['status'] = main?.status ?? (holder && f.nodes[holder]) ?? 'idle';
-    set(glow, 'class', `glow ${status}`);
-    show(glow, holder || main ? 1 - f.frame : 0);
-    if (main) {
-      const p = pointOn(main.edge, main.at);
-      set(glow, 'cx', p.x.toFixed(1));
-      set(glow, 'cy', p.y.toFixed(1));
-    } else if (holder) {
-      set(glow, 'cx', String(NODES[holder].x + NODE_W / 2));
-      set(glow, 'cy', String(NODES[holder].y + NODE_H / 2));
-    }
-  }
-
   return function draw(f: Frame, seconds: number) {
     const width = host.clientWidth;
     const height = host.clientHeight;
@@ -308,7 +276,6 @@ ${HALOS.map(([id, color]) => `<radialGradient id="halo-${id}"><stop offset="0" s
     }
     drawDots(f.dots, unfocused);
     drawAmbient(f.ambient, seconds);
-    drawGlow(f);
 
     show(body, f.body.open);
     // Con el botón de enviar es más alta; en los dos casos se apoya en su cola.

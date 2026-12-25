@@ -56,7 +56,10 @@ export function renderPage(c: Content): string {
     </header>
     <main id="content">
       <div class="story">
-        <div class="track"><div class="stage" aria-hidden="true"></div></div>
+        <div class="track">
+          <div class="stage" aria-hidden="true"></div>
+          <button class="motion" type="button" hidden data-pause="${e(c.motion.pause)}" data-play="${e(c.motion.play)}"></button>
+        </div>
         <section class="hero"><div class="copy">
           <h1>${e(c.hero.title)}</h1>
           <p>${e(c.hero.text)}</p>
@@ -82,7 +85,6 @@ export function renderPage(c: Content): string {
       <span>${e(c.footer.author)}</span>
       <a href="${REPO}/blob/main/LICENSE">${e(c.footer.license)}</a>
     </footer>
-    <button class="motion" type="button" hidden data-pause="${e(c.motion.pause)}" data-play="${e(c.motion.play)}"></button>
   </body>
 </html>
 `;

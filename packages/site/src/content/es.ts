@@ -12,40 +12,40 @@ export const es: Content = {
   skip: 'Ir al contenido',
   nav: { code: 'GitHub', download: 'Descargar' },
   hero: {
-    title: 'Mira por dónde va cada mensaje.',
+    title: 'Mira por dónde va cada mensaje',
     text: 'Pulse dibuja tu arquitectura de LocalStack y la anima en tiempo real. Ves qué camino siguió un mensaje, en qué cola espera y dónde falló.',
     download: 'Descargar Pulse',
     code: 'Ver el código',
-    note: 'Gratis y de código abierto. Para Windows y Linux.',
+    note: 'Gratis y de código abierto, para Windows y Linux',
   },
   motion: { pause: 'Pausar animación', play: 'Reanudar animación' },
   stops: [
     {
-      title: 'Tu arquitectura se dibuja sola.',
+      title: 'Tu arquitectura se dibuja sola',
       text: 'Pulse pregunta a LocalStack qué hay y pinta cada recurso ya conectado. No tienes que declarar nada ni tocar tu código.',
-      detail: 'SNS, SQS, Lambda, S3, EventBridge y Scheduler.',
+      detail: 'SNS, SQS, Lambda, S3, EventBridge y Scheduler',
     },
     {
-      title: 'Mira dentro de la cola sin tocarla.',
+      title: 'Mira dentro de la cola sin tocarla',
       text: 'Ves cuántos mensajes esperan y qué lleva cada uno. Pulse los lee sin consumirlos: tu código los recibe como si nadie hubiera mirado.',
     },
     {
-      title: 'Cuando algo falla, ves dónde.',
+      title: 'Cuando algo falla, ves dónde',
       text: 'La Lambda lo intenta tres veces y el mensaje acaba en la DLQ. El recorrido entero queda a la vista, con los logs de la función.',
     },
     {
-      title: 'Corrige y vuelve a enviarlo.',
+      title: 'Corrige y vuelve a enviarlo',
       text: 'Publica en un tópico, envía a una cola, invoca una Lambda o sube un fichero desde el propio lienzo. Y sigue el mensaje hasta el final.',
     },
     {
-      title: 'Todo pasa en tu equipo.',
+      title: 'Todo pasa en tu equipo',
       text: 'Pulse rechaza cualquier dirección que no sea local y nunca se conecta a AWS. Lee la carpeta de tu proyecto sin cambiarla.',
       detail:
         'Su única conexión a internet busca versiones nuevas en GitHub, y se puede apagar. El código es abierto, así que puedes comprobarlo.',
     },
   ],
   get: {
-    title: 'Pruébalo con tu proyecto.',
+    title: 'Pruébalo con tu proyecto',
     text: 'Abre la carpeta, arranca LocalStack y manda un mensaje. Si aún no tienes LocalStack, Pulse trae una simulación.',
     windows: 'Descargar para Windows',
     linux: 'Descargar para Linux',
