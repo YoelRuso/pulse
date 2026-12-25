@@ -2,7 +2,8 @@
 import type { Content, Step, Stop } from './content/types.js';
 import { RELEASE_PAGE, REPO, type Installers } from './release.js';
 
-export const SITE = 'https://yoelruso.github.io/pulse/';
+/** Dónde se publica, con barra final. Al publicar, `site.yml` pasa la que tenga GitHub Pages. */
+export const SITE = 'https://pulse.joelmorera.dev/';
 
 export function escapeHtml(text: string): string {
   const map: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
@@ -29,8 +30,13 @@ function step({ title, text, code }: Step): string {
           </li>`;
 }
 
-export function renderPage(c: Content, installers: Installers = RELEASE_PAGE): string {
+export function renderPage(
+  c: Content,
+  installers: Installers = RELEASE_PAGE,
+  site: string = SITE,
+): string {
   const e = escapeHtml;
+  const base = new URL(site).pathname;
   // En desarrollo y al compilar, Vite antepone la base a las rutas que empiezan por `/`.
   return `<!doctype html>
 <html lang="${c.lang}">
@@ -43,18 +49,18 @@ export function renderPage(c: Content, installers: Installers = RELEASE_PAGE): s
     <meta property="og:title" content="${e(c.meta.title)}" />
     <meta property="og:description" content="${e(c.meta.description)}" />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="${SITE}${c.path}" />
+    <meta property="og:url" content="${site}${c.path}" />
     <meta property="og:site_name" content="Pulse" />
     <meta property="og:locale" content="${c.lang === 'es' ? 'es_ES' : 'en_GB'}" />
-    <meta property="og:image" content="${SITE}${c.meta.image}" />
+    <meta property="og:image" content="${site}${c.meta.image}" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="${e(c.meta.imageAlt)}" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="canonical" href="${SITE}${c.path}" />
-    <link rel="alternate" hreflang="${c.lang}" href="${SITE}${c.path}" />
-    <link rel="alternate" hreflang="${c.other.lang}" href="${SITE}${c.other.path}" />
-    <link rel="alternate" hreflang="x-default" href="${SITE}en/" />
+    <link rel="canonical" href="${site}${c.path}" />
+    <link rel="alternate" hreflang="${c.lang}" href="${site}${c.path}" />
+    <link rel="alternate" hreflang="${c.other.lang}" href="${site}${c.other.path}" />
+    <link rel="alternate" hreflang="x-default" href="${site}en/" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="stylesheet" href="/src/style.css" />
     <script type="module" src="/src/main.ts"></script>
@@ -62,9 +68,9 @@ export function renderPage(c: Content, installers: Installers = RELEASE_PAGE): s
   <body>
     <a class="skip" href="#content">${e(c.skip)}</a>
     <header class="top">
-      <a class="brand" href="/pulse/${c.path}">${LOGO}Pulse</a>
+      <a class="brand" href="${base}${c.path}">${LOGO}Pulse</a>
       <nav>
-        <a href="/pulse/${c.other.path}" lang="${c.other.lang}" hreflang="${c.other.lang}">${e(c.other.label)}</a>
+        <a href="${base}${c.other.path}" lang="${c.other.lang}" hreflang="${c.other.lang}">${e(c.other.label)}</a>
         <a href="${REPO}">${e(c.nav.code)}</a>
         <a class="button small" href="#download">${e(c.nav.download)}</a>
       </nav>
@@ -103,7 +109,7 @@ export function renderPage(c: Content, installers: Installers = RELEASE_PAGE): s
       </section>
     </main>
     <footer class="foot">
-      <span>${e(c.footer.author)}</span>
+      <a href="${e(c.footer.authorUrl)}">${e(c.footer.author)}</a>
       <a href="${REPO}/blob/main/LICENSE">${e(c.footer.license)}</a>
     </footer>
   </body>

@@ -27,6 +27,9 @@ jobs:
   build:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -42,8 +45,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/release.json"
+      # La dirección sale de los ajustes de Pages: el dominio propio o, si no hay, `github.io`. Si se
+      # cambia allí, hay que lanzar este workflow a mano.
+      - uses: actions/configure-pages@v5
+        id: site
       # Si a la Release le falta un instalador, falla aquí y se queda publicada la web anterior.
       - run: PULSE_RELEASE_JSON="$RUNNER_TEMP/release.json" pnpm --filter @pulse/site build
+        env:
+          PULSE_SITE_URL: https://${{ steps.site.outputs.host }}${{ steps.site.outputs.base_path }}/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: packages/site/dist

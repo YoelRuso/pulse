@@ -33,7 +33,7 @@ try {
     // Con el reloj parado desde antes de cargar, los mensajes salen siempre en el mismo punto.
     await page.clock.install({ time: 0 });
     await page.clock.pauseAt(1000);
-    await page.goto(`http://localhost:5175/pulse/${url}`, { waitUntil: 'networkidle' });
+    await page.goto(`http://localhost:5175/${url}`, { waitUntil: 'networkidle' });
     await page.addStyleTag({ content: STYLE });
     await page.evaluate('document.fonts.ready.then(() => true)');
     await page.clock.runFor(TRAFFIC_MS);

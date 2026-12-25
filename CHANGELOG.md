@@ -9,7 +9,7 @@ cambiar la API.
 ### Añadido
 
 - La web de Pulse, en español y en inglés: <https://yoelruso.github.io/pulse/>. Cuenta qué hace siguiendo un
-  mensaje, descarga directamente el instalador de la última versión y explica los primeros pasos (ADR 0018).
+  mensaje, descarga directamente el instalador de la última versión y explica los primeros pasos (ADR 0018). Puede publicarse en un dominio propio.
 
 ## [0.10.0] - 2026-12-24
 

@@ -57,18 +57,18 @@ test('con menos movimiento no se mueve nada solo', async ({ page }) => {
 test('cada idioma lleva al otro, y el lienzo también se traduce', async ({ page }) => {
   await page.goto('./');
   await page.getByRole('link', { name: 'English' }).click();
-  await expect(page).toHaveURL(/\/pulse\/en\/$/);
+  await expect(page).toHaveURL(/:5174\/en\/$/);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(node(page, 'billing-q')).toContainText('queued');
   await page.getByRole('link', { name: 'Español' }).click();
-  await expect(page).toHaveURL(/\/pulse\/$/);
+  await expect(page).toHaveURL(/:5174\/$/);
 });
 
 test('la imagen para compartir se sirve, y mide lo que dice', async ({ page }) => {
   for (const path of ['./', './en/']) {
     await page.goto(path);
     const url = await page.locator('meta[property="og:image"]').getAttribute('content');
-    const response = await page.request.get(`./${url!.split('/pulse/')[1]}`);
+    const response = await page.request.get(new URL(url!).pathname);
     const png = await response.body();
     // Ancho y alto, en la cabecera del PNG.
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);

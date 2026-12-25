@@ -71,7 +71,11 @@ export const es: Content = {
       },
     ],
   },
-  footer: { license: 'Licencia MIT', author: 'Hecho por Joel Morera Apaza' },
+  footer: {
+    license: 'Licencia MIT',
+    author: 'Hecho por Joel Morera Apaza',
+    authorUrl: 'https://joelmorera.dev/',
+  },
   scene: {
     queued: 'en cola',
     attempt: 'intento',
