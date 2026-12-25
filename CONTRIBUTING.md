@@ -17,7 +17,7 @@ libre: puede que tarde en responder.
 2. Crea una rama desde `main`, con el tipo delante: `feat/…`, `fix/…`, `docs/…`.
 3. Escribe las pruebas junto al código, en el mismo cambio.
 4. Comprueba que `pnpm check` pasa: es lo mismo que ejecuta la CI. Las pruebas de integración solo
-   corren si hay un LocalStack en marcha, y necesitan la arquitectura de ejemplo (`pnpm infra:up`).
+   corren si está en marcha el LocalStack de ejemplo (`pnpm infra:up`); con otro, se saltan.
 5. Abre el PR contra `main` y cuenta qué cambia y por qué.
 
 Un PR pequeño y con un solo tema se revisa mucho antes.
