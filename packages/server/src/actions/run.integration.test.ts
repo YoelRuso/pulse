@@ -1,29 +1,18 @@
-// Acciones contra la arquitectura de ejemplo de `infra/localstack`. Se salta si LocalStack no está
-// levantado, como en la CI. Se eligen acciones que no disparan el flujo de pedidos: la cola de
+// Acciones contra la arquitectura de ejemplo de `infra/localstack`. Se salta si no está
+// levantada, como en la CI. Se eligen acciones que no disparan el flujo de pedidos: la cola de
 // notificaciones no la consume nadie, la Lambda recibe un lote vacío y el evento no lo filtra
 // ninguna regla.
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../config.js';
 import { createClients } from '../discovery/clients.js';
 import { collectSqs } from '../discovery/sqs.js';
+import { exampleArchitectureIsUp } from '../testing/exampleArchitecture.js';
 import { collectPeek, translatePeek } from '../trace/peek.js';
 import { awsActionPorts, runAction, TargetNotFoundError } from './run.js';
 
 const config = loadConfig({});
 
-async function localStackIsUp(): Promise<boolean> {
-  try {
-    const res = await fetch(`${config.endpoint}/_localstack/init/ready`, {
-      signal: AbortSignal.timeout(1000),
-    });
-    const ready = (await res.json()) as { completed?: boolean };
-    return res.ok && ready.completed === true;
-  } catch {
-    return false;
-  }
-}
-
-const up = await localStackIsUp();
+const up = await exampleArchitectureIsUp(config.endpoint);
 
 describe.runIf(up)('acciones contra LocalStack', () => {
   const clients = createClients(config);

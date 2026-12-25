@@ -1,26 +1,15 @@
 // Descubrimiento contra la arquitectura de ejemplo de `infra/localstack` (ADR 0002). Se salta si
-// LocalStack no está levantado (`pnpm infra:up`), como en la CI.
+// no está levantada (`pnpm infra:up`), como en la CI.
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../config.js';
 import { createClients } from './clients.js';
 import { collectQueueStats, translateQueueStats } from '../live/queueStats.js';
+import { exampleArchitectureIsUp } from '../testing/exampleArchitecture.js';
 import { createDiscoverers, discover } from './discover.js';
 
 const config = loadConfig({});
 
-async function localStackIsUp(): Promise<boolean> {
-  try {
-    const res = await fetch(`${config.endpoint}/_localstack/init/ready`, {
-      signal: AbortSignal.timeout(1000),
-    });
-    const ready = (await res.json()) as { completed?: boolean };
-    return res.ok && ready.completed === true;
-  } catch {
-    return false;
-  }
-}
-
-const up = await localStackIsUp();
+const up = await exampleArchitectureIsUp(config.endpoint);
 
 describe.runIf(up)('descubrimiento contra LocalStack', () => {
   it('encuentra la arquitectura de ejemplo', async () => {
