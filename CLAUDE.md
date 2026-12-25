@@ -123,6 +123,8 @@ Monorepo con pnpm workspaces:
   plantilla: el HTML sale completo al compilar, sin JavaScript. `src/scene/script.ts` es el guion (puro:
   qué se ve en cada punto del scroll), `world.ts` la arquitectura, `stage.ts` lo pinta en SVG y
   `src/scroll.ts` (puro) pasa del scroll al guion. Con menos movimiento, cada parada es una imagen fija.
+  `src/release.ts` (puro) saca de la última Release la descarga de cada botón y `site.yml` la publica
+  (ADR 0018). Si cambia la portada, `pnpm --filter @pulse/site og` regenera la imagen para compartir.
 - `infra/localstack`: arquitectura de ejemplo (EventBridge → SNS → SQS con DLQ → Lambda, más un
   bucket S3 y una programación de Scheduler) que se crea al arrancar LocalStack. Es lo que Pulse observa durante el desarrollo.
 
@@ -202,7 +204,8 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
 2. Cuando está en `main`: `git tag vX.Y.Z` sobre ese commit y `git push origin vX.Y.Z`.
 3. El workflow `release.yml` comprueba la etiqueta, compila el instalador de Windows y el
    `.deb` de Linux y, si salen los dos, crea la Release de GitHub con las notas del CHANGELOG y los
-   `latest*.yml` que leen las apps instaladas para actualizarse (ADR 0017).
+   `latest*.yml` que leen las apps instaladas para actualizarse (ADR 0017). Al terminar, `site.yml`
+   republica la web con las descargas nuevas.
 
 ## Flujo de trabajo
 

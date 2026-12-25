@@ -1,9 +1,8 @@
 // La plantilla de la web, en texto: se ejecuta al compilar, no en el navegador.
-import type { Content, Stop } from './content/types.js';
+import type { Content, Step, Stop } from './content/types.js';
+import { RELEASE_PAGE, REPO, type Installers } from './release.js';
 
 export const SITE = 'https://yoelruso.github.io/pulse/';
-const REPO = 'https://github.com/YoelRuso/pulse';
-const RELEASE = `${REPO}/releases/latest`;
 
 export function escapeHtml(text: string): string {
   const map: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
@@ -21,7 +20,16 @@ function stop({ title, text, detail }: Stop): string {
       </div></div></section>`;
 }
 
-export function renderPage(c: Content): string {
+function step({ title, text, code }: Step): string {
+  const e = escapeHtml;
+  return `<li>
+            <h4>${e(title)}</h4>
+            <p>${e(text)}</p>
+            ${code ? `<pre><code>${e(code)}</code></pre>` : ''}
+          </li>`;
+}
+
+export function renderPage(c: Content, installers: Installers = RELEASE_PAGE): string {
   const e = escapeHtml;
   // En desarrollo y al compilar, Vite antepone la base a las rutas que empiezan por `/`.
   return `<!doctype html>
@@ -36,6 +44,13 @@ export function renderPage(c: Content): string {
     <meta property="og:description" content="${e(c.meta.description)}" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="${SITE}${c.path}" />
+    <meta property="og:site_name" content="Pulse" />
+    <meta property="og:locale" content="${c.lang === 'es' ? 'es_ES' : 'en_GB'}" />
+    <meta property="og:image" content="${SITE}${c.meta.image}" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="${e(c.meta.imageAlt)}" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="canonical" href="${SITE}${c.path}" />
     <link rel="alternate" hreflang="${c.lang}" href="${SITE}${c.path}" />
     <link rel="alternate" hreflang="${c.other.lang}" href="${SITE}${c.other.path}" />
@@ -75,10 +90,16 @@ export function renderPage(c: Content): string {
         <h2>${e(c.get.title)}</h2>
         <p>${e(c.get.text)}</p>
         <div class="actions">
-          <a class="button" data-os="windows" href="${RELEASE}">${e(c.get.windows)}</a>
-          <a class="button" data-os="linux" href="${RELEASE}">${e(c.get.linux)}</a>
+          <a class="button" data-os="windows" href="${e(installers.windows)}">${e(c.get.windows)}</a>
+          <a class="button" data-os="linux" href="${e(installers.linux)}">${e(c.get.linux)}</a>
         </div>
         <p class="detail">${e(c.get.note)}</p>
+        <div class="start">
+          <h3>${e(c.start.title)}</h3>
+          <ol role="list">
+          ${c.start.steps.map(step).join('\n          ')}
+          </ol>
+        </div>
       </section>
     </main>
     <footer class="foot">

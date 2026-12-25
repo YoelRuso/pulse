@@ -8,6 +8,8 @@ export const es: Content = {
     title: 'Pulse: mira por dónde va cada mensaje en LocalStack',
     description:
       'Pulse dibuja tu arquitectura de LocalStack y anima en tiempo real cada mensaje que pasa por SNS, SQS, Lambda, S3 y EventBridge. Gratis y de código abierto.',
+    image: 'og-es.png',
+    imageAlt: 'El lienzo de Pulse, con los mensajes de una tienda pasando por SNS, SQS y Lambda.',
   },
   skip: 'Ir al contenido',
   nav: { code: 'GitHub', download: 'Descargar' },
@@ -46,10 +48,28 @@ export const es: Content = {
   ],
   get: {
     title: 'Pruébalo con tu proyecto',
-    text: 'Abre la carpeta, arranca LocalStack y manda un mensaje. Si aún no tienes LocalStack, Pulse trae una simulación.',
+    text: 'Si aún no tienes LocalStack, Pulse trae una simulación para verlo en marcha.',
     windows: 'Descargar para Windows',
     linux: 'Descargar para Linux',
-    note: 'El instalador todavía no está firmado, así que Windows avisará de que no reconoce al editor. En Linux es un paquete .deb para Debian, Ubuntu y Mint.',
+    note: 'En Linux es un paquete .deb para Debian, Ubuntu y Mint.',
+  },
+  start: {
+    title: 'Primeros pasos',
+    steps: [
+      {
+        title: 'Instala Pulse',
+        text: 'En Windows, abre el instalador. Todavía no está firmado, así que avisará de que no reconoce al editor. En Linux, desde la carpeta de descargas:',
+        code: 'sudo apt install ./Pulse-*-amd64.deb',
+      },
+      {
+        title: 'Arranca LocalStack',
+        text: 'Como lo haces siempre, con tu arquitectura dentro. Pulse lo busca en localhost:4566; si usas otro puerto, cámbialo en el panel Conexión.',
+      },
+      {
+        title: 'Abre tu proyecto',
+        text: 'Pulsa «Abrir carpeta…» y elige la raíz del proyecto. Tu arquitectura aparece en el lienzo: manda un mensaje y míralo pasar.',
+      },
+    ],
   },
   footer: { license: 'Licencia MIT', author: 'Hecho por Joel Morera Apaza' },
   scene: {

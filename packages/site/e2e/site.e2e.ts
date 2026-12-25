@@ -64,6 +64,17 @@ test('cada idioma lleva al otro, y el lienzo también se traduce', async ({ page
   await expect(page).toHaveURL(/\/pulse\/$/);
 });
 
+test('la imagen para compartir se sirve, y mide lo que dice', async ({ page }) => {
+  for (const path of ['./', './en/']) {
+    await page.goto(path);
+    const url = await page.locator('meta[property="og:image"]').getAttribute('content');
+    const response = await page.request.get(`./${url!.split('/pulse/')[1]}`);
+    const png = await response.body();
+    // Ancho y alto, en la cabecera del PNG.
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+  }
+});
+
 test.describe('sin JavaScript', () => {
   test.use({ javaScriptEnabled: false });
   test('se lee entera y se puede descargar', async ({ page }) => {
@@ -73,6 +84,7 @@ test.describe('sin JavaScript', () => {
       'href',
       /releases\/latest$/,
     );
+    await expect(page.locator('.start li')).toHaveCount(3);
   });
 });
 
@@ -90,5 +102,7 @@ test('en un móvil no se desborda a lo ancho', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 700 });
   await page.goto('./en/');
   await goTo(page, 5);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.locator('.start').scrollIntoViewIfNeeded();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

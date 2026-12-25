@@ -6,12 +6,19 @@ export interface Stop {
   detail?: string;
 }
 
+/** Uno de los primeros pasos, con el comando si se hace en la terminal. */
+export interface Step {
+  title: string;
+  text: string;
+  code?: string;
+}
+
 export interface Content {
   lang: 'es' | 'en';
   /** Dónde está esta versión, y la otra, dentro de la web. */
   path: string;
   other: { lang: 'es' | 'en'; path: string; label: string };
-  meta: { title: string; description: string };
+  meta: { title: string; description: string; image: string; imageAlt: string };
   skip: string;
   nav: { code: string; download: string };
   hero: { title: string; text: string; download: string; code: string; note: string };
@@ -19,6 +26,7 @@ export interface Content {
   /** Las paradas del mensaje, en orden. La última es la de la confianza. */
   stops: readonly [Stop, Stop, Stop, Stop, Stop];
   get: { title: string; text: string; windows: string; linux: string; note: string };
+  start: { title: string; steps: readonly [Step, Step, Step] };
   footer: { license: string; author: string };
   scene: SceneText;
 }

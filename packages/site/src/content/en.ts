@@ -8,6 +8,8 @@ export const en: Content = {
     title: 'Pulse: see where every message goes in LocalStack',
     description:
       'Pulse draws your LocalStack architecture and animates every message through SNS, SQS, Lambda, S3 and EventBridge in real time. Free and open source.',
+    image: 'og-en.png',
+    imageAlt: 'The Pulse canvas, with a shop’s messages moving through SNS, SQS and Lambda.',
   },
   skip: 'Skip to content',
   nav: { code: 'GitHub', download: 'Download' },
@@ -46,10 +48,28 @@ export const en: Content = {
   ],
   get: {
     title: 'Try it with your project',
-    text: 'Open the folder, start LocalStack and send a message. No LocalStack yet? Pulse comes with a simulation.',
+    text: 'No LocalStack yet? Pulse comes with a simulation, so you can see it working.',
     windows: 'Download for Windows',
     linux: 'Download for Linux',
-    note: 'The installer isn’t signed yet, so Windows will warn that it doesn’t recognise the publisher. On Linux it’s a .deb package for Debian, Ubuntu and Mint.',
+    note: 'On Linux it’s a .deb package for Debian, Ubuntu and Mint.',
+  },
+  start: {
+    title: 'First steps',
+    steps: [
+      {
+        title: 'Install Pulse',
+        text: 'On Windows, open the installer. It isn’t signed yet, so you’ll get a warning about an unrecognised publisher. On Linux, from your downloads folder:',
+        code: 'sudo apt install ./Pulse-*-amd64.deb',
+      },
+      {
+        title: 'Start LocalStack',
+        text: 'The way you always do, with your architecture in it. Pulse looks for it at localhost:4566. If you use another port, change it in the connection panel («Conexión»).',
+      },
+      {
+        title: 'Open your project',
+        text: 'Click «Abrir carpeta…» (“Open folder”) and pick your project’s root. Your architecture appears on the canvas: send a message and watch it go.',
+      },
+    ],
   },
   footer: { license: 'MIT licence', author: 'Made by Joel Morera Apaza' },
   scene: {

@@ -6,6 +6,11 @@ cambiar la API.
 
 ## [Sin publicar]
 
+### Añadido
+
+- La web de Pulse, en español y en inglés: <https://yoelruso.github.io/pulse/>. Cuenta qué hace siguiendo un
+  mensaje, descarga directamente el instalador de la última versión y explica los primeros pasos (ADR 0018).
+
 ## [0.10.0] - 2026-12-24
 
 Pulse pasa a código abierto y se actualiza desde la propia app. Esta versión hay que instalarla a mano;
