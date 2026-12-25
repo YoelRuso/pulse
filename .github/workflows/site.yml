@@ -1,0 +1,62 @@
+# La web, en GitHub Pages (ADR 0018). Se publica cuando cambia en `main` y cuando sale una versión,
+# porque sus botones descargan los instaladores de la última Release.
+name: Web
+
+on:
+  push:
+    branches: [main]
+    paths: ['packages/site/**', '.github/workflows/site.yml']
+  # Al acabar «Publicación», y no con el evento `release`: GitHub no lanza otros workflows por lo que
+  # se crea con el token de uno. Corre sobre `main`, que es de donde Pages deja publicar.
+  workflow_run:
+    workflows: [Publicación]
+    types: [completed]
+  # A mano, si se cambia o se retira una Release desde GitHub.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# De una en una y sin cortar la que está en marcha: gana siempre la última. Tras una «Publicación»
+# fallida no hay nada que publicar, y va en su propio grupo: en el común cancelaría a la que espera.
+concurrency:
+  group: ${{ (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && 'site' || format('site-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      # Solo lo de la web: sin Electron ni el resto de paquetes.
+      - run: pnpm install --frozen-lockfile --filter @pulse/site
+      # La versión sale de la última Release y no del `package.json`: ese sube antes de que existan
+      # los instaladores.
+      - name: Última Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$RUNNER_TEMP/release.json"
+      # Si a la Release le falta un instalador, falla aquí y se queda publicada la web anterior.
+      - run: PULSE_RELEASE_JSON="$RUNNER_TEMP/release.json" pnpm --filter @pulse/site build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: packages/site/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: pages

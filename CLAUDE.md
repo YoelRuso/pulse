@@ -118,6 +118,13 @@ Monorepo con pnpm workspaces:
     e `installDeb.ts` instala el `.deb`; `notes.ts` (puro)
     pasa las notas de HTML a texto; `prefs.ts` guarda si se busca al abrir y el último
     intento, e `ipc.ts`, los canales.
+- `packages/site`: la web, para GitHub Pages en `/pulse/` (español) y `/pulse/en/` (inglés). Vite, sin
+  framework. `src/content/` son los textos (los dos idiomas cumplen el mismo tipo) y `src/page.ts`, la
+  plantilla: el HTML sale completo al compilar, sin JavaScript. `src/scene/script.ts` es el guion (puro:
+  qué se ve en cada punto del scroll), `world.ts` la arquitectura, `stage.ts` lo pinta en SVG y
+  `src/scroll.ts` (puro) pasa del scroll al guion. Con menos movimiento, cada parada es una imagen fija.
+  `src/release.ts` (puro) saca de la última Release la descarga de cada botón y `site.yml` la publica
+  (ADR 0018). Si cambia la portada, `pnpm --filter @pulse/site og` regenera la imagen para compartir.
 - `infra/localstack`: arquitectura de ejemplo (EventBridge → SNS → SQS con DLQ → Lambda, más un
   bucket S3 y una programación de Scheduler) que se crea al arrancar LocalStack. Es lo que Pulse observa durante el desarrollo.
 
@@ -138,6 +145,7 @@ LocalStack corre en Docker (`docker-compose.yml`, versión fijada); Pulse corre 
 | `pnpm check`                                     | Formato, lint, tipos, pruebas, build y E2E: lo mismo que la CI         |
 | `pnpm test`                                      | Pruebas de todos los paquetes (Vitest)                                 |
 | `pnpm dev:desktop`                               | App de escritorio contra el Vite del front (recarga en caliente)       |
+| `pnpm dev:site`                                  | La web, en `http://localhost:5174/pulse/`                              |
 | `pnpm desktop:dist`                              | Instalador del sistema actual en `packages/desktop/release/`           |
 | `pnpm test:e2e`                                  | E2E del front (Chromium) y del escritorio (Electron), con Playwright   |
 | `pnpm typecheck`                                 | Comprobación de tipos de todos los paquetes                            |
@@ -196,7 +204,8 @@ Antes de dar una tarea por terminada, `pnpm check` tiene que pasar.
 2. Cuando está en `main`: `git tag vX.Y.Z` sobre ese commit y `git push origin vX.Y.Z`.
 3. El workflow `release.yml` comprueba la etiqueta, compila el instalador de Windows y el
    `.deb` de Linux y, si salen los dos, crea la Release de GitHub con las notas del CHANGELOG y los
-   `latest*.yml` que leen las apps instaladas para actualizarse (ADR 0017).
+   `latest*.yml` que leen las apps instaladas para actualizarse (ADR 0017). Al terminar, `site.yml`
+   republica la web con las descargas nuevas.
 
 ## Flujo de trabajo
 
