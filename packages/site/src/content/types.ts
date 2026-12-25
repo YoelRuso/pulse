@@ -27,7 +27,7 @@ export interface Content {
   stops: readonly [Stop, Stop, Stop, Stop, Stop];
   get: { title: string; text: string; windows: string; linux: string; note: string };
   start: { title: string; steps: readonly [Step, Step, Step] };
-  footer: { license: string; author: string };
+  footer: { license: string; author: string; authorUrl: string };
   scene: SceneText;
 }
 

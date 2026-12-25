@@ -11,7 +11,7 @@ cuál es el tuyo.
 
 ## Decisión
 
-1. **`packages/site`, publicada en GitHub Pages** (`/pulse/` en español y `/pulse/en/` en inglés). El
+1. **`packages/site`, publicada en GitHub Pages** (`/` en español y `/en/` en inglés). El
    HTML sale completo al compilar: se lee y se descarga sin JavaScript.
 2. **Los botones enlazan al fichero del instalador.** El nombre lleva la versión, así que la dirección se
    resuelve al compilar, con la última Release según la API de GitHub. Si le falta un instalador, la
@@ -36,4 +36,5 @@ cuál es el tuyo.
 - Entre que sale una versión y se republica la web pasan un par de minutos en los que los botones
   descargan la anterior, que sigue existiendo.
 - Si se borra o se cambia una Release a mano, hay que lanzar `site.yml` desde Actions.
-- GitHub Pages, con «GitHub Actions» como origen, es un ajuste del repositorio, fuera del código.
+- GitHub Pages, con «GitHub Actions» como origen, es un ajuste del repositorio, fuera del código. También
+  el dominio, `pulse.joelmorera.dev`: `site.yml` lo lee al compilar y, si se cambia, hay que lanzarlo a mano.

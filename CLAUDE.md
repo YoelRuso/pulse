@@ -118,7 +118,7 @@ Monorepo con pnpm workspaces:
     e `installDeb.ts` instala el `.deb`; `notes.ts` (puro)
     pasa las notas de HTML a texto; `prefs.ts` guarda si se busca al abrir y el último
     intento, e `ipc.ts`, los canales.
-- `packages/site`: la web, para GitHub Pages en `/pulse/` (español) y `/pulse/en/` (inglés). Vite, sin
+- `packages/site`: la web, para GitHub Pages en `pulse.joelmorera.dev` (español) y `/en/` (inglés). Vite, sin
   framework. `src/content/` son los textos (los dos idiomas cumplen el mismo tipo) y `src/page.ts`, la
   plantilla: el HTML sale completo al compilar, sin JavaScript. `src/scene/script.ts` es el guion (puro:
   qué se ve en cada punto del scroll), `world.ts` la arquitectura, `stage.ts` lo pinta en SVG y
@@ -145,7 +145,7 @@ LocalStack corre en Docker (`docker-compose.yml`, versión fijada); Pulse corre 
 | `pnpm check`                                     | Formato, lint, tipos, pruebas, build y E2E: lo mismo que la CI         |
 | `pnpm test`                                      | Pruebas de todos los paquetes (Vitest)                                 |
 | `pnpm dev:desktop`                               | App de escritorio contra el Vite del front (recarga en caliente)       |
-| `pnpm dev:site`                                  | La web, en `http://localhost:5174/pulse/`                              |
+| `pnpm dev:site`                                  | La web, en `http://localhost:5174/`                                    |
 | `pnpm desktop:dist`                              | Instalador del sistema actual en `packages/desktop/release/`           |
 | `pnpm test:e2e`                                  | E2E del front (Chromium) y del escritorio (Electron), con Playwright   |
 | `pnpm typecheck`                                 | Comprobación de tipos de todos los paquetes                            |
