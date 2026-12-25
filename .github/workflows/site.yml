@@ -17,9 +17,10 @@ on:
 permissions:
   contents: read
 
-# De una en una y sin cortar la que está en marcha: gana siempre la última.
+# De una en una y sin cortar la que está en marcha: gana siempre la última. Tras una «Publicación»
+# fallida no hay nada que publicar, y va en su propio grupo: en el común cancelaría a la que espera.
 concurrency:
-  group: site
+  group: ${{ (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && 'site' || format('site-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
