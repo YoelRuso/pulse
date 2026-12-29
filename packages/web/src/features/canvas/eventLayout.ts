@@ -3,6 +3,7 @@
 // (`eventMap.ts`) y no de las capas del grafo. Las llamadas directas las traza `canvasRoutes.ts`,
 // que rodea recursos, zonas y bus. Puro.
 import type { Graph } from '@pulse/shared';
+import { openBus, type BusNeighbour } from './busLayout.js';
 import type { FixedRoutes } from './canvasRoutes.js';
 import { foldedEdgeId } from './collapse.js';
 import { BUS_ID, eventMap, splitSides, zoneGrid, type Link, type ZoneGrid } from './eventMap.js';
@@ -12,7 +13,7 @@ import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 /** Alto del bus plegado. */
 export const BUS_HEIGHT = 76;
 /** Lo mínimo que mide de ancho, para que quepa su nombre y algún tópico. */
-const BUS_MIN_WIDTH = 800;
+const BUS_MIN_WIDTH = 920;
 /** Entre el bus y las zonas: el sitio de las flechas. */
 const BUS_GAP = 104;
 /** Entre recursos: los dos huecos dejan pasar una llamada directa. */
@@ -23,6 +24,8 @@ const ROW = NODE_HEIGHT + ROW_GAP;
 /** Relleno de una zona. Arriba, además, el nombre, que va sobre el borde. */
 export const ZONE_PADDING = { top: 30, right: 24, bottom: 20, left: 24 };
 const ZONE_GAP = 56;
+/** Del borde del bus al recurso que lo toca, a cada lado. */
+const REACH = { above: BUS_GAP + ZONE_PADDING.bottom, below: BUS_GAP + ZONE_PADDING.top };
 /** De las zonas a las aplicaciones sueltas. */
 const LOOSE_GAP = 64;
 /** Lo que se apartan del centro la flecha de publicar y la de escuchar si un recurso hace las dos. */
@@ -42,7 +45,11 @@ const zoneWidth = (label: string, columns: number) =>
     ZONE_LABEL_LEFT + labelWidth(label) + ZONE_PADDING.right,
   );
 
-export function eventLayout(graph: Graph): Layout {
+/**
+ * `folded`: el bus es una barra con la suma de lo que tiene dentro. Desplegado (`busLayout.ts`) enseña
+ * sus líneas y sus colas; lo de fuera se aparta en vertical, pero no cambia de columna.
+ */
+export function eventLayout(graph: Graph, folded = true): Layout {
   const map = eventMap(graph);
   const zoneById = new Map(map.zones.map((z) => [z.id, z]));
   const zoneOf = new Map(map.zones.flatMap((z) => z.members.map((id) => [id, z.id] as const)));
@@ -92,28 +99,57 @@ export function eventLayout(graph: Graph): Layout {
 
   const positions: Positions = {};
   const groups: GroupBox[] = [];
+  const above = new Set(sides.top);
+  const zoneX = new Map<string, number>();
+  for (const ids of [sides.top, sides.bottom]) {
+    let x = Math.round((width - sideWidth(ids)) / 2);
+    for (const id of ids) {
+      zoneX.set(id, x);
+      x += widthOf(id) + ZONE_GAP;
+    }
+  }
+  const columnX = (zone: string, column: number) =>
+    zoneX.get(zone)! + ZONE_PADDING.left + column * COLUMN;
+
   const hasBus = map.bus.length > 0;
-  const busHeight = hasBus ? BUS_HEIGHT : 0;
+  const open =
+    hasBus && !folded ? openBus(graph, ...busColumns(), width, COLUMN, REACH) : undefined;
+  const busHeight = hasBus ? (open?.height ?? BUS_HEIGHT) : 0;
+  /** Las columnas de quien toca el bus, y las que quedan libres. */
+  function busColumns(): [Map<string, BusNeighbour>, BusNeighbour[]] {
+    const neighbours = new Map<string, BusNeighbour>();
+    const free: BusNeighbour[] = [];
+    for (const [id, grid] of grids) {
+      const used = new Set<number>();
+      for (const [member, { column }] of grid.cells) {
+        if (!map.touches.has(member)) continue;
+        neighbours.set(member, { x: columnX(id, column), above: above.has(id) });
+        used.add(column);
+      }
+      for (let column = 0; column < grid.columns; column++) {
+        if (!used.has(column)) free.push({ x: columnX(id, column), above: above.has(id) });
+      }
+    }
+    return [neighbours, free];
+  }
   if (hasBus) {
     groups.push({
       id: BUS_ID,
       label: 'Bus de eventos',
       count: map.bus.length,
       parent: null,
-      folded: true,
-      x: 0,
+      folded,
+      x: open?.x ?? 0,
       y: 0,
-      width,
+      width: open?.width ?? width,
       height: busHeight,
     });
   }
 
-  const above = new Set(sides.top);
   /** Hasta dónde llegan las zonas de cada lado, para poner por fuera las aplicaciones sueltas. */
   let highest = -BUS_GAP;
   let lowest = busHeight + BUS_GAP;
   for (const ids of [sides.top, sides.bottom]) {
-    let x = Math.round((width - sideWidth(ids)) / 2);
     for (const id of ids) {
       const zone = zoneById.get(id)!;
       const { cells, rows } = grids.get(id)!;
@@ -123,11 +159,11 @@ export function eventLayout(graph: Graph): Layout {
         // La fila 0 es la más cercana al bus: abajo del todo en las zonas de encima.
         const line = above.has(id) ? rows - 1 - row : row;
         positions[member] = {
-          x: x + ZONE_PADDING.left + column * COLUMN,
+          x: columnX(id, column),
           y: top + ZONE_PADDING.top + line * ROW,
         };
       }
-      const box = { x, y: top, width: widthOf(id), height };
+      const box = { x: zoneX.get(id)!, y: top, width: widthOf(id), height };
       groups.push({
         id,
         label: zone.label,
@@ -138,7 +174,6 @@ export function eventLayout(graph: Graph): Layout {
       });
       highest = Math.min(highest, top);
       lowest = Math.max(lowest, top + height);
-      x += box.width + ZONE_GAP;
     }
   }
 
@@ -147,6 +182,10 @@ export function eventLayout(graph: Graph): Layout {
     bottom: lowest + LOOSE_GAP,
   });
 
+  if (open) {
+    for (const [id, { x, y }] of Object.entries(open.items)) positions[id] = { x, y };
+    return { positions, routes: {}, groups, fixed: open.fixed, bus: open };
+  }
   return { positions, routes: {}, groups, fixed: busRoutes(map.touches, positions, width) };
 }
 

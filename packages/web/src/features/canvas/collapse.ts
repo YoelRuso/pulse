@@ -47,7 +47,7 @@ function sizes(members: ReadonlyMap<string, readonly string[]>): Map<string, num
 /**
  * Las cajas plegadas. `stored` es lo que el usuario dejó plegado en esta forma; sin nada guardado,
  * «Por servicio» empieza con todo plegado: primero el mapa de servicios. Lo guardado que ya no
- * existe se ignora. En «Por eventos» lo único que se pliega es el bus, y por ahora siempre lo está.
+ * existe se ignora. En «Por eventos» lo único que se pliega es el bus, y empieza plegado.
  */
 export function foldedBoxes(
   stored: readonly string[] | undefined,
@@ -55,7 +55,10 @@ export function foldedBoxes(
   mode: LayoutMode | null,
 ): Set<string> {
   const boxes = sizes(members);
-  if (mode === 'events') return new Set(boxes.has(BUS_ID) ? [BUS_ID] : []);
+  if (mode === 'events') {
+    const folded = stored === undefined || stored.includes(BUS_ID);
+    return new Set(folded && boxes.has(BUS_ID) ? [BUS_ID] : []);
+  }
   if (stored === undefined) {
     if (mode !== 'service') return new Set();
     return new Set(boxes.keys());

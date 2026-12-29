@@ -5,6 +5,7 @@ import type { NodeKind } from '@pulse/shared';
 import type { Node, NodeProps } from '@xyflow/react';
 import { memo } from 'react';
 import { useFlowStore, useFoldedActivity } from '../../store/flow.js';
+import { UnfoldBusButton } from './BusFrame.js';
 import { KindIcon } from './KindIcon.js';
 import { KIND_STYLES } from './nodeKinds.js';
 import { Ports } from './Ports.js';
@@ -26,12 +27,13 @@ export type BusNodeType = Node<
     dlqs: string[];
     width: number;
     height: number;
+    onUnfold?: (() => void) | undefined;
   },
   'bus'
 >;
 
-/** El relleno, el icono, los huecos y los contadores. */
-const FIXED_WIDTH = 330;
+/** El relleno, el icono, los huecos, los contadores y el botón. */
+const FIXED_WIDTH = 460;
 /** Lo que queda para los tópicos: el resumen mide unos 6,5 px por letra. Puro. */
 export const topicsWidth = (width: number, label: string, summary: string) =>
   width - FIXED_WIDTH - Math.max(label.length * 8.5, summary.length * 6.5);
@@ -86,6 +88,8 @@ function BusNodeComponent({ data }: NodeProps<BusNodeType>) {
         <span className="block text-[15px] font-semibold text-ink">{data.label}</span>
         <span className="block text-xs text-muted">{data.summary}</span>
       </span>
+      {/* A la izquierda: por la derecha puede quedar debajo del minimapa. */}
+      {data.onUnfold && <UnfoldBusButton label={data.label} onUnfold={data.onUnfold} />}
       <span className="flex min-w-0 flex-1 justify-center gap-2 overflow-hidden p-1 font-mono text-xs">
         {shown.map((t) => (
           <button

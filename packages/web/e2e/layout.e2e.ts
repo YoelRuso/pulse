@@ -94,8 +94,28 @@ test('«Por eventos» pone el bus en medio y deja elegir un tópico desde él', 
     .click();
   await expect(bus.locator('.outline-soft')).toBeVisible();
 
+  // Desplegado enseña los tópicos y las colas, y se recuerda al recargar.
+  const dlq = page.getByRole('group', { name: 'Cola SQS historial-dlq' });
+  await bus.getByRole('button', { name: 'Desplegar Bus de eventos' }).click();
+  await expect(dlq).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Tópico SNS viajes-events' })).toBeVisible();
+  await expect(bus).toHaveCount(0);
   await page.reload();
+  await expect(dlq).toBeVisible();
+  await dlq.click();
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Panel del proyecto' })
+      .getByRole('heading', { name: 'historial-dlq' }),
+  ).toBeVisible();
+  // Con el teclado se ve qué cola tiene el foco.
+  await page.keyboard.press('Shift+Tab');
+  const focused = page.locator('.react-flow__node-busitem:focus-visible');
+  await expect(focused).toHaveCSS('outline-style', 'solid');
+  await page.getByRole('button', { name: 'Plegar Bus de eventos' }).click();
+
   await expect(bus).toBeVisible();
+  await expect(dlq).toHaveCount(0);
   await picker.getByRole('button', { name: 'Por tipo' }).click();
   await expect(bus).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Leyenda' })).toHaveCount(0);

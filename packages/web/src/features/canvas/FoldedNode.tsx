@@ -181,7 +181,7 @@ function KindTile({ group, large, alert }: { group: KindGroup; large: boolean; a
 }
 
 /** Flechas hacia fuera: la tarjeta se abre. */
-const UnfoldIcon = () => (
+export const UnfoldIcon = () => (
   <svg
     width={14}
     height={14}
