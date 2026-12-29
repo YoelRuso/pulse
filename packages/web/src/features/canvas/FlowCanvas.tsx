@@ -11,6 +11,7 @@ import {
   type NodeTypes,
   type OnNodesChange,
   type FitViewOptions,
+  type Viewport,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
@@ -21,6 +22,7 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from 'react';
 import { layoutSlot, useCanvasLayoutStore, type SavedPositions } from '../../store/canvasLayout.js';
 import { isDraftNodeId, useCanvasDraft, useDraftStore } from '../../store/draft.js';
@@ -95,7 +97,6 @@ const isResource = (n: { type?: string | undefined }) =>
 
 /** Ninguna caja plegada. */
 const NONE: ReadonlySet<string> = new Set();
-type Padding = NonNullable<FitViewOptions['padding']>;
 
 /** Color del minimapa para los recursos que no ha tocado el recorrido en curso. */
 const MINIMAP_IDLE = '#3a424e';
@@ -135,8 +136,16 @@ function TraceMiniMap() {
   );
 }
 
-/** Tamaño de un elemento, al día con lo que mida (el reproductor pasa a dos filas si no cabe). */
-function useSize(ref: React.RefObject<HTMLElement | null>): { width: number; height: number } {
+const NO_SIZE = { width: 0, height: 0 };
+
+/**
+ * Tamaño de un elemento, al día con lo que mida (el reproductor pasa a dos filas si no cabe). Con
+ * `present` se dice si está en la página: en vivo, el reproductor aparece y desaparece.
+ */
+function useSize(
+  ref: React.RefObject<HTMLElement | null>,
+  present = true,
+): { width: number; height: number } {
   const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
     const el = ref.current;
@@ -147,8 +156,8 @@ function useSize(ref: React.RefObject<HTMLElement | null>): { width: number; hei
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [ref]);
-  return size;
+  }, [ref, present]);
+  return present ? size : NO_SIZE;
 }
 
 /** Lo mínimo entre los recursos y el borde de una caja: el hueco del nombre arriba. */
@@ -324,28 +333,65 @@ function toNodes(
   return groups.length > 0 ? refitBoxes(nodes, members) : nodes;
 }
 
+/** Dónde quedó el lienzo al encuadrarlo, `moving` mientras llega, o `null` si lo ha movido el usuario. */
+type Fitted = Viewport | 'moving' | null;
+
+const sameView = (a: Viewport, b: Viewport) =>
+  Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.zoom - b.zoom) < 0.001;
+
 /**
- * Encuadra el lienzo cuando se aplica otra forma de repartir, o se abre o se cierra el bus. Si solo
- * cambia el grafo (el modo en vivo añade un recurso), el usuario conserva su zoom. Va dentro de
- * <ReactFlow>.
+ * Los botones de zoom y el encuadre. Encuadra cuando se aplica otra forma de repartir, o se abre o se
+ * cierra el bus, y también cuando el reproductor aparece, se va o cambia de alto, para que no tape
+ * nada; esto último solo si el usuario no ha movido el lienzo. Si solo cambia el grafo (el modo en vivo
+ * añade un recurso), conserva su zoom. Va dentro de <ReactFlow>.
  */
-function FitOnLayout({ mode, padding }: { mode: string | null; padding: Padding }) {
-  const { fitView } = useReactFlow();
-  const previous = useRef(mode);
-  useEffect(() => {
-    const changed = previous.current !== null && previous.current !== mode;
-    previous.current = mode;
-    // La primera vez ya encuadra la prop `fitView`.
-    if (!changed) return;
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // Un fotograma después, cuando React Flow ya tiene las posiciones nuevas.
-    const frame = requestAnimationFrame(() => {
-      void fitView({ padding, maxZoom: FIT_MAX_ZOOM, duration: reduceMotion ? 0 : 300 });
+function ViewControls({
+  mode,
+  dockHeight,
+  dragging,
+  options,
+  fittedRef,
+}: {
+  mode: string | null;
+  dockHeight: number;
+  /** Se está arrastrando un recurso: el encuadre espera a que se suelte. */
+  dragging: boolean;
+  options: FitViewOptions;
+  fittedRef: RefObject<Fitted>;
+}) {
+  const { fitView, getViewport } = useReactFlow();
+  const last = useRef(0);
+  const fit = (duration: number) => {
+    const turn = ++last.current;
+    fittedRef.current = 'moving';
+    void fitView({ ...options, duration }).then((done) => {
+      if (turn !== last.current || fittedRef.current !== 'moving') return;
+      // A medias: lo ha cortado un movimiento del usuario (los botones de zoom, el minimapa).
+      fittedRef.current = done ? getViewport() : null;
     });
+  };
+
+  const previous = useRef<{ mode: string | null; dockHeight: number }>({ mode: null, dockHeight });
+  useEffect(() => {
+    if (mode === null || dragging) return;
+    const before = previous.current;
+    previous.current = { mode, dockHeight };
+    if (before.mode === mode) {
+      if (before.dockHeight === dockHeight) return;
+      const at = fittedRef.current;
+      if (at === null || (at !== 'moving' && !sameView(at, getViewport()))) return;
+    }
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const duration = before.mode === null || reduceMotion ? 0 : 300;
+    // Hasta que se encuadre también cuenta: si el reproductor cambia entretanto, se vuelve a pedir.
+    fittedRef.current = 'moving';
+    // Un fotograma después, cuando React Flow ya tiene las posiciones nuevas.
+    const frame = requestAnimationFrame(() => fit(duration));
     return () => cancelAnimationFrame(frame);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambiar la disposición
-  }, [mode, fitView]);
-  return null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambiar la disposición o el reproductor
+  }, [mode, dockHeight, dragging]);
+
+  return <Controls showInteractive={false} fitViewOptions={options} onFitView={() => fit(0)} />;
 }
 
 export function FlowCanvas({
@@ -372,25 +418,25 @@ export function FlowCanvas({
   onDismiss?: () => void;
 }) {
   const dockRef = useRef<HTMLDivElement>(null);
-  const dockHeight = useSize(dockRef).height;
+  const dockHeight = useSize(dockRef, Boolean(dock)).height;
   const frameRef = useRef<HTMLDivElement>(null);
   const frameWidth = useSize(frameRef).width;
   // Al encuadrar, lo que tapan la barra de disposición y el reproductor no cuenta como sitio libre.
   // Abajo, además, el nombre de una caja plegada, que sobresale de su nodo.
-  const fitPadding = useMemo<Padding>(
-    // En forma de objeto, un número son píxeles: la proporción va como porcentaje.
+  const fitViewOptions = useMemo<FitViewOptions>(
     () => ({
-      x: '6%',
-      top: '76px',
-      // El reproductor va separado del borde (`bottom-3`); 8 px más para que el nombre respire.
-      bottom: `${(dockHeight ? dockHeight + 12 : 0) + FOLDED_OVERHANG + 8}px`,
+      // En forma de objeto, un número son píxeles: la proporción va como porcentaje.
+      padding: {
+        x: '6%',
+        top: '76px',
+        // El reproductor va separado del borde (`bottom-3`); 8 px más para que el nombre respire.
+        bottom: `${(dockHeight ? dockHeight + 12 : 0) + FOLDED_OVERHANG + 8}px`,
+      },
+      maxZoom: FIT_MAX_ZOOM,
     }),
     [dockHeight],
   );
-  const fitViewOptions = useMemo<FitViewOptions>(
-    () => ({ padding: fitPadding, maxZoom: FIT_MAX_ZOOM }),
-    [fitPadding],
-  );
+  const fittedRef = useRef<Fitted>(null);
   // `settled` congela las posiciones mientras se arrastra un nodo para no recalcular A* en cada
   // fotograma; al soltar se sincroniza y traza las rutas ortogonales definitivas de una sola vez.
   const [{ nodes, settled }, setCanvasNodes] = useState<{
@@ -794,9 +840,12 @@ export function FlowCanvas({
       fitView
       fitViewOptions={fitViewOptions}
       minZoom={0.1}
+      // Sin evento, el movimiento es del propio encuadre.
+      onMoveStart={(event) => {
+        if (event) fittedRef.current = null;
+      }}
     >
       <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} />
-      <Controls showInteractive={false} fitViewOptions={fitViewOptions} />
       {frameWidth >= MINIMAP_MIN_WIDTH && <TraceMiniMap />}
       <LayoutPicker
         onFoldAll={foldable ? () => setFolded(slot, outerBoxes(members)) : undefined}
@@ -816,9 +865,12 @@ export function FlowCanvas({
       {eventView && frameWidth >= MINIMAP_MIN_WIDTH && (
         <EventLegend open={openedBus !== undefined} />
       )}
-      <FitOnLayout
+      <ViewControls
         mode={appliedMode && `${appliedMode}${openedBus ? '+bus' : ''}`}
-        padding={fitPadding}
+        dockHeight={dockHeight}
+        dragging={draggingIds.size > 0}
+        options={fitViewOptions}
+        fittedRef={fittedRef}
       />
     </ReactFlow>
   );

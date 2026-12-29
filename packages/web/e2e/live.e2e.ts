@@ -681,3 +681,102 @@ test('las flechas del bus llevan los eventos vistos, y se olvidan al mirar otro 
   await expect(panel.getByRole('status')).toContainText('Conectado a http://localhost:4567');
   await expect(label).toHaveCount(0);
 });
+
+/** Un canal que manda una ejecución recién ocurrida cuando se llama a lo que devuelve. */
+async function traceOnDemand(page: Page): Promise<() => void> {
+  const execution = () => ({
+    id: 'corr-1',
+    hops: [
+      {
+        from: arn('sns', 'pedidos'),
+        to: arn('sqs', 'pedidos-cola'),
+        transport: 'SNS → SQS',
+        event: 'PedidoCreado',
+        status: 'ok',
+        // Solo se sigue en directo lo que acaba de pasar.
+        at: new Date().toISOString(),
+        evidence: 'observed',
+      },
+    ],
+  });
+  let sent = false;
+  let send = () => {};
+  const ready = new Promise<void>((resolve) => (send = resolve));
+  await page.route('/api/events', async (route) => {
+    // En desarrollo React abre el canal dos veces: responden todos los que esperaban.
+    if (sent) return route.fulfill({ status: 204 });
+    await ready;
+    await route.fulfill({
+      headers: { 'Content-Type': 'text/event-stream' },
+      body: `data: ${JSON.stringify({ type: 'trace', execution: execution() })}\n\n`,
+    });
+  });
+  return () => {
+    sent = true;
+    send();
+  };
+}
+
+test('el reproductor que aparece en vivo no tapa recursos, y respeta el zoom del usuario', async ({
+  page,
+}) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await goLive(page);
+  await page
+    .getByRole('group', { name: 'Disposición' })
+    .getByRole('button', { name: 'Por eventos' })
+    .click();
+  await page.getByRole('button', { name: 'Desplegar Bus de eventos' }).click();
+  // El reproductor sale con el lienzo ya encuadrado.
+  const send = await traceOnDemand(page);
+  await page.reload();
+  const bus = page.locator('.react-flow__node-busframe');
+  const bar = page.getByRole('toolbar', { name: 'Reproducción' });
+  const viewport = page.locator('.react-flow__viewport');
+  await expect(bus).toBeVisible();
+  await expect(bar).toHaveCount(0);
+  send();
+  await expect(bar).toBeVisible();
+  // El hueco entre lo más bajo del lienzo y el reproductor.
+  const gap = async () => {
+    const boxes = await page
+      .locator('.react-flow__node')
+      .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().bottom));
+    return (await bar.boundingBox())!.y - Math.max(...boxes);
+  };
+  await expect.poll(gap).toBeGreaterThan(0);
+
+  // Con el lienzo movido a mano, quitar el reproductor no lo recoloca.
+  await page.locator('.react-flow__pane').hover({ position: { x: 20, y: 120 } });
+  await page.mouse.wheel(0, -300);
+  await page.waitForTimeout(500);
+  const moved = await viewport.getAttribute('style');
+  await page.getByRole('button', { name: /Mostrar todo/ }).click();
+  await expect(bar).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await viewport.getAttribute('style')).toBe(moved);
+});
+
+test('si llega una ejecución al arrastrar un recurso, el lienzo no se mueve hasta soltarlo', async ({
+  page,
+}) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await goLive(page);
+  const send = await traceOnDemand(page);
+  await page.reload();
+  const node = page.getByRole('group', { name: 'Lambda procesar' });
+  const viewport = page.locator('.react-flow__viewport');
+  await expect(node).toBeVisible();
+  await page.waitForTimeout(500);
+  const box = (await node.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 30, { steps: 4 });
+  const before = (await viewport.getAttribute('style'))!;
+  send();
+  await expect(page.getByRole('toolbar', { name: 'Reproducción' })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await viewport.getAttribute('style')).toBe(before);
+  await page.mouse.up();
+  await expect(viewport).not.toHaveAttribute('style', before);
+});
