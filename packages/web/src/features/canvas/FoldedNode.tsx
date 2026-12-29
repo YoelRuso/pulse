@@ -45,6 +45,9 @@ function FoldedNodeComponent({ data }: NodeProps<FoldedNodeType>) {
   const service = foldedServiceNote(live.failing, live.unreachable);
   const { shown, rest } = fitKinds(data.kinds, MAX_KINDS);
   const single = data.kinds.length === 1;
+  // Con tres contadores o más no caben las palabras: solo el símbolo y el número.
+  const compact =
+    [live.count, live.errors, live.queued, live.inDlq].filter((n) => n > 0).length > 2;
   const ring =
     live.activity === 'error'
       ? 'border-err ring-4 ring-err/20'
@@ -110,10 +113,20 @@ function FoldedNodeComponent({ data }: NodeProps<FoldedNodeType>) {
         {live.count > 0 && <span className={`${PILL} border-ok/70 text-ok`}>✓ {live.count}</span>}
         {live.errors > 0 && <span className={`${PILL} border-err text-err`}>✕ {live.errors}</span>}
         {live.queued > 0 && (
-          <span className={`${PILL} border-line text-muted`}>{live.queued} en cola</span>
+          <span
+            className={`${PILL} flex items-center gap-1 border-line text-muted`}
+            title={`${live.queued} en cola`}
+          >
+            {compact && <KindIcon kind="queue" size={11} />}
+            {live.queued}
+            {!compact && ' en cola'}
+          </span>
         )}
         {live.inDlq > 0 && (
-          <span className={`${PILL} border-err text-err`}>⚠ {live.inDlq} en DLQ</span>
+          <span className={`${PILL} border-err text-err`} title={`${live.inDlq} en DLQ`}>
+            ⚠ {live.inDlq}
+            {!compact && ' en DLQ'}
+          </span>
         )}
       </span>
       {/* El nombre, en dos líneas; si hay algo más que decir, una para cada cosa. */}
@@ -132,7 +145,7 @@ function FoldedNodeComponent({ data }: NodeProps<FoldedNodeType>) {
         </span>
         {service ? (
           <span className={`block truncate text-xs ${SERVICE_TEXT[service.state]}`}>
-            {service.text}
+            {service.short}
           </span>
         ) : (
           data.note && <span className="block truncate text-xs text-muted italic">{data.note}</span>

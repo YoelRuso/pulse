@@ -54,7 +54,7 @@ import {
 } from './layout.js';
 import type { LayoutMode } from './layoutModes.js';
 import { LayoutPicker } from './LayoutPicker.js';
-import { FOLDED_SIZE, KIND_STYLES } from './nodeKinds.js';
+import { FIT_MAX_ZOOM, FOLDED_OVERHANG, FOLDED_SIZE, KIND_STYLES } from './nodeKinds.js';
 import { ResourceNode, type ResourceNodeType } from './ResourceNode.js';
 
 // Fuera del componente para que React Flow no los vea cambiar en cada render.
@@ -244,7 +244,7 @@ function FitOnLayout({ mode, padding }: { mode: LayoutMode | null; padding: Padd
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // Un fotograma después, cuando React Flow ya tiene las posiciones nuevas.
     const frame = requestAnimationFrame(() => {
-      void fitView({ padding, duration: reduceMotion ? 0 : 300 });
+      void fitView({ padding, maxZoom: FIT_MAX_ZOOM, duration: reduceMotion ? 0 : 300 });
     });
     return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambiar la disposición
@@ -283,10 +283,18 @@ export function FlowCanvas({
   // Abajo, además, el nombre de una caja plegada, que sobresale de su nodo.
   const fitPadding = useMemo<Padding>(
     // En forma de objeto, un número son píxeles: la proporción va como porcentaje.
-    () => ({ x: '6%', top: '76px', bottom: dockHeight ? `${dockHeight + 52}px` : '6%' }),
+    () => ({
+      x: '6%',
+      top: '76px',
+      // El reproductor va separado del borde (`bottom-3`); 8 px más para que el nombre respire.
+      bottom: `${(dockHeight ? dockHeight + 12 : 0) + FOLDED_OVERHANG + 8}px`,
+    }),
     [dockHeight],
   );
-  const fitViewOptions = useMemo<FitViewOptions>(() => ({ padding: fitPadding }), [fitPadding]);
+  const fitViewOptions = useMemo<FitViewOptions>(
+    () => ({ padding: fitPadding, maxZoom: FIT_MAX_ZOOM }),
+    [fitPadding],
+  );
   // `settled` congela las posiciones mientras se arrastra un nodo para no recalcular A* en cada
   // fotograma; al soltar se sincroniza y traza las rutas ortogonales definitivas de una sola vez.
   const [{ nodes, settled }, setCanvasNodes] = useState<{

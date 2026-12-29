@@ -35,6 +35,13 @@ export const FOLDED_LABEL_HEIGHT = 36;
 export const FOLDED_LABEL_GAP = 14;
 
 /**
+ * Hasta dónde se acerca el lienzo al encuadrar. Con un tope, el nombre de una caja plegada, que
+ * React Flow no cuenta, sobresale como mucho `FOLDED_OVERHANG` píxeles de pantalla.
+ */
+export const FIT_MAX_ZOOM = 1.2;
+export const FOLDED_OVERHANG = Math.ceil((FOLDED_LABEL_GAP + FOLDED_LABEL_HEIGHT) * FIT_MAX_ZOOM);
+
+/**
  * Tipos cuyo nombre es el identificador del recurso en AWS (`reservas-events`, `historial-q`) y
  * no un nombre puesto para personas: se escriben en monoespaciada, como los ARN y los mensajes.
  */

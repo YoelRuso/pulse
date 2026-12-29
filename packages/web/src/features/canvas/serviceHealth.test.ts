@@ -66,18 +66,28 @@ describe('foldedServiceNote', () => {
   });
 
   it('cuenta los que fallan', () => {
-    expect(foldedServiceNote(1, 0)).toEqual({ state: 'down', text: 'un servicio falla' });
-    expect(foldedServiceNote(2, 0)).toEqual({ state: 'down', text: '2 servicios fallan' });
+    expect(foldedServiceNote(1, 0)).toEqual({
+      state: 'down',
+      text: 'un servicio falla',
+      short: 'un servicio falla',
+    });
+    expect(foldedServiceNote(2, 0)).toEqual({
+      state: 'down',
+      text: '2 servicios fallan',
+      short: '2 servicios fallan',
+    });
   });
 
   it('cuenta los que no responden', () => {
     expect(foldedServiceNote(0, 1)).toEqual({
       state: 'unreachable',
       text: 'un servicio no responde',
+      short: 'un servicio no responde',
     });
     expect(foldedServiceNote(0, 3)).toEqual({
       state: 'unreachable',
       text: '3 servicios no responden',
+      short: '3 servicios no responden',
     });
   });
 
@@ -85,10 +95,12 @@ describe('foldedServiceNote', () => {
     expect(foldedServiceNote(1, 2)).toEqual({
       state: 'down',
       text: 'un servicio falla y 2 no responden',
+      short: '1 falla · 2 no responden',
     });
     expect(foldedServiceNote(2, 1)).toEqual({
       state: 'down',
       text: '2 servicios fallan y 1 no responde',
+      short: '2 fallan · 1 no responde',
     });
   });
 });
