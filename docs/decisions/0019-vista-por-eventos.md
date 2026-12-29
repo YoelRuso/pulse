@@ -48,12 +48,21 @@ alrededor. Un servicio no habla con otro: publica en el bus o escucha de él.
    - Casi todas las rutas salen de la colocación. Las raras (una Lambda que manda sus fallos a una DLQ,
      una segunda lectora) las hace el trazador, que cuenta esas rutas como carriles usados.
    - Elegir un recurso del bus no lo despliega: ya se marca en la barra.
+10. **El foco llega hasta el siguiente servicio** (`focusPath.ts`, puro). En las demás vistas se iluminan los
+    vecinos directos; aquí serían un tópico o una cola, así que se sigue por dentro del bus: hacia atrás
+    hasta quien publica y hacia delante hasta quien recibe. Lo que otros leen del mismo tópico no entra, y
+    la DLQ solo si se elige ella o su cola.
+11. **Las flechas llevan el nombre de sus eventos** (`eventLabels.ts`, puro), sacado de los escenarios o de
+    los mensajes vistos; antes de verlos no hay nombre. En vivo LocalStack no dice quién publica: lo que sale
+    de un tópico se atribuye a su publicador solo si se conoce uno, y si hay varios la flecha va sin nombre.
 
 ## Consecuencias
 
 - Plegado, las conexiones se leen de un vistazo, a cambio de no ver por qué tópico y qué cola pasa cada
   evento. Eso se ve al desplegarlo.
 - Los colores de los tópicos son seis: con más, se repiten.
+- En vivo puede faltar algún nombre: el recorrido (ADR 0010) guarda un solo salto por conexión y
+  resultado en cada ejecución, así que un segundo evento del mismo flujo por la misma flecha no se cuenta.
 - En vivo, LocalStack no dice quién publica en un tópico. Esas flechas salen de `pulse.config.json`: sin
   él solo se ve quién escucha.
 - Con muchos servicios el mapa se ensancha: hay una columna por cada uno que toca el bus.

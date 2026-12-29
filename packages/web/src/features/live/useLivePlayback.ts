@@ -55,6 +55,7 @@ export function useLivePlayback() {
   const receive = useCallback(
     (execution: Execution) => {
       setExecutions((list) => upsertExecution(list, execution));
+      useFlowStore.getState().noteEvents(execution.hops);
       if (followRef.current && isFresh(execution, openedAt)) {
         queue.current = enqueue(queue.current, execution);
         setQueued((n) => n + 1);

@@ -10,6 +10,7 @@ import {
   deriveEdgeStates,
   deriveStats,
   edgeKey,
+  withEvents,
   type EdgeState,
   type NodeActivity,
   type NodeStats,
@@ -70,6 +71,14 @@ export interface FlowState {
    * vivo vienen de LocalStack.
    */
   setLiveTrace: (trace: TraceInput) => void;
+  /**
+   * Los nombres de los eventos que se han visto pasar por cada conexión (`edgeKey`), en el orden en
+   * que aparecieron. No depende de lo que se esté reproduciendo.
+   */
+  seenEvents: Readonly<Record<string, readonly string[]>>;
+  noteEvents: (hops: readonly Pick<Hop, 'from' | 'to' | 'event'>[]) => void;
+  /** Al mirar otro LocalStack, lo visto en el anterior no vale. */
+  forgetEvents: () => void;
   clear: () => void;
   selectNode: (id: string | null) => void;
 }
@@ -160,8 +169,16 @@ export const useFlowStore = create<FlowState>()((set, get) => ({
       stats: keepUnchanged(prev.stats, deriveStats(trace.completed)),
     });
   },
+  seenEvents: {},
+  noteEvents: (hops) =>
+    set((prev) => {
+      const seenEvents = withEvents(prev.seenEvents, hops);
+      return seenEvents === prev.seenEvents ? prev : { seenEvents };
+    }),
+  forgetEvents: () => set({ seenEvents: {} }),
   clear: () =>
     set({
+      seenEvents: {},
       completed: [],
       inFlight: null,
       stats: {},

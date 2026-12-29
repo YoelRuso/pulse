@@ -52,6 +52,12 @@ export function usePlayer({ graph, scenarios }: SimulationFixture) {
   const setTrace = useFlowStore((s) => s.setTrace);
   const setPath = useFlowStore((s) => s.setPath);
 
+  // Los escenarios dicen qué eventos existen: sus nombres salen en el lienzo sin reproducirlos.
+  const noteEvents = useFlowStore((s) => s.noteEvents);
+  useEffect(() => {
+    noteEvents(scenarios.flatMap((s) => s.steps));
+  }, [scenarios, noteEvents]);
+
   // El recorrido del escenario elegido, para atenuar lo demás. Al salir de la simulación se
   // quita: otra fuente no tiene por qué saberlo.
   useEffect(() => {

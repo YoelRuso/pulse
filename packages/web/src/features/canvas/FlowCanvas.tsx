@@ -25,6 +25,9 @@ import {
 import { layoutSlot, useCanvasLayoutStore, type SavedPositions } from '../../store/canvasLayout.js';
 import { isDraftNodeId, useCanvasDraft, useDraftStore } from '../../store/draft.js';
 import { neighborhoodOf, useFlowStore } from '../../store/flow.js';
+import { eventLabels, eventNames } from './eventLabels.js';
+import { BUS_GAP } from './eventLayout.js';
+import { focusPath } from './focusPath.js';
 import { touchedNodes } from '../../store/trace.js';
 import { useWorkbenchStore } from '../../store/workbench.js';
 import { BusFrame, BusItemNode, type BusFrameType, type BusItemType } from './BusFrame.js';
@@ -552,6 +555,20 @@ export function FlowCanvas({
     for (const id of Object.keys(fixedRoutes?.routes ?? {})) delete jumps[id];
     return { routes, sides, ends, jumps };
   }, [allViewEdges, allSettled, elkRoutes, members, manualRoutes, fixedRoutes]);
+  // Los nombres de los eventos, en el hueco entre las zonas y el bus.
+  const seenEvents = useFlowStore((s) => s.seenEvents);
+  const labels = useMemo(() => {
+    const bus = eventView ? allSettled.find((n) => n.id === BUS_ID) : undefined;
+    if (!bus) return {};
+    return eventLabels(
+      view.edges,
+      routing.routes,
+      eventNames(graph, seenEvents),
+      { y: bus.position.y, height: bus.height ?? 0 },
+      BUS_GAP,
+      new Set(Object.keys(openedBus?.items ?? {})),
+    );
+  }, [eventView, allSettled, view, routing, graph, seenEvents, openedBus]);
   const edges = useMemo(
     () =>
       allViewEdges.map((e): FlowEdgeType => {
@@ -579,6 +596,7 @@ export function FlowCanvas({
                   : 'direct',
             tint: e.draft ? undefined : openedBus?.tints[e.id],
             exact: fixedRoutes?.routes[e.id] !== undefined,
+            event: labels[e.id],
             // En «Por eventos» nada se mueve a mano: tampoco los tramos.
             editing: e.id === editingEdge && !eventView,
             slot,
@@ -589,7 +607,17 @@ export function FlowCanvas({
           },
         };
       }),
-    [allViewEdges, routing, draggingIds, editingEdge, slot, eventView, openedBus, fixedRoutes],
+    [
+      allViewEdges,
+      routing,
+      draggingIds,
+      editingEdge,
+      slot,
+      eventView,
+      openedBus,
+      fixedRoutes,
+      labels,
+    ],
   );
   const unfold = useCallback(
     (box: string) => {
@@ -636,8 +664,10 @@ export function FlowCanvas({
   );
   useEffect(() => {
     const target = hoveredIds ?? (selectedId ? [selectedId] : null);
-    setFocus(target ? neighborhoodOf(focusGraph, target) : null);
-  }, [focusGraph, hoveredIds, selectedId, setFocus]);
+    // En «Por eventos», el vecino es un tópico o una cola: se sigue hasta el siguiente servicio.
+    const pathOf = eventView ? focusPath : neighborhoodOf;
+    setFocus(target ? pathOf(focusGraph, target) : null);
+  }, [eventView, focusGraph, hoveredIds, selectedId, setFocus]);
   useEffect(() => () => setFocus(null), [setFocus]);
   useEffect(() => {
     const box = selectedId === null ? undefined : view.hidden.get(selectedId);

@@ -23,6 +23,7 @@ import { edgeKey } from '../../store/trace.js';
 import { along } from './canvasRoutes.js';
 import { roundedPath, routeMidpoint, snapRoute, type Point, type Route } from './edgePath.js';
 import type { EndOffsets } from './edgePorts.js';
+import { LABEL_HEIGHT, type EventLabel } from './eventLabels.js';
 import { ARROW_ID } from './EventLegend.js';
 import { editableRoute, moveSegment, segmentHandles } from './editRoute.js';
 import { simplify, type Side } from './router.js';
@@ -72,6 +73,8 @@ export type FlowEdgeType = Edge<
     tint?: string | undefined;
     /** La ruta ya está decidida: no se ajusta a los puntos de conexión (llega a una línea del bus). */
     exact?: boolean | undefined;
+    /** Los eventos que se han visto pasar, en «Por eventos» (`eventLabels.ts`). */
+    event?: EventLabel | undefined;
   },
   'flow'
 >;
@@ -183,7 +186,23 @@ function FlowEdgeComponent({
         <circle className={portClass} cx={end.x} cy={end.y} r={PORT_RADIUS} />
       )}
       {active && <MovingMessage hopKeys={keys} path={path} labelX={labelX} labelY={labelY} />}
-      {!active && count > 1 && (
+      {!active && data?.event && (
+        <EdgeLabelRenderer>
+          <div
+            className={`edge-event-label ${dimmed ? 'opacity-20' : ''}`}
+            style={{
+              width: data.event.width,
+              height: LABEL_HEIGHT,
+              transform: `translate(-50%, -50%) translate(${data.event.x}px, ${data.event.y}px)`,
+              ...(data.tint ? { color: data.tint } : {}),
+            }}
+            title={data.event.names.join('\n')}
+          >
+            {data.event.text}
+          </div>
+        </EdgeLabelRenderer>
+      )}
+      {!active && count > 1 && !data?.event && (
         <EdgeLabelRenderer>
           <div
             className="nodrag nopan pointer-events-none absolute rounded-full border border-line bg-canvas px-1.5 font-mono text-[10px] text-muted"

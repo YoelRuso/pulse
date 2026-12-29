@@ -56,6 +56,8 @@ Monorepo con pnpm workspaces:
     La vista «Por eventos» no usa ELK: `eventMap.ts` (puro) reparte entre el bus y las zonas,
     `eventLayout.ts` (puro) da las posiciones y las flechas, y `BusNode.tsx` pinta el bus
     (ADR 0019). Desplegado, `busLayout.ts` (puro) coloca sus líneas, colas y flechas, y `BusFrame.tsx` lo pinta.
+    `focusPath.ts` (puro) es el camino que se ilumina al elegir un recurso y `eventLabels.ts` (puro), los nombres
+    de los eventos en las flechas (`seenEvents` en `store/flow.ts`).
   - `src/features/playback/`: el reproductor puro (`player.ts`) y sus tiempos (`timing.ts`), que
     comparten la simulación y el recorrido en vivo.
   - `src/features/simulation/`: fuente de datos «simulación». Contiene los escenarios

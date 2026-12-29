@@ -4,7 +4,7 @@
 import type { NodeKind } from '@pulse/shared';
 import type { Node, NodeProps } from '@xyflow/react';
 import { memo } from 'react';
-import { useFlowStore, useFoldedActivity } from '../../store/flow.js';
+import { useFlowStore, useFoldedActivity, useNodeDimmed } from '../../store/flow.js';
 import { UnfoldBusButton } from './BusFrame.js';
 import { KindIcon } from './KindIcon.js';
 import { KIND_STYLES } from './nodeKinds.js';
@@ -62,7 +62,6 @@ export function fitTopics<T extends { label: string }>(
 function BusNodeComponent({ data }: NodeProps<BusNodeType>) {
   const live = useFoldedActivity(data.members, data.dlqs);
   const selectedId = useFlowStore((s) => s.selectedNodeId);
-  const selectNode = useFlowStore((s) => s.selectNode);
   const { shown, rest } = fitTopics(data.topics, topicsWidth(data.width, data.label, data.summary));
   // Las colas no tienen etiqueta: si se elige una, se marca el bus, que es donde está.
   const selected = selectedId !== null && data.members.includes(selectedId);
@@ -92,19 +91,7 @@ function BusNodeComponent({ data }: NodeProps<BusNodeType>) {
       {data.onUnfold && <UnfoldBusButton label={data.label} onUnfold={data.onUnfold} />}
       <span className="flex min-w-0 flex-1 justify-center gap-2 overflow-hidden p-1 font-mono text-xs">
         {shown.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            aria-pressed={selectedId === t.id}
-            title={`Ver ${KIND_STYLES[t.kind].name} ${t.label}`}
-            className={`nodrag nopan pointer-events-auto cursor-pointer rounded-full border bg-canvas/60 px-2.5 py-1 whitespace-nowrap text-event transition-colors hover:border-event focus-visible:outline-2 focus-visible:outline-accent ${selectedId === t.id ? 'border-event' : 'border-event-line/60'}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              selectNode(t.id);
-            }}
-          >
-            {t.label}
-          </button>
+          <TopicChip key={t.id} topic={t} />
         ))}
         {rest.length > 0 && (
           <span className="py-1 text-muted" title={rest.map((t) => t.label).join('\n')}>
@@ -128,6 +115,27 @@ function BusNodeComponent({ data }: NodeProps<BusNodeType>) {
       {/* Un borrador vale para todas las formas de repartir, y el bus solo existe en esta. */}
       <Ports connectable={false} />
     </div>
+  );
+}
+
+/** La etiqueta de un tópico. Con un camino iluminado, solo se ven bien los tópicos por los que pasa. */
+function TopicChip({ topic }: { topic: BusTopic }) {
+  const selected = useFlowStore((s) => s.selectedNodeId === topic.id);
+  const selectNode = useFlowStore((s) => s.selectNode);
+  const dimmed = useNodeDimmed(topic.id);
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      title={`Ver ${KIND_STYLES[topic.kind].name} ${topic.label}`}
+      className={`nodrag nopan pointer-events-auto cursor-pointer rounded-full border bg-canvas/60 px-2.5 py-1 whitespace-nowrap text-event transition-[border-color,opacity] hover:border-event focus-visible:outline-2 focus-visible:outline-accent ${selected ? 'border-event' : 'border-event-line/60'} ${dimmed ? 'opacity-35' : ''}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        selectNode(topic.id);
+      }}
+    >
+      {topic.label}
+    </button>
   );
 }
 

@@ -4,6 +4,8 @@
 import type { Graph, GraphNode } from '@pulse/shared';
 import type { FixedRoutes } from './canvasRoutes.js';
 import type { Point, Route } from './edgePath.js';
+import { edgeDimmed } from '../../store/flow.js';
+import { edgeKey } from '../../store/trace.js';
 import { inBus } from './eventMap.js';
 import { NODE_WIDTH } from './nodeKinds.js';
 import type { Side } from './router.js';
@@ -62,8 +64,8 @@ export interface BusLane {
   y: number;
   x1: number;
   x2: number;
-  /** Dónde se conecta algo. */
-  taps: number[];
+  /** Dónde se conecta algo, y las conexiones que lo hacen ahí (`edgeKey`). */
+  taps: { x: number; keys: string[] }[];
 }
 
 export interface OpenBus {
@@ -75,6 +77,14 @@ export interface OpenBus {
   fixed: FixedRoutes;
   /** Color de cada conexión que toca el bus: el de su tópico, o el de la cola. */
   tints: Record<string, string>;
+}
+
+/** Hasta dónde se enciende la línea de un tópico: su última conexión sin atenuar. */
+export function litReach(state: Parameters<typeof edgeDimmed>[0], lane: BusLane): number {
+  return Math.max(
+    lane.x1,
+    ...lane.taps.filter((t) => t.keys.some((key) => !edgeDimmed(state, key))).map((t) => t.x),
+  );
 }
 
 /** Un recurso que toca el bus: dónde empieza su columna y a qué lado está. */
@@ -322,9 +332,12 @@ export function openBus(
     fixed.ends[id] = { from: ends.from ?? 0, to: ends.to ?? 0 };
   };
   const verticals = new Verticals();
-  const tap = (lane: BusLane, x: number) => {
+  const tap = (lane: BusLane, x: number, e: { source: string; target: string }) => {
+    const key = edgeKey(e.source, e.target);
     // Uno de arriba y otro de abajo pueden conectarse en el mismo punto.
-    if (!lane.taps.includes(x)) lane.taps.push(x);
+    const same = lane.taps.find((t) => t.x === x);
+    if (same) same.keys.push(key);
+    else lane.taps.push({ x, keys: [key] });
     lane.x2 = Math.max(lane.x2, x);
   };
   /** El borde, mirando al bus, de un recurso de fuera. */
@@ -368,7 +381,7 @@ export function openBus(
         { x, y: lane.y + (n.above ? -TAP_GAP : TAP_GAP) },
       ];
       put(e.id, route, side, 'right', { from: x - n.x - NODE_WIDTH / 2 });
-      tap(lane, x);
+      tap(lane, x, e);
     });
   }
 
@@ -394,7 +407,7 @@ export function openBus(
           put(e.id, [start, { x, y: lane.y }, { x, y }], 'right', s.above ? 'bottom' : 'top', {
             to: x - s.x - QUEUE_WIDTH / 2,
           });
-          tap(lane, x);
+          tap(lane, x, e);
           return;
         }
         // Las de detrás: por el pasillo de la izquierda, y entra de lado.
@@ -403,7 +416,7 @@ export function openBus(
         put(e.id, [start, { x, y: lane.y }, { x, y }, { x: s.x, y }], 'right', 'left', {
           to: y - item.y - ITEM_HEIGHT / 2,
         });
-        tap(lane, x);
+        tap(lane, x, e);
       });
     });
   }
@@ -492,8 +505,8 @@ export function openBus(
       const x = verticals.take(from.x1 + 18, [from.x1 + 12, -6], from.y, to.y);
       const y = to.y + (to.y > from.y ? -TAP_GAP : TAP_GAP);
       put(e.id, [start, { x, y: from.y }, { x, y }], 'right', 'right');
-      tap(from, x);
-      tap(to, x);
+      tap(from, x, e);
+      tap(to, x, e);
       continue;
     }
     // Un recurso suscrito sin cola.
@@ -505,7 +518,7 @@ export function openBus(
     put(e.id, [start, { x, y: from.y }, { x, y }], 'right', n.above ? 'bottom' : 'top', {
       to: x - n.x - NODE_WIDTH / 2,
     });
-    tap(from, x);
+    tap(from, x, e);
   }
 
   const right = Math.max(contentWidth, ...Object.values(items).map((i) => i.x + i.width + PADDING));

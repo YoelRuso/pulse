@@ -152,19 +152,36 @@ button:focus-visible {
   stroke-width: 2.5;
 }
 
-/* «Por eventos»: lo que va por el bus, en su color y discontinuo. Recorrido o con el ratón encima
-   manda el estado. */
+/* «Por eventos»: lo que va por el bus, en su color y discontinuo. Con un recorrido manda el estado;
+   en el camino del recurso elegido no cambia de color, que dice de qué tópico es: se engrosa. */
 .react-flow__edge-path.edge-event {
   stroke-dasharray: 6 4;
 }
 
-.react-flow__edge-path.edge-idle.edge-event:not(.edge-focused) {
+.react-flow__edge-path.edge-idle.edge-event {
   stroke: var(--color-event);
 }
 
 /* Con el bus desplegado, cada conexión lleva el color de su tópico o el de las colas. */
-.react-flow__edge-path.edge-idle.edge-tinted:not(.edge-focused) {
+.react-flow__edge-path.edge-idle.edge-tinted {
   stroke: var(--edge-tint);
+}
+
+/* El nombre de un evento en su flecha. El fondo tapa la línea para que se lea. */
+.edge-event-label {
+  position: absolute;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+  border-radius: 999px;
+  background: var(--color-canvas);
+  color: var(--color-event);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: auto;
+  transition: opacity 150ms ease;
 }
 
 .react-flow__edge-path.edge-done {
