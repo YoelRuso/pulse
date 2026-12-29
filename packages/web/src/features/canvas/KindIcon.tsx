@@ -49,12 +49,11 @@ const PATHS: Record<NodeKind, ReactNode> = {
       <path d="M10 6v4l2.8 1.8" />
     </>
   ),
-  // Mensajes en fila.
+  // Un mensaje con otros esperando detrás.
   queue: (
     <>
-      <rect x="2.5" y="6.5" width="3.5" height="7" rx="0.8" />
-      <rect x="8.25" y="6.5" width="3.5" height="7" rx="0.8" />
-      <rect x="14" y="6.5" width="3.5" height="7" rx="0.8" />
+      <rect x="7.5" y="5" width="10" height="10" rx="1.3" />
+      <path d="M8 6.5l4.5 4 4.5-4M4.75 6.25v7.5M2 7.5v5" />
     </>
   ),
   // Flujo continuo.

@@ -26,6 +26,21 @@ export const KIND_STYLES: Record<NodeKind, KindStyle> = {
 export const NODE_WIDTH = 210;
 export const NODE_HEIGHT = 58;
 
+/** Una caja plegada es un cuadrado con iconos y, debajo, su nombre (`FoldedNode.tsx`). */
+export const FOLDED_SIZE = 112;
+/** El nombre es más ancho que el cuadrado, va centrado y ocupa hasta dos líneas. */
+export const FOLDED_LABEL_WIDTH = 150;
+export const FOLDED_LABEL_HEIGHT = 36;
+/** Del cuadrado al nombre: ahí asoman los contadores. */
+export const FOLDED_LABEL_GAP = 14;
+
+/**
+ * Hasta dónde se acerca el lienzo al encuadrar. Con un tope, el nombre de una caja plegada, que
+ * React Flow no cuenta, sobresale como mucho `FOLDED_OVERHANG` píxeles de pantalla.
+ */
+export const FIT_MAX_ZOOM = 1.2;
+export const FOLDED_OVERHANG = Math.ceil((FOLDED_LABEL_GAP + FOLDED_LABEL_HEIGHT) * FIT_MAX_ZOOM);
+
 /**
  * Tipos cuyo nombre es el identificador del recurso en AWS (`reservas-events`, `historial-q`) y
  * no un nombre puesto para personas: se escriben en monoespaciada, como los ARN y los mensajes.

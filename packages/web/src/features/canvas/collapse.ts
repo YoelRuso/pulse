@@ -109,6 +109,8 @@ export function foldGraph(
 const NAMES: Partial<Record<NodeKind, [string, string]>> = {
   app: ['servicio', 'servicios'],
   container: ['servicio', 'servicios'],
+  apigateway: ['API Gateway', 'API Gateways'],
+  statemachine: ['máquina de estados', 'máquinas de estados'],
   lambda: ['Lambda', 'Lambdas'],
   topic: ['tópico', 'tópicos'],
   eventbus: ['bus', 'buses'],
@@ -135,21 +137,60 @@ const ORDER: NodeKind[] = [
   'other',
 ];
 
-/** Resumen de lo que hay en una caja plegada: «3 colas · 3 DLQ · 1 Lambda». */
-export function boxSummary(nodes: readonly GraphNode[]): string {
-  const counts = new Map<string, [number, string, string]>();
-  const add = (key: string, one: string, many: string) => {
-    const c = counts.get(key);
-    counts.set(key, [(c?.[0] ?? 0) + 1, one, many]);
-  };
-  // En el orden del recorrido: quien origina, lo que publica, las colas y al final las DLQ.
-  const order = (n: GraphNode) => (n.dlq ? ORDER.length : ORDER.indexOf(n.kind));
-  for (const n of [...nodes].sort((a, b) => order(a) - order(b))) {
-    if (n.kind === 'queue' && n.dlq) add('dlq', 'DLQ', 'DLQ');
-    else {
-      const [one, many] = NAMES[n.kind] ?? ['recurso', 'recursos'];
-      add(one, one, many);
-    }
+/** Los recursos de un mismo tipo que hay en una caja plegada. Las DLQ van aparte de las colas. */
+export interface KindGroup {
+  kind: NodeKind;
+  dlq: boolean;
+  count: number;
+}
+
+const groupNames = (g: KindGroup): [string, string] =>
+  g.dlq ? ['DLQ', 'DLQ'] : (NAMES[g.kind] ?? ['recurso', 'recursos']);
+
+/** «3 colas», «1 DLQ». */
+export function groupText(g: KindGroup): string {
+  return `${g.count} ${groupNames(g)[g.count === 1 ? 0 : 1]}`;
+}
+
+/** Qué hay en una caja, por tipo y en el orden del recorrido: quien origina, lo que publica, las
+ * colas y al final las DLQ. */
+export function boxKinds(nodes: readonly GraphNode[]): KindGroup[] {
+  const groups = new Map<string, KindGroup>();
+  for (const n of nodes) {
+    const dlq = n.kind === 'queue' && n.dlq === true;
+    const key = dlq ? 'dlq' : n.kind;
+    const group = groups.get(key) ?? { kind: n.kind, dlq, count: 0 };
+    group.count++;
+    groups.set(key, group);
   }
-  return [...counts.values()].map(([n, one, many]) => `${n} ${n === 1 ? one : many}`).join(' · ');
+  const order = (g: KindGroup) => (g.dlq ? ORDER.length : ORDER.indexOf(g.kind));
+  return [...groups.values()].sort((a, b) => order(a) - order(b));
+}
+
+/**
+ * Los tipos que caben en una caja plegada, con sitio para `max` iconos, y los que se quedan fuera,
+ * que se juntan en un «+2». La DLQ nunca se queda fuera: es la que avisa.
+ */
+export function fitKinds(
+  groups: readonly KindGroup[],
+  max: number,
+): { shown: KindGroup[]; rest: KindGroup[] } {
+  if (groups.length <= max) return { shown: [...groups], rest: [] };
+  const dlq = groups.filter((g) => g.dlq);
+  const others = groups.filter((g) => !g.dlq);
+  // Un sitio es para el «+2».
+  const room = max - 1 - dlq.length;
+  return { shown: [...others.slice(0, room), ...dlq], rest: others.slice(room) };
+}
+
+/** Resumen de lo que hay en una caja plegada: «3 colas · 1 Lambda · 3 DLQ». */
+export function boxSummary(groups: readonly KindGroup[]): string {
+  // Varios tipos se llaman igual (aplicación y contenedor son «servicio»): se cuentan juntos.
+  const named = new Map<string, KindGroup>();
+  for (const g of groups) {
+    const [name] = groupNames(g);
+    const same = named.get(name);
+    named.set(name, same ? { ...same, count: same.count + g.count } : g);
+  }
+  return [...named.values()].map(groupText).join(' · ');
 }

@@ -1,6 +1,15 @@
 import type { Graph, GraphNode } from '@pulse/shared';
 import { describe, expect, it } from 'vitest';
-import { boxSummary, foldedBoxes, foldGraph, outerBoxes } from './collapse.js';
+import {
+  boxKinds,
+  boxSummary,
+  fitKinds,
+  foldedBoxes,
+  foldGraph,
+  groupText,
+  outerBoxes,
+  type KindGroup,
+} from './collapse.js';
 
 const node = (id: string, kind: GraphNode['kind'], extra: Partial<GraphNode> = {}): GraphNode => ({
   id,
@@ -101,9 +110,56 @@ describe('foldedBoxes', () => {
   });
 });
 
-describe('boxSummary', () => {
-  it('cuenta por tipo, en el orden del recorrido, con las DLQ al final', () => {
-    const nodes = graph.nodes.filter((n) => n.id.startsWith('envios'));
-    expect(boxSummary([...nodes].reverse())).toBe('1 servicio · 2 colas · 1 DLQ');
+const envios = graph.nodes.filter((n) => n.id.startsWith('envios'));
+
+describe('boxKinds', () => {
+  it('cuenta por tipo, en el orden del recorrido, con las DLQ aparte y al final', () => {
+    expect(boxKinds([...envios].reverse())).toEqual([
+      { kind: 'container', dlq: false, count: 1 },
+      { kind: 'queue', dlq: false, count: 2 },
+      { kind: 'queue', dlq: true, count: 1 },
+    ]);
+  });
+
+  it('una aplicación y un contenedor son tipos distintos: cada uno tiene su icono', () => {
+    const kinds = boxKinds([node('api', 'container'), node('web', 'app')]);
+    expect(kinds.map((g) => g.kind)).toEqual(['app', 'container']);
+  });
+});
+
+describe('fitKinds', () => {
+  const group = (kind: KindGroup['kind'], dlq = false): KindGroup => ({ kind, dlq, count: 1 });
+  const many = [
+    group('container'),
+    group('schedule'),
+    group('lambda'),
+    group('topic'),
+    group('queue'),
+    group('queue', true),
+  ];
+
+  it('si caben, van todos', () => {
+    expect(fitKinds(many, 6)).toEqual({ shown: many, rest: [] });
+  });
+
+  it('si no caben, deja un sitio para el resto y nunca esconde la DLQ', () => {
+    const { shown, rest } = fitKinds(many, 4);
+    expect(shown).toEqual([many[0], many[1], many[5]]);
+    expect(rest).toEqual([many[2], many[3], many[4]]);
+  });
+});
+
+describe('groupText y boxSummary', () => {
+  it('dicen con palabras lo que hay, en singular o plural', () => {
+    expect(groupText({ kind: 'queue', dlq: false, count: 3 })).toBe('3 colas');
+    expect(groupText({ kind: 'queue', dlq: true, count: 2 })).toBe('2 DLQ');
+    expect(groupText({ kind: 'other', dlq: false, count: 1 })).toBe('1 recurso');
+    expect(boxSummary(boxKinds(envios))).toBe('1 servicio · 2 colas · 1 DLQ');
+  });
+
+  it('el resumen cuenta juntos los tipos que se llaman igual', () => {
+    expect(boxSummary(boxKinds([node('api', 'container'), node('web', 'app')]))).toBe(
+      '2 servicios',
+    );
   });
 });

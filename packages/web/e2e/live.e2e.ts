@@ -352,10 +352,10 @@ test('los servicios propios dicen en el lienzo si responden, fallan o no se comp
     .getByRole('button', { name: 'Por servicio' })
     .click();
   await expect(page.getByRole('group', { name: /^Pagos plegado/ })).toContainText(
-    '· un servicio falla',
+    'un servicio falla',
   );
   await expect(page.getByRole('group', { name: /^Viajes plegado/ })).toContainText(
-    '· un servicio no responde',
+    'un servicio no responde',
   );
   await expect(page.getByRole('group', { name: /^Reservas plegado/ })).not.toContainText(
     'responde',

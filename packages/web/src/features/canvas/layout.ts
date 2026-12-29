@@ -10,7 +10,7 @@ import ELK, { type ElkExtendedEdge, type ElkNode, type ElkPort } from 'elkjs/lib
 import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url';
 import type { Route } from './edgePath.js';
 import type { LayoutMode } from './layoutModes.js';
-import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
+import { FOLDED_LABEL_WIDTH, FOLDED_SIZE, NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 import { SECTIONS, sectionBoxId, serviceGroups, type Section } from './serviceGroups.js';
 
 export type Positions = Record<string, { x: number; y: number }>;
@@ -83,27 +83,33 @@ export const GROUP_LABEL_SPACE = 48;
 /** Hueco arriba de cada subcaja para su nombre, más discreto que el de la caja. */
 export const SECTION_LABEL_SPACE = 30;
 
-/** Tamaño de la tarjeta de una caja plegada: algo mayor que un recurso, con su resumen. */
-export const FOLDED_WIDTH = NODE_WIDTH + 40;
-export const FOLDED_HEIGHT = NODE_HEIGHT + 34;
+/** Lo que el nombre de una caja plegada sobresale de ella por cada lado. */
+const FOLDED_SIDE = (FOLDED_LABEL_WIDTH - FOLDED_SIZE) / 2;
+/**
+ * Lo que se le añade por debajo para el nombre. Menos de lo que mide: el resto sale de la separación
+ * entre cajas, que ya deja sitio, y así el plano no crece tanto a lo alto.
+ */
+const FOLDED_BELOW = 28;
 
 /**
  * Pliega las cajas de primer nivel de `folded`: se quedan sin recursos, sin subcajas y sin
- * conexiones dentro, con el tamaño de una tarjeta. Conservan sus puertos: en «Por dominio» el
+ * conexiones dentro, con el tamaño de una tarjeta y el sitio de su nombre (`readLayout` lo quita). Conservan sus puertos: en «Por dominio» el
  * cable entre cajas sigue llegando a ellas.
  */
 function foldElk(root: ElkNode, folded: ReadonlySet<string>): ElkNode {
   if (folded.size === 0) return root;
   return {
     ...root,
+    // Un cable entre dos tarjetas pasa también junto al nombre de la de arriba.
+    layoutOptions: { ...root.layoutOptions, 'elk.spacing.edgeNode': '30' },
     children: (root.children ?? []).map((box) => {
       if (!folded.has(box.id)) return box;
       const { children: _c, edges: _e, layoutOptions, ...rest } = box;
       const constraint = layoutOptions?.['elk.portConstraints'];
       return {
         ...rest,
-        width: FOLDED_WIDTH,
-        height: FOLDED_HEIGHT,
+        width: FOLDED_SIZE + 2 * FOLDED_SIDE,
+        height: FOLDED_SIZE + FOLDED_BELOW,
         ...(constraint ? { layoutOptions: { 'elk.portConstraints': constraint } } : {}),
       };
     }),
@@ -479,10 +485,9 @@ export function readLayout(
         parent,
         note: child.labels?.[1]?.text,
         folded: folded.has(child.id),
-        x,
-        y,
-        width: child.width ?? 0,
-        height: child.height ?? 0,
+        ...(folded.has(child.id)
+          ? { x: x + FOLDED_SIDE, y, width: FOLDED_SIZE, height: FOLDED_SIZE }
+          : { x, y, width: child.width ?? 0, height: child.height ?? 0 }),
       });
       visit(child, child.id);
     }

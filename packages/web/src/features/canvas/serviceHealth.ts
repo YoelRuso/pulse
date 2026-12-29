@@ -52,20 +52,28 @@ export const SERVICE_TEXT: Record<ServiceState, string> = {
 
 /**
  * El aviso de una caja plegada: cuántos de sus servicios fallan y cuántos no responden, o nada si van
- * bien. Nombra a los servicios porque va detrás del resumen («1 cola · 1 DLQ»), y «falla» a secas
- * sería de la DLQ.
+ * bien. `text` nombra a los servicios, porque también va con el resumen («1 cola · 1 DLQ»), donde
+ * «falla» a secas sería de la DLQ; `short` es lo que cabe debajo del nombre.
  */
 export function foldedServiceNote(
   failing: number,
   unreachable: number,
-): { state: 'down' | 'unreachable'; text: string } | undefined {
+): { state: 'down' | 'unreachable'; text: string; short: string } | undefined {
   const services = (n: number) => (n === 1 ? 'un servicio' : `${n} servicios`);
   const fails = failing === 1 ? 'falla' : 'fallan';
   const silent = unreachable === 1 ? 'no responde' : 'no responden';
   if (failing > 0) {
-    const rest = unreachable > 0 ? ` y ${unreachable} ${silent}` : '';
-    return { state: 'down', text: `${services(failing)} ${fails}${rest}` };
+    const text = `${services(failing)} ${fails}`;
+    if (unreachable === 0) return { state: 'down', text, short: text };
+    return {
+      state: 'down',
+      text: `${text} y ${unreachable} ${silent}`,
+      short: `${failing} ${fails} · ${unreachable} ${silent}`,
+    };
   }
-  if (unreachable > 0) return { state: 'unreachable', text: `${services(unreachable)} ${silent}` };
+  if (unreachable > 0) {
+    const text = `${services(unreachable)} ${silent}`;
+    return { state: 'unreachable', text, short: text };
+  }
   return undefined;
 }

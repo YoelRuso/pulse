@@ -62,6 +62,12 @@ servicio» y en «Por dominio») se puede plegar en una tarjeta (`collapse.ts`, 
 - Las conexiones que salen o entran de sus recursos salen o entran de la tarjeta. Las que van entre
   los mismos dos extremos se juntan en una con su número, y las de dentro no se ven. Cada conexión
   junta lleva las claves de las reales: así se anima y se atenúa con el recorrido como ellas.
+- La tarjeta es un cuadrado con un icono por tipo de recurso (y cuántos, si son varios), como una
+  carpeta del móvil, y su nombre debajo: se reconoce de lejos y no se corta como un texto. Caben
+  cuatro; si hay más, los últimos se juntan en un «+2», nunca la DLQ. El resumen con palabras queda
+  en el texto emergente y para los lectores de pantalla.
+- El nombre queda fuera del nodo: ELK le reserva sitio y para el trazador es un obstáculo, también
+  para las conexiones de su propia tarjeta, que así no salen por abajo tachándolo.
 - La tarjeta suma lo de dentro: mensajes en cola, mensajes en las DLQ (aviso), actividad del
   recorrido.
 - «Por servicio» empieza con todo plegado: primero el mapa de servicios, y se despliega lo que
