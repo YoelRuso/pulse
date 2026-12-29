@@ -1,6 +1,7 @@
 // Correlador del recorrido en vivo (ADR 0010). Recibe lo que hay en las colas en cada lectura y
 // convierte cada mensaje nuevo en saltos del grafo, agrupados en ejecuciones por identificador de
 // correlación. Es lógica pura: no habla con LocalStack y se prueba con mensajes de ejemplo.
+import { isDeepStrictEqual } from 'node:util';
 import type {
   Execution,
   Graph,
@@ -11,6 +12,7 @@ import type {
   NodeKind,
 } from '@pulse/shared';
 import { readEnvelope, type CorrelationKeys, type Envelope, type Origin } from './envelope.js';
+import { addFacts, emptyFacts, flowHops, type FlowFacts } from './flowHops.js';
 import type { LambdaInvocation } from './lambdaLogs.js';
 import type { PeekedMessage } from './peek.js';
 import type { SpiedMessage } from '../spies/manager.js';
@@ -49,8 +51,6 @@ function indexGraph(graph: Graph): GraphIndex {
   }
   return { nodes, preds, succs };
 }
-
-const hopKey = (hop: Hop) => `${hop.from}|${hop.to}|${hop.status}`;
 
 /** Nombre corto del servicio de un nodo, para el transporte de un salto. */
 function serviceOf(index: GraphIndex, id: string): string {
@@ -129,8 +129,8 @@ export class Tracer {
   private seen = new Map<string, Set<string>>();
   /** Por orden de última actividad: la primera es la que lleva más tiempo quieta. */
   private readonly executions = new Map<string, Execution>();
-  /** Saltos hacia una Lambda que salen de sus logs: la función está vista, el origen quizá no. */
-  private readonly fromLogs = new WeakSet<Hop>();
+  /** De dónde salen los saltos de cada ejecución (`flowHops.ts`). */
+  private readonly facts = new Map<string, FlowFacts>();
 
   private readonly correlationKeys: () => CorrelationKeys | undefined;
 
@@ -193,9 +193,8 @@ export class Tracer {
           ...(inv.error !== undefined ? { error: inv.error } : {}),
         },
       };
-      this.fromLogs.add(hop);
       // Un reintento que falla igual no cambia nada: no se vuelve a enviar.
-      const execution = this.merge(id, inv.correlationId, [hop]);
+      const execution = this.merge(id, inv.correlationId, [hop], 'logs');
       if (execution) changed.set(execution.id, execution);
     }
     return [...changed.values()];
@@ -256,6 +255,7 @@ export class Tracer {
   clear(): void {
     this.seen = new Map();
     this.executions.clear();
+    this.facts.clear();
   }
 
   private record(msg: PeekedMessage, index: GraphIndex): Execution | null {
@@ -275,47 +275,18 @@ export class Tracer {
     id: string,
     correlationId: string | undefined,
     hops: readonly Hop[],
+    from: keyof FlowFacts = 'messages',
   ): Execution | null {
-    const previous = this.executions.get(id);
-    const merged = new Map<string, Hop>();
-    for (const hop of previous?.hops ?? []) merged.set(hopKey(hop), hop);
-    let changed = previous === undefined;
-    for (const hop of hops) {
-      const old = merged.get(hopKey(hop));
-      // Lo visto gana a lo deducido; si no, se queda el primero.
-      if (!old || (old.evidence === 'inferred' && hop.evidence === 'observed')) {
-        merged.set(hopKey(hop), hop);
-        changed = true;
-      }
-    }
-
-    // Un salto de los logs con el origen deducido queda visto si el mensaje ya llegó a ese origen.
-    const reached = new Set(
-      [...merged.values()].filter((h) => h.evidence === 'observed').map((h) => h.to),
-    );
-    for (const [key, hop] of merged) {
-      if (hop.evidence === 'inferred' && this.fromLogs.has(hop) && reached.has(hop.from)) {
-        const seen = { ...hop, evidence: 'observed' as const };
-        this.fromLogs.add(seen);
-        merged.set(key, seen);
-        changed = true;
-      }
-    }
-    if (!changed) return null;
-
-    // El paso a la DLQ va después de lo que hizo el consumidor: su hora sale del envío original,
-    // anterior a las invocaciones que fallaron.
-    const list = [...merged.values()].map((hop) => {
-      if (hop.status !== 'dlq') return hop;
-      const before = [...merged.values()].filter((h) => h.from === hop.from && h.status !== 'dlq');
-      const latest = Math.max(Date.parse(hop.at), ...before.map((h) => Date.parse(h.at) + 1));
-      return latest > Date.parse(hop.at) ? { ...hop, at: new Date(latest).toISOString() } : hop;
-    });
+    const facts = this.facts.get(id) ?? emptyFacts();
+    this.facts.set(id, facts);
+    if (!addFacts(facts, from, hops)) return null;
+    const next = flowHops(facts);
+    if (isDeepStrictEqual(next, this.executions.get(id)?.hops)) return null;
 
     const execution: Execution = {
       id,
       ...(correlationId !== undefined ? { correlationId } : {}),
-      hops: list.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
+      hops: next,
     };
     this.executions.delete(id);
     this.executions.set(id, execution);
@@ -323,6 +294,7 @@ export class Tracer {
       const oldest = this.executions.keys().next().value;
       if (oldest === undefined) break;
       this.executions.delete(oldest);
+      this.facts.delete(oldest);
     }
     return execution;
   }
