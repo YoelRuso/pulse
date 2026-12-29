@@ -247,6 +247,11 @@ export function canvasRouting(
   const routes: Record<string, Route> = {};
   const sides: Record<string, EdgeSides> = {};
   const fixedEnds: Record<string, EndOffsets> = {};
+  const fixedPorts = new Map<string, number[]>();
+  const takePort = (node: string, side: Side, offset: number) => {
+    const key = sideKey(node, side);
+    fixedPorts.set(key, [...(fixedPorts.get(key) ?? []), offset]);
+  };
   const requests: RouteRequest[] = [];
   // Lados cuyo centro ya tiene una conexión de ELK o ajustada a mano: el reparto no lo da.
   const centerTaken = new Set<string>();
@@ -259,8 +264,10 @@ export function canvasRouting(
     if (given && givenSides) {
       routes[e.id] = given;
       sides[e.id] = givenSides;
-      fixedEnds[e.id] = fixed.ends[e.id] ?? { from: 0, to: 0 };
-      centerTaken.add(sideKey(e.source, givenSides.from)).add(sideKey(e.target, givenSides.to));
+      const offsets = fixed.ends[e.id] ?? { from: 0, to: 0 };
+      fixedEnds[e.id] = offsets;
+      takePort(e.source, givenSides.from, offsets.from);
+      takePort(e.target, givenSides.to, offsets.to);
       continue;
     }
     const own = manual[e.id];
@@ -330,7 +337,7 @@ export function canvasRouting(
       toward: centre(r.source),
     },
   ]);
-  const ends = spreadPorts(uses, resources, centerTaken);
+  const ends = spreadPorts(uses, resources, centerTaken, fixedPorts);
   for (const r of requests) {
     const offsets = ends[r.id];
     if (!offsets) continue;

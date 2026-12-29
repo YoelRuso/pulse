@@ -95,25 +95,54 @@ export function eventMembership(graph: Graph): Map<string, string[]> {
   ]);
 }
 
+/** Con quién se habla cada uno, en los dos sentidos. */
+function neighboursOf(links: readonly Link[]): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  const add = (a: string, b: string) => out.set(a, (out.get(a) ?? new Set()).add(b));
+  for (const { source, target } of links) {
+    if (source === target) continue;
+    add(source, target);
+    add(target, source);
+  }
+  return out;
+}
+
 /**
  * Ordena de izquierda a derecha para que los que se llaman queden seguidos y, si se puede, quien
  * llama antes que el llamado. Sin llamadas, el orden en que llegan.
  */
 export function orderByLinks(ids: readonly string[], links: readonly Link[]): string[] {
-  const left = [...ids];
+  const left = new Set(ids);
+  const own = links.filter((l) => left.has(l.source) && left.has(l.target));
+  const neighbours = neighboursOf(own);
+  /** Quién llama a cada uno y aún no está colocado. */
+  const callers = new Map<string, Set<string>>();
+  for (const { source, target } of own) {
+    if (source !== target) callers.set(target, (callers.get(target) ?? new Set()).add(source));
+  }
   const placed: string[] = [];
-  const linked = (a: string, b: string) =>
-    links.some((l) => (l.source === a && l.target === b) || (l.source === b && l.target === a));
-  while (left.length > 0) {
-    const last = placed.at(-1);
-    const score = (id: string) =>
-      (last !== undefined && linked(last, id) ? 4 : 0) +
-      (placed.some((p) => linked(p, id)) ? 2 : 0) +
-      (links.some((l) => l.target === id && l.source !== id && left.includes(l.source)) ? 0 : 1);
+  const nearPlaced = new Set<string>();
+  while (left.size > 0) {
+    const nextToLast = neighbours.get(placed.at(-1) ?? '');
+    let next = '';
+    let bestScore = -1;
     // El primero entre los mejores: el resultado no depende más que del grafo.
-    const next = left.reduce((best, id) => (score(id) > score(best) ? id : best));
+    for (const id of left) {
+      const score =
+        (nextToLast?.has(id) ? 4 : 0) +
+        (nearPlaced.has(id) ? 2 : 0) +
+        ((callers.get(id)?.size ?? 0) > 0 ? 0 : 1);
+      if (score > bestScore) {
+        next = id;
+        bestScore = score;
+      }
+    }
     placed.push(next);
-    left.splice(left.indexOf(next), 1);
+    left.delete(next);
+    for (const id of neighbours.get(next) ?? []) {
+      nearPlaced.add(id);
+      callers.get(id)?.delete(next);
+    }
   }
   return placed;
 }
@@ -158,22 +187,26 @@ export function zoneGrid(
   const front = members.filter((id) => touches.has(id));
   orderByLinks(front, own).forEach((id, i) => put(id, i, 0));
 
-  const rest = members.filter((id) => !touches.has(id));
-  while (rest.length > 0) {
+  // Un `Set` guarda el orden y borra sin recorrerlo: una zona puede tener cientos de recursos.
+  const rest = new Set(
+    orderByLinks(
+      members.filter((id) => !touches.has(id)),
+      own,
+    ),
+  );
+  const neighbours = neighboursOf(own);
+  while (rest.size > 0) {
     // Primero los que tienen a alguien ya colocado; el último colocado manda, y una cadena sigue.
-    const neighbours = [...cells.keys()].reverse();
-    const pair = neighbours
-      .map((near) => ({
-        near,
-        id: rest.find((id) =>
-          own.some(
-            (l) => (l.source === id && l.target === near) || (l.source === near && l.target === id),
-          ),
-        ),
-      }))
-      .find((p) => p.id !== undefined);
-    const id = pair?.id ?? orderByLinks(rest, own)[0]!;
-    rest.splice(rest.indexOf(id), 1);
+    let pair: { near: string; id: string } | undefined;
+    for (const near of [...cells.keys()].reverse()) {
+      const id = [...(neighbours.get(near) ?? [])].find((n) => rest.has(n));
+      if (id === undefined) continue;
+      pair = { near, id };
+      break;
+    }
+    const [first] = rest;
+    const id = pair?.id ?? first!;
+    rest.delete(id);
 
     const at = pair && cells.get(pair.near);
     const beside = at

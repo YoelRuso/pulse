@@ -469,17 +469,20 @@ export function FlowCanvas({
   const allViewEdges = useMemo(
     () => [
       ...view.edges.map((e) => ({ ...e, draft: false as const })),
-      ...draft.edges.map((e) => ({
-        id: e.id,
-        source: e.source,
-        target: e.target,
-        configured: false,
-        keys: [] as string[],
-        count: 1,
-        draft: true as const,
-      })),
+      // Si un extremo está dentro de una caja plegada o del bus, la conexión llega hasta ellos.
+      ...draft.edges
+        .map((e) => ({
+          id: e.id,
+          source: view.hidden.get(e.source) ?? e.source,
+          target: view.hidden.get(e.target) ?? e.target,
+          configured: false,
+          keys: [] as string[],
+          count: 1,
+          draft: true as const,
+        }))
+        .filter((e) => e.source !== e.target),
     ],
-    [view.edges, draft.edges],
+    [view, draft.edges],
   );
   const routing = useMemo(() => {
     const { routes, sides, ends } = canvasRouting(

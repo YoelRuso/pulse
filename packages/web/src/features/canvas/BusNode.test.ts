@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitTopics } from './BusNode.js';
+import { fitTopics, topicsWidth } from './BusNode.js';
 
 describe('fitTopics', () => {
   const topics = ['reservas-events', 'viajes-events', 'pagos-events'].map((label) => ({ label }));
@@ -12,6 +12,12 @@ describe('fitTopics', () => {
     const { shown, rest } = fitTopics(topics, 300);
     expect(shown).toHaveLength(1);
     expect(rest).toHaveLength(2);
+  });
+
+  it('un resumen largo quita sitio a los tópicos', () => {
+    const long = '12 tópicos · 2 buses · 1 flujo · 20 colas · 6 DLQ';
+    expect(topicsWidth(800, 'Bus de eventos', long)).toBeLessThan(180);
+    expect(topicsWidth(800, 'Bus de eventos', '1 tópico')).toBeGreaterThan(300);
   });
 
   it('sin sitio no enseña ninguno', () => {

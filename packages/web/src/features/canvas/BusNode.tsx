@@ -30,8 +30,12 @@ export type BusNodeType = Node<
   'bus'
 >;
 
-/** Lo que ocupan el nombre del bus y sus contadores; el resto es para los tópicos. */
-const RESERVED = 460;
+/** El relleno, el icono, los huecos y los contadores. */
+const FIXED_WIDTH = 330;
+/** Lo que queda para los tópicos: el resumen mide unos 6,5 px por letra. Puro. */
+export const topicsWidth = (width: number, label: string, summary: string) =>
+  width - FIXED_WIDTH - Math.max(label.length * 8.5, summary.length * 6.5);
+
 /** Una etiqueta en monoespaciada de 12 px: unos 7,3 px por letra, más el relleno y el hueco. */
 const chipWidth = (label: string) => label.length * 7.3 + 30;
 const MORE_WIDTH = 48;
@@ -57,7 +61,9 @@ function BusNodeComponent({ data }: NodeProps<BusNodeType>) {
   const live = useFoldedActivity(data.members, data.dlqs);
   const selectedId = useFlowStore((s) => s.selectedNodeId);
   const selectNode = useFlowStore((s) => s.selectNode);
-  const { shown, rest } = fitTopics(data.topics, data.width - RESERVED);
+  const { shown, rest } = fitTopics(data.topics, topicsWidth(data.width, data.label, data.summary));
+  // Las colas no tienen etiqueta: si se elige una, se marca el bus, que es donde está.
+  const selected = selectedId !== null && data.members.includes(selectedId);
   const ring =
     live.activity === 'error'
       ? 'border-err ring-4 ring-err/20'
@@ -67,7 +73,7 @@ function BusNodeComponent({ data }: NodeProps<BusNodeType>) {
 
   return (
     <div
-      className={`relative flex items-center gap-4 rounded-2xl border bg-event-bg px-5 shadow-md shadow-black/40 transition-[border-color,opacity] duration-300 ${ring} ${live.dimmed ? 'opacity-45' : ''}`}
+      className={`relative flex items-center gap-4 rounded-2xl border bg-event-bg px-5 shadow-md shadow-black/40 transition-[border-color,opacity] duration-300 ${ring} ${live.dimmed ? 'opacity-45' : ''} ${selected ? 'outline-2 outline-offset-2 outline-soft' : ''}`}
       style={{ width: data.width, height: data.height }}
     >
       <span
@@ -80,7 +86,7 @@ function BusNodeComponent({ data }: NodeProps<BusNodeType>) {
         <span className="block text-[15px] font-semibold text-ink">{data.label}</span>
         <span className="block text-xs text-muted">{data.summary}</span>
       </span>
-      <span className="flex min-w-0 flex-1 justify-center gap-2 font-mono text-xs">
+      <span className="flex min-w-0 flex-1 justify-center gap-2 overflow-hidden p-1 font-mono text-xs">
         {shown.map((t) => (
           <button
             key={t.id}
@@ -115,7 +121,8 @@ function BusNodeComponent({ data }: NodeProps<BusNodeType>) {
           </span>
         )}
       </span>
-      <Ports />
+      {/* Un borrador vale para todas las formas de repartir, y el bus solo existe en esta. */}
+      <Ports connectable={false} />
     </div>
   );
 }

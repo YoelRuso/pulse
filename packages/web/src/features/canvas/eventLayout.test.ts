@@ -111,6 +111,40 @@ describe('eventLayout', () => {
     expect(Math.abs(xs[0]! - xs[1]!)).toBeGreaterThan(20);
   });
 
+  it('una llamada directa no sale pegada a las flechas del bus', () => {
+    // Dos zonas que publican y escuchan, en lados distintos, con una llamada entre ellas.
+    const base = manyServices(6);
+    const graph: Graph = {
+      nodes: base.nodes.map((n) =>
+        n.kind === 'container' ? { ...n, group: Number(n.id.slice(1)) < 3 ? 'A' : 'B' } : n,
+      ),
+      edges: [...base.edges, { id: 'directa', source: 's0', target: 's3', origin: 'configured' }],
+    };
+    const { positions, fixed, groups } = eventLayout(graph);
+    expect(Math.sign(positions['s0']!.y)).not.toBe(Math.sign(positions['s3']!.y));
+    const members = eventMembership(graph);
+    const nodes: CanvasRect[] = [
+      ...groups.map((g) => ({
+        id: g.id,
+        type: g.id === BUS_ID ? 'bus' : 'domain',
+        position: { x: g.x, y: g.y },
+        width: g.width,
+        height: g.height,
+      })),
+      ...Object.entries(positions).map(([id, position]) => ({ id, type: 'resource', position })),
+    ];
+    const { edges } = foldGraph(graph, members, new Set([BUS_ID]));
+    const { routes } = canvasRouting(edges, nodes, {}, members, {}, fixed);
+    const direct = routes['directa']!;
+    for (const end of [direct[0]!, direct.at(-1)!]) {
+      for (const route of Object.values(fixed!.routes)) {
+        for (const p of route) {
+          if (p.y === end.y) expect(Math.abs(p.x - end.x)).toBeGreaterThanOrEqual(10);
+        }
+      }
+    }
+  });
+
   it('sin mensajería no hay bus, y sin recursos no falla', () => {
     const only: Graph = {
       nodes: [{ id: 'a', kind: 'bucket', label: 'a' }],

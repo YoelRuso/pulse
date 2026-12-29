@@ -173,6 +173,15 @@ describe('zoneGrid', () => {
     expect(columns).toBe(7);
   });
 
+  it('con cientos de recursos sigue siendo inmediato', () => {
+    const ids = Array.from({ length: 600 }, (_, i) => `n${i}`);
+    const start = performance.now();
+    const { cells } = zoneGrid(ids, new Map(), []);
+    expect(cells.size).toBe(600);
+    // Antes tardaba minutos: con este margen no depende de lo cargado que esté el equipo.
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
   it('una zona vacía no mide nada', () => {
     expect(zoneGrid([], new Map(), [])).toMatchObject({ columns: 0, rows: 0 });
   });

@@ -86,6 +86,14 @@ test('«Por eventos» pone el bus en medio y deja elegir un tópico desde él', 
   // Elegir algo de dentro no lo despliega.
   await expect(bus).toBeVisible();
 
+  // Una cola elegida en la lista no tiene nodo: se marca el bus, que es donde está.
+  await page.getByRole('button', { name: 'Recursos', exact: true }).click();
+  await page
+    .getByRole('region', { name: 'Recursos' })
+    .getByRole('button', { name: /historial-dlq/ })
+    .click();
+  await expect(bus.locator('.outline-soft')).toBeVisible();
+
   await page.reload();
   await expect(bus).toBeVisible();
   await picker.getByRole('button', { name: 'Por tipo' }).click();
