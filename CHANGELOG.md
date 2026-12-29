@@ -15,7 +15,7 @@ cambiar la API.
   colas con sus mensajes y su DLQ junto a quien las lee. Pulse recuerda cómo se dejó.
 - En «Por eventos», al elegir un recurso o pasar el ratón por encima se ilumina su camino entero: de quién le
   llegan los eventos y a quién llegan los suyos. Cada flecha lleva el nombre de los eventos que se han visto pasar.
-- La web de Pulse, en español y en inglés: <https://yoelruso.github.io/pulse/>. Cuenta qué hace siguiendo un
+- La web de Pulse, en español y en inglés: <https://pulse.joelmorera.dev/>. Cuenta qué hace siguiendo un
   mensaje, descarga directamente el instalador de la última versión y explica los primeros pasos (ADR 0018). Puede publicarse en un dominio propio.
 
 ### Cambiado

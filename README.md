@@ -26,7 +26,7 @@ dónde va, dónde se queda y dónde falla.
 
 ## Instalar
 
-Descarga la última versión desde [la web](https://yoelruso.github.io/pulse/#download) o desde
+Descarga la última versión desde [la web](https://pulse.joelmorera.dev/#download) o desde
 [Releases](https://github.com/YoelRuso/pulse/releases/latest):
 
 - **Windows:** el instalador `.exe`. Todavía no está firmado, así que Windows avisará de que el editor
