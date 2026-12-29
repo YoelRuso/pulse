@@ -68,7 +68,17 @@ cola en milisegundos, y en cambio una DLQ los guarda.
   `invocations`.
 - **Las ejecuciones** se agrupan por identificador de correlación. Si no hay, se agrupan por el
   `MessageId` de SNS o el id del evento, que unen las copias que un tópico reparte a varias colas.
-  Se recuerdan las 200 más recientes y se recorta cada mensaje a 16 KiB.
+- **Dos saltos son el mismo** si coinciden origen, destino, resultado y evento. Así un flujo que publica
+  «Creado» y después «Pagado» en el mismo tópico enseña los dos, y un reintento no se repite.
+  - De cada ejecución se guarda aparte lo que dicen los mensajes y lo que dicen los logs, y los saltos se
+    calculan con las dos cosas (`src/trace/flowHops.ts`, puro). El resultado no depende de qué llegó antes.
+  - Lo que una función escribe en `event` puede ser el evento del mensaje o el nombre de su línea de log.
+    Si el paso ya se dedujo de un solo evento, la invocación lleva el nombre del mensaje. Si puede ser de
+    varios, no se le atribuye a ninguno: los saltos siguen deducidos y el error del log no se enseña.
+  - Si nada más explica el paso (una cola que lee una Lambda, cuando va bien), se enseña lo que dice el log:
+    una función que siempre escribe lo mismo sale una vez, aunque haya leído varios eventos.
+  - Dos mensajes del mismo flujo con el mismo evento siguen siendo un solo salto.
+    Se recuerdan las 200 más recientes y se recorta cada mensaje a 16 KiB.
 - **Un evento SSE nuevo, `trace`,** lleva la ejecución entera cada vez que cambia. Quien llega tarde
   recibe las 50 más recientes al suscribirse. Al cambiar de conexión se olvida todo.
 

@@ -339,6 +339,202 @@ describe('Tracer: invocaciones de Lambda', () => {
   });
 });
 
+describe('Tracer: varios eventos de un mismo flujo', () => {
+  const NAMED: Graph = {
+    nodes: GRAPH.nodes.map((n) => (n.id === FN ? { ...n, label: 'procesar' } : n)),
+    edges: GRAPH.edges,
+  };
+  const typed = (type: string) => snsBody(JSON.stringify({ type, correlationId: 'corr-1' }));
+  const invocation = (requestId: string, extra: Partial<LambdaInvocation> = {}) => ({
+    functionName: 'procesar',
+    requestId,
+    startedAt: '2026-12-07T10:00:01.000Z',
+    failed: false,
+    correlationId: 'corr-1',
+    ...extra,
+  });
+  const steps = (hops: readonly Hop[], to: string) =>
+    hops.filter((h) => h.to === to).map((h) => [h.event, h.status, h.evidence]);
+
+  it('el segundo evento por la misma conexión es otro salto', () => {
+    const tracer = new Tracer();
+    tracer.ingest([msg(ORDERS, 'm1', typed('Creado'))], NAMED);
+    const [execution] = tracer.ingest([msg(ORDERS, 'm2', typed('Pagado'))], NAMED);
+    expect(steps(execution!.hops, ORDERS)).toEqual([
+      ['Creado', 'ok', 'observed'],
+      ['Pagado', 'ok', 'observed'],
+    ]);
+    // Otro mensaje con un evento que ya estaba no cambia nada.
+    expect(tracer.ingest([msg(ORDERS, 'm3', typed('Creado'))], NAMED)).toEqual([]);
+  });
+
+  it('cada invocación va con su evento, y un reintento no se repite', () => {
+    const tracer = new Tracer();
+    tracer.ingest([msg(ORDERS, 'm1', typed('Creado')), msg(ORDERS, 'm2', typed('Pagado'))], NAMED);
+    const [execution] = tracer.ingestInvocations(
+      [invocation('r1', { event: 'Creado' }), invocation('r2', { event: 'Pagado' })],
+      NAMED,
+    );
+    expect(steps(execution!.hops, FN)).toEqual([
+      ['Creado', 'ok', 'observed'],
+      ['Pagado', 'ok', 'observed'],
+    ]);
+    expect(tracer.ingestInvocations([invocation('r3', { event: 'Pagado' })], NAMED)).toEqual([]);
+  });
+
+  it('el nombre propio de un log no se toma por otro evento', () => {
+    const dlq = msg(DLQ, 'd1', typed('Creado'), { deadLetterSource: ORDERS, receiveCount: 3 });
+    const failed = invocation('r1', { failed: true, event: 'order_failed' });
+
+    const a = new Tracer();
+    a.ingest([dlq], NAMED);
+    const [afterLogs] = a.ingestInvocations([failed], NAMED);
+    expect(steps(afterLogs!.hops, FN)).toEqual([['Creado', 'error', 'observed']]);
+
+    const b = new Tracer();
+    b.ingestInvocations([failed], NAMED);
+    const [afterDlq] = b.ingest([dlq], NAMED);
+    expect(steps(afterDlq!.hops, FN)).toEqual([['Creado', 'error', 'observed']]);
+    expect(b.ingestInvocations([{ ...failed, requestId: 'r2' }], NAMED)).toEqual([]);
+  });
+
+  it('una invocación sin nombre que puede ser de varios eventos no añade ni atribuye nada', () => {
+    const tracer = new Tracer();
+    const dead = (id: string, type: string) =>
+      msg(DLQ, id, typed(type), { deadLetterSource: ORDERS, receiveCount: 3 });
+    tracer.ingest([dead('d1', 'Creado'), dead('d2', 'Pagado')], NAMED);
+    expect(tracer.ingestInvocations([invocation('r1', { failed: true })], NAMED)).toEqual([]);
+    expect(steps(tracer.list()[0]!.hops, FN)).toEqual([
+      ['Creado', 'error', 'inferred'],
+      ['Pagado', 'error', 'inferred'],
+    ]);
+  });
+
+  it('con nombres propios en los logs, da igual qué llega antes', () => {
+    const message = msg(DLQ, 'd1', typed('Creado'), { deadLetterSource: ORDERS, receiveCount: 3 });
+    const attempts = ['order_failed', 'retry_failed'].map((event, i) =>
+      invocation(`r${i}`, { failed: true, event }),
+    );
+    const read = [
+      (t: Tracer) => t.ingest([message], NAMED),
+      (t: Tracer) => t.ingestInvocations(attempts, NAMED),
+    ];
+    const results = [read, [...read].reverse()].map((order) => {
+      const tracer = new Tracer();
+      for (const step of order) step(tracer);
+      return tracer.list()[0]!.hops;
+    });
+    expect(results[0]).toEqual(results[1]);
+    expect(steps(results[0]!, FN)).toEqual([['Creado', 'error', 'observed']]);
+  });
+
+  it('un evento que solo se ve en los logs no se pierde ni cambia de nombre', () => {
+    const queue = [msg(ORDERS, 'm1', typed('Creado'))];
+    const logs = [invocation('r1', { event: 'Pagado' }), invocation('r2', { event: 'Creado' })];
+    const a = new Tracer();
+    a.ingest(queue, NAMED);
+    a.ingestInvocations(logs, NAMED);
+    const b = new Tracer();
+    b.ingestInvocations(logs.slice(0, 1), NAMED);
+    b.ingest(queue, NAMED);
+    b.ingestInvocations(logs.slice(1), NAMED);
+    for (const tracer of [a, b]) {
+      expect(steps(tracer.list()[0]!.hops, FN).map(([event]) => event)).toEqual([
+        'Pagado',
+        'Creado',
+      ]);
+    }
+  });
+
+  it('un fallo sin nombre no se atribuye al único evento que está en la DLQ si llegaron dos', () => {
+    const tracer = new Tracer();
+    tracer.ingest(
+      [
+        msg(DLQ, 'd1', typed('Creado'), { deadLetterSource: ORDERS, receiveCount: 3 }),
+        msg(ORDERS, 'm2', typed('Pagado')),
+      ],
+      NAMED,
+    );
+    tracer.ingestInvocations([invocation('r1', { failed: true, error: 'pago' })], NAMED);
+    const failure = tracer.list()[0]!.hops.find((h) => h.to === FN)!;
+    expect(failure).toMatchObject({ event: 'Creado', evidence: 'inferred' });
+    expect(failure.message).not.toMatchObject({ error: 'pago' });
+  });
+
+  it('un fallo con el evento de un mensaje visto en otra cola no se atribuye a otro', () => {
+    const tracer = new Tracer();
+    tracer.ingest(
+      [
+        msg(DLQ, 'd1', typed('Creado'), { deadLetterSource: ORDERS, receiveCount: 3 }),
+        // La copia de ORDERS se consumió antes de leerla.
+        msg(NOTIF, 'm2', typed('Pagado')),
+      ],
+      NAMED,
+    );
+    tracer.ingestInvocations([invocation('r1', { failed: true, event: 'Pagado' })], NAMED);
+    expect(steps(tracer.list()[0]!.hops, FN).sort()).toEqual([
+      ['Creado', 'error', 'inferred'],
+      ['Pagado', 'error', 'observed'],
+    ]);
+  });
+
+  it('si el mensaje no dice su tipo, se queda el nombre que da el log', () => {
+    const tracer = new Tracer();
+    tracer.ingest(
+      [msg(DLQ, 'd1', snsBody(ORDER), { deadLetterSource: ORDERS, receiveCount: 3 })],
+      NAMED,
+    );
+    tracer.ingestInvocations([invocation('r1', { failed: true, event: 'Pagado' })], NAMED);
+    expect(steps(tracer.list()[0]!.hops, FN)).toEqual([['Pagado', 'error', 'observed']]);
+  });
+
+  it('un mensaje sin tipo no toma el nombre de otro', () => {
+    const tracer = new Tracer();
+    tracer.ingest([msg(ORDERS, 'm1', snsBody(ORDER)), msg(ORDERS, 'm2', typed('Pagado'))], NAMED);
+    const hops = tracer.list()[0]!.hops.filter((h) => h.to === ORDERS);
+    expect(hops.map((h) => h.event)).toEqual([undefined, 'Pagado']);
+    expect(hops[0]!.message).toMatchObject({ orderId: '1' });
+  });
+
+  it('una Lambda suscrita a un tópico espiado no sale dos veces por un mensaje', () => {
+    const direct: Graph = { ...NAMED, edges: [edge(TOPIC, FN)] };
+    const tracer = new Tracer();
+    tracer.ingestSpied(
+      [
+        {
+          kind: 'sns',
+          source: TOPIC,
+          messageId: 's1',
+          body: typed('Creado'),
+          sentAt: SENT,
+          targets: [FN],
+        },
+      ],
+      direct,
+    );
+    tracer.ingestInvocations([invocation('r1', { event: 'OrderProcessed' })], direct);
+    expect(steps(tracer.list()[0]!.hops, FN).map(([event]) => event)).toEqual(['Creado']);
+  });
+
+  it('la DLQ de un evento no espera a las invocaciones de otro', () => {
+    const tracer = new Tracer();
+    tracer.ingest(
+      [
+        msg(DLQ, 'd1', typed('Creado'), { deadLetterSource: ORDERS, receiveCount: 3 }),
+        msg(ORDERS, 'm2', typed('Pagado')),
+      ],
+      NAMED,
+    );
+    const later = '2026-12-07T10:05:00.000Z';
+    const [execution] = tracer.ingestInvocations(
+      [invocation('r2', { event: 'Pagado', startedAt: later })],
+      NAMED,
+    );
+    const dlq = execution!.hops.find((h) => h.status === 'dlq')!;
+    expect(Date.parse(dlq.at)).toBeLessThan(Date.parse(later));
+  });
+});
+
 describe('Tracer.ingestSpied', () => {
   const spied = (
     kind: SpiedMessage['kind'],

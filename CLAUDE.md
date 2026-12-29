@@ -31,7 +31,8 @@ Monorepo con pnpm workspaces:
     consumirlos (endpoint `/_aws/sqs/messages` de LocalStack), `envelope.ts` desenvuelve los sobres
     de SNS, S3, EventBridge y destinos de Lambda, y `tracer.ts` (puro) los convierte en saltos
     agrupados por correlación. `lambdaLogs.ts` lee los logs de las Lambdas en CloudWatch Logs
-    (`LogCursor`, `LambdaLogReader`) y `Tracer.ingestInvocations` los une al recorrido. El
+    (`LogCursor`, `LambdaLogReader`) y `Tracer.ingestInvocations` los une al recorrido;
+    `flowHops.ts` (puro) decide qué saltos son el mismo. El
     vigilante los envía como eventos `trace`. `queueMessages.ts` prepara lo que hay en una cola
     para su detalle, que se sirve en `GET /api/queues/messages?id=` (solo colas descubiertas).
   - `src/spies/`: colas espía opcionales (ADR 0010). `naming.ts` define los nombres, la etiqueta

@@ -26,6 +26,11 @@ cambiar la API.
 - El icono de las colas es un sobre con otros esperando detrás.
 - Al encuadrar, ni la barra de disposición ni el reproductor tapan recursos.
 
+### Corregido
+
+- En vivo, si un mismo flujo manda varios eventos distintos por la misma conexión, se ven todos. Antes solo
+  salía el primero (ADR 0010).
+
 ## [0.10.0] - 2026-12-24
 
 Pulse pasa a código abierto y se actualiza desde la propia app. Esta versión hay que instalarla a mano;

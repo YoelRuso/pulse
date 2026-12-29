@@ -61,8 +61,6 @@ alrededor. Un servicio no habla con otro: publica en el bus o escucha de él.
 - Plegado, las conexiones se leen de un vistazo, a cambio de no ver por qué tópico y qué cola pasa cada
   evento. Eso se ve al desplegarlo.
 - Los colores de los tópicos son seis: con más, se repiten.
-- En vivo puede faltar algún nombre: el recorrido (ADR 0010) guarda un solo salto por conexión y
-  resultado en cada ejecución, así que un segundo evento del mismo flujo por la misma flecha no se cuenta.
 - En vivo, LocalStack no dice quién publica en un tópico. Esas flechas salen de `pulse.config.json`: sin
   él solo se ve quién escucha.
 - Con muchos servicios el mapa se ensancha: hay una columna por cada uno que toca el bus.
