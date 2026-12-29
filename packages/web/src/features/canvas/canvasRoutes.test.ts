@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { canvasRouting, canvasRoutes, pickSides } from './canvasRoutes.js';
-import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
+import {
+  FOLDED_LABEL_GAP,
+  FOLDED_LABEL_HEIGHT,
+  FOLDED_SIZE,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+} from './nodeKinds.js';
 
 const resource = (id: string, x: number, y: number) => ({
   id,
@@ -89,6 +95,36 @@ describe('canvasRoutes con cajas plegadas', () => {
     );
     expect(routes.e?.[0]).toEqual({ x: 250, y: 46 });
     expect(routes.e?.at(-1)).toEqual({ x: 500, y: 46 });
+  });
+
+  const card = (id: string, x: number, y: number) => ({
+    id,
+    type: 'folded',
+    position: { x, y },
+    width: FOLDED_SIZE,
+    height: FOLDED_SIZE,
+  });
+
+  it('una tarjeta con otra debajo no sale por abajo: tacharía su nombre', () => {
+    const nodes = [card('a', 0, 0), card('b', 0, 400)];
+    const { sides } = canvasRouting([edge], nodes, {}, new Map());
+    expect(sides.e?.from).not.toBe('bottom');
+    expect(sides.e?.to).toBe('top');
+  });
+
+  it('una conexión que pasa por el nombre de otra tarjeta lo rodea', () => {
+    // Recta de a a b, a la altura del nombre de la de en medio.
+    const middle = card('m', 300, 0);
+    const y = FOLDED_SIZE + FOLDED_LABEL_GAP + FOLDED_LABEL_HEIGHT / 2;
+    const nodes = [card('a', 0, y - FOLDED_SIZE / 2), middle, card('b', 600, y - FOLDED_SIZE / 2)];
+    const route = canvasRoutes([edge], nodes, {}, new Map()).e!;
+    const crosses = route.slice(1).some((p, i) => {
+      const prev = route[i]!;
+      const sameHeight =
+        prev.y === p.y && Math.abs(p.y - y) < FOLDED_LABEL_HEIGHT / 2 && prev.x !== p.x;
+      return sameHeight && Math.min(prev.x, p.x) < 412 && Math.max(prev.x, p.x) > 300;
+    });
+    expect(crosses).toBe(false);
   });
 });
 

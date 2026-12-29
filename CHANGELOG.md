@@ -11,6 +11,14 @@ cambiar la API.
 - La web de Pulse, en español y en inglés: <https://yoelruso.github.io/pulse/>. Cuenta qué hace siguiendo un
   mensaje, descarga directamente el instalador de la última versión y explica los primeros pasos (ADR 0018). Puede publicarse en un dominio propio.
 
+### Cambiado
+
+- Las cajas plegadas parecen una carpeta de iconos: uno por cada tipo de recurso que tienen dentro, con su
+  nombre debajo. Los contadores van sobre el borde, y la DLQ se pone roja si le llega algo. Las conexiones
+  rodean los nombres (ADR 0015).
+- El icono de las colas es un sobre con otros esperando detrás.
+- Al encuadrar, ni la barra de disposición ni el reproductor tapan recursos.
+
 ## [0.10.0] - 2026-12-24
 
 Pulse pasa a código abierto y se actualiza desde la propia app. Esta versión hay que instalarla a mano;

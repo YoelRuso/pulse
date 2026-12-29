@@ -2,8 +2,6 @@ import ElkBundled from 'elkjs/lib/elk.bundled.js';
 import { describe, expect, it } from 'vitest';
 import { urbanMove } from '../simulation/fixture.js';
 import {
-  FOLDED_HEIGHT,
-  FOLDED_WIDTH,
   NO_DOMAIN,
   alignDlqs,
   buildElkGraph,
@@ -13,7 +11,7 @@ import {
   routeOf,
 } from './layout.js';
 import type { LayoutMode } from './layoutModes.js';
-import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
+import { FOLDED_SIZE, NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 
 // El mismo ELK que en el navegador, pero sin worker: así se prueba la disposición de verdad.
 const elk = new ElkBundled();
@@ -278,7 +276,7 @@ describe('cajas plegadas', () => {
         folded,
       );
       const card = result.groups.find((g) => g.id === box)!;
-      expect(card).toMatchObject({ folded: true, width: FOLDED_WIDTH, height: FOLDED_HEIGHT });
+      expect(card).toMatchObject({ folded: true, width: FOLDED_SIZE, height: FOLDED_SIZE });
       expect(result.groups.some((g) => g.parent === box)).toBe(false);
       for (const [id, chain] of members) {
         expect(id in result.positions, id).toBe(chain[0] !== box);

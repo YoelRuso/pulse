@@ -4,7 +4,13 @@
 // ajustado a mano gana a todo y se adapta a donde estén sus recursos (`editRoute.ts`). Puro.
 import type { Point, Route } from './edgePath.js';
 import { fitRoute, routeSides } from './editRoute.js';
-import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
+import {
+  FOLDED_LABEL_GAP,
+  FOLDED_LABEL_HEIGHT,
+  FOLDED_LABEL_WIDTH,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+} from './nodeKinds.js';
 import { sideKey, spreadPorts, type EndOffsets, type PortUse } from './edgePorts.js';
 import {
   BOX_PAD,
@@ -201,6 +207,19 @@ export function canvasRouting(
   );
   const obstacles: Obstacle[] = [];
   for (const [id, p] of resources) obstacles.push({ id, ...p });
+  // El nombre de una caja plegada va debajo de ella: es un obstáculo más, también para sus propias
+  // conexiones, que así no salen por abajo tachándolo.
+  for (const n of nodes) {
+    const card = n.type === 'folded' ? resources.get(n.id) : undefined;
+    if (!card) continue;
+    obstacles.push({
+      id: `${n.id}:label`,
+      x: card.x + (card.width - FOLDED_LABEL_WIDTH) / 2,
+      y: card.y + card.height + FOLDED_LABEL_GAP,
+      width: FOLDED_LABEL_WIDTH,
+      height: FOLDED_LABEL_HEIGHT,
+    });
+  }
   if (memberOf) {
     const contents = new Map<string, Set<string>>();
     for (const [resource, boxes] of memberOf) {

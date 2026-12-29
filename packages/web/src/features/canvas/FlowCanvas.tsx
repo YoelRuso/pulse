@@ -29,7 +29,14 @@ import { touchedNodes } from '../../store/trace.js';
 import { useWorkbenchStore } from '../../store/workbench.js';
 import { canvasRouting, DEFAULT_SIDES } from './canvasRoutes.js';
 import { handleId } from './Ports.js';
-import { boxSummary, FOLDED_EDGE, foldedBoxes, foldGraph, outerBoxes } from './collapse.js';
+import {
+  boxKinds,
+  boxSummary,
+  FOLDED_EDGE,
+  foldedBoxes,
+  foldGraph,
+  outerBoxes,
+} from './collapse.js';
 import { DomainNode, type DomainNodeType } from './DomainNode.js';
 import { DraftToolbar } from './DraftToolbar.js';
 import { findJumps, type Route } from './edgePath.js';
@@ -38,8 +45,6 @@ import { FocusNode } from './FocusNode.js';
 import { FoldedNode, type FoldedNodeType } from './FoldedNode.js';
 import { marginOf, membersBounds, refitBoxes, type Margin } from './groupBoxes.js';
 import {
-  FOLDED_HEIGHT,
-  FOLDED_WIDTH,
   GROUP_LABEL_SPACE,
   gridLayout,
   layoutGraph,
@@ -49,7 +54,7 @@ import {
 } from './layout.js';
 import type { LayoutMode } from './layoutModes.js';
 import { LayoutPicker } from './LayoutPicker.js';
-import { KIND_STYLES } from './nodeKinds.js';
+import { FOLDED_SIZE, KIND_STYLES } from './nodeKinds.js';
 import { ResourceNode, type ResourceNodeType } from './ResourceNode.js';
 
 // Fuera del componente para que React Flow no los vea cambiar en cada render.
@@ -148,23 +153,26 @@ function toNodes(
       .filter((n) => members.get(n.id)?.includes(box) && positions[n.id])
       .map((n) => positions[n.id]!);
   const hidden = (id: string) => folded.has(members.get(id)?.[0] ?? '');
-  // Las cajas plegadas son una tarjeta: se arrastran como un recurso y se despliegan con ＋ o
+  // Las cajas plegadas son una tarjeta: se arrastran como un recurso y se despliegan con su botón o
   // doble clic (no al arrastrar ni al seleccionar).
   const cards = groups
     .filter((g) => g.folded)
     .map((g): FoldedNodeType => {
       const inside = graph.nodes.filter((n) => members.get(n.id)?.[0] === g.id);
+      const kinds = boxKinds(inside);
+      const summary = boxSummary(kinds);
       return {
         id: g.id,
         type: 'folded',
         position: saved[g.id] ?? { x: g.x, y: g.y },
-        width: FOLDED_WIDTH,
-        height: FOLDED_HEIGHT,
-        ariaLabel: `${g.label} plegado: ${boxSummary(inside)}`,
+        width: FOLDED_SIZE,
+        height: FOLDED_SIZE,
+        ariaLabel: `${g.label} plegado: ${summary}`,
         data: {
           label: g.label,
           note: g.note,
-          summary: boxSummary(inside),
+          kinds,
+          summary,
           members: inside.map((n) => n.id),
           dlqs: inside.filter((n) => n.dlq).map((n) => n.id),
           onUnfold: onUnfold ? () => onUnfold(g.id) : undefined,
@@ -271,10 +279,11 @@ export function FlowCanvas({
   const dockHeight = useSize(dockRef).height;
   const frameRef = useRef<HTMLDivElement>(null);
   const frameWidth = useSize(frameRef).width;
-  // Al encuadrar, lo que tapa el reproductor no cuenta como sitio libre.
+  // Al encuadrar, lo que tapan la barra de disposición y el reproductor no cuenta como sitio libre.
+  // Abajo, además, el nombre de una caja plegada, que sobresale de su nodo.
   const fitPadding = useMemo<Padding>(
     // En forma de objeto, un número son píxeles: la proporción va como porcentaje.
-    () => ({ x: '6%', top: '6%', bottom: dockHeight ? `${dockHeight + 24}px` : '6%' }),
+    () => ({ x: '6%', top: '76px', bottom: dockHeight ? `${dockHeight + 52}px` : '6%' }),
     [dockHeight],
   );
   const fitViewOptions = useMemo<FitViewOptions>(() => ({ padding: fitPadding }), [fitPadding]);
@@ -626,7 +635,7 @@ export function FlowCanvas({
       minZoom={0.2}
     >
       <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} />
-      <Controls showInteractive={false} />
+      <Controls showInteractive={false} fitViewOptions={fitViewOptions} />
       {frameWidth >= MINIMAP_MIN_WIDTH && <TraceMiniMap />}
       <LayoutPicker
         onFoldAll={members.size > 0 ? () => setFolded(slot, outerBoxes(members)) : undefined}
