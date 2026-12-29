@@ -6,6 +6,10 @@ cambiar la API.
 
 ## [Sin publicar]
 
+## [0.11.0] - 2026-12-29
+
+Una vista nueva, «Por eventos», para ver quién publica y quién escucha sin nudos de conexiones.
+
 ### Añadido
 
 - Vista «Por eventos»: el bus de eventos en medio y, encima y debajo, una zona por responsabilidad. Cada
@@ -16,7 +20,7 @@ cambiar la API.
 - En «Por eventos», al elegir un recurso o pasar el ratón por encima se ilumina su camino entero: de quién le
   llegan los eventos y a quién llegan los suyos. Cada flecha lleva el nombre de los eventos que se han visto pasar.
 - La web de Pulse, en español y en inglés: <https://pulse.joelmorera.dev/>. Cuenta qué hace siguiendo un
-  mensaje, descarga directamente el instalador de la última versión y explica los primeros pasos (ADR 0018). Puede publicarse en un dominio propio.
+  mensaje, descarga directamente el instalador de la última versión y explica los primeros pasos (ADR 0018).
 
 ### Cambiado
 
@@ -344,6 +348,7 @@ con contadores en vivo, y acciones contra LocalStack.
 - `pnpm check` hace lo mismo que la CI: formato, lint, tipos, pruebas, build y E2E.
 - Decisiones documentadas en los ADR 0001 a 0009.
 
+[0.11.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.11.0
 [0.10.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.10.0
 [0.9.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.9.0
 [0.8.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.8.0
