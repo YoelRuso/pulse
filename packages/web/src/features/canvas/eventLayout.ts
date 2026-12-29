@@ -15,7 +15,7 @@ export const BUS_HEIGHT = 76;
 /** Lo mínimo que mide de ancho, para que quepa su nombre y algún tópico. */
 const BUS_MIN_WIDTH = 920;
 /** Entre el bus y las zonas: el sitio de las flechas. */
-const BUS_GAP = 104;
+export const BUS_GAP = 104;
 /** Entre recursos: los dos huecos dejan pasar una llamada directa. */
 const COLUMN_GAP = 48;
 const ROW_GAP = 48;

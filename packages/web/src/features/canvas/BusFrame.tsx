@@ -3,8 +3,14 @@
 import type { NodeKind } from '@pulse/shared';
 import type { Node, NodeProps } from '@xyflow/react';
 import { memo } from 'react';
-import { useFlowStore, useNodeActivity, useNodeDimmed, useNodeStats } from '../../store/flow.js';
-import type { BusItem, BusLane } from './busLayout.js';
+import {
+  useEdgesDimmed,
+  useFlowStore,
+  useNodeActivity,
+  useNodeDimmed,
+  useNodeStats,
+} from '../../store/flow.js';
+import { litReach, type BusItem, type BusLane } from './busLayout.js';
 import { UnfoldIcon } from './FoldedNode.js';
 import { KindIcon } from './KindIcon.js';
 import { Ports } from './Ports.js';
@@ -59,20 +65,38 @@ function BusFrameComponent({ data }: NodeProps<BusFrameType>) {
   );
 }
 
-/** La línea de un tópico, con un punto donde se conecta algo. */
+/**
+ * La línea de un tópico, con un punto donde se conecta algo. Con un camino iluminado, la línea se
+ * enciende solo hasta su última conexión de ese camino.
+ */
 function Lane({ lane }: { lane: BusLane }) {
-  const dimmed = useNodeDimmed(lane.id);
+  const reach = useFlowStore((s) => litReach(s, lane));
   return (
-    <g
-      className={`transition-opacity duration-300 ${dimmed ? 'opacity-20' : ''}`}
-      stroke={lane.color}
-      fill={lane.color}
-    >
-      <path d={`M ${lane.x1} ${lane.y} H ${lane.x2}`} strokeWidth={3} />
-      {lane.taps.map((x) => (
-        <circle key={x} cx={x} cy={lane.y} r={5} />
+    <g stroke={lane.color} fill={lane.color}>
+      <path
+        d={`M ${lane.x1} ${lane.y} H ${lane.x2}`}
+        strokeWidth={3}
+        className={`transition-opacity duration-300 ${reach < lane.x2 ? 'opacity-20' : ''}`}
+      />
+      {reach > lane.x1 && reach < lane.x2 && (
+        <path d={`M ${lane.x1} ${lane.y} H ${reach}`} strokeWidth={3} />
+      )}
+      {lane.taps.map((tap) => (
+        <Tap key={tap.x} tap={tap} y={lane.y} />
       ))}
     </g>
+  );
+}
+
+function Tap({ tap, y }: { tap: BusLane['taps'][number]; y: number }) {
+  const dimmed = useEdgesDimmed(tap.keys);
+  return (
+    <circle
+      cx={tap.x}
+      cy={y}
+      r={5}
+      className={`transition-opacity duration-300 ${dimmed ? 'opacity-20' : ''}`}
+    />
   );
 }
 

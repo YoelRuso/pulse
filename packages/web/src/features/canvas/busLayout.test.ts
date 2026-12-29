@@ -1,7 +1,7 @@
 import type { Graph, GraphNode } from '@pulse/shared';
 import { describe, expect, it } from 'vitest';
 import urbanmove from '../simulation/fixtures/urbanmove.json' with { type: 'json' };
-import { TOPIC_COLORS } from './busLayout.js';
+import { litReach, TOPIC_COLORS } from './busLayout.js';
 import { canvasRouting, type CanvasRect } from './canvasRoutes.js';
 import type { Route } from './edgePath.js';
 import { eventLayout } from './eventLayout.js';
@@ -197,7 +197,7 @@ describe('openBus', () => {
     expect(new Set(colors).size).toBe(4);
     for (const lane of bus!.lanes) {
       expect(TOPIC_COLORS).toContain(lane.color);
-      expect(lane.x2).toBe(Math.max(...lane.taps));
+      expect(lane.x2).toBe(Math.max(...lane.taps.map((t) => t.x)));
     }
   });
 
@@ -302,7 +302,7 @@ describe('openBus', () => {
     );
     for (const graph of [facing, CROWDED, DENSE]) {
       for (const { taps } of eventLayout(graph, false).bus!.lanes) {
-        expect(new Set(taps).size).toBe(taps.length);
+        expect(new Set(taps.map((t) => t.x)).size).toBe(taps.length);
       }
     }
   });
@@ -321,5 +321,17 @@ describe('openBus', () => {
     );
     expect(chained!.items['q-2-dlq']).toMatchObject({ role: 'queue', dlq: true, orphan: false });
     expect(chained!.items['q-2-dlq']!.color).toBe(chained!.items['q-dlq']!.color);
+  });
+
+  it('la línea se enciende solo hasta la última conexión del camino', () => {
+    const lane = bus!.lanes.find((l) => l.id === 't1')!;
+    const idle = { path: null, completed: [], inFlight: null, focus: null };
+    expect(litReach(idle, lane)).toBe(lane.x2);
+    const focus = { nodes: new Set(['t1']), edges: new Set(['reservas>t1']) };
+    const tap = lane.taps.find((t) => t.keys.includes('reservas>t1'))!;
+    expect(litReach({ ...idle, focus }, lane)).toBe(tap.x);
+    expect(tap.x).toBeLessThan(lane.x2);
+    const other = { nodes: new Set<string>(), edges: new Set<string>() };
+    expect(litReach({ ...idle, focus: other }, lane)).toBe(lane.x1);
   });
 });

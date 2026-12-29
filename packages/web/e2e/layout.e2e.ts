@@ -77,6 +77,14 @@ test('«Por eventos» pone el bus en medio y deja elegir un tópico desde él', 
   // Zonas: no se pliegan.
   await expect(picker.getByRole('button', { name: 'Plegar todo' })).toHaveCount(0);
 
+  // Cada flecha dice qué eventos lleva. Al señalar un servicio se ve de dónde le llegan.
+  await expect(page.getByText('RideFinished', { exact: true })).toBeVisible();
+  await page.getByRole('group', { name: 'Servicio Disponibilidad, dominio Reservas' }).hover();
+  const off = /opacity-/;
+  await expect(bus.getByRole('button', { name: 'reservas-events' })).not.toHaveClass(off);
+  await expect(bus.getByRole('button', { name: 'mantenimiento-events' })).not.toHaveClass(off);
+  await expect(bus.getByRole('button', { name: 'viajes-events' })).toHaveClass(off);
+
   await bus.getByRole('button', { name: 'viajes-events' }).click();
   await expect(
     page

@@ -108,6 +108,25 @@ export function deriveEdgeStates(
   return states;
 }
 
+/**
+ * Añade los eventos de unos saltos a los que ya se conocían de cada conexión. Los nuevos van detrás:
+ * así los que ya se leían no cambian de sitio. Si no hay ninguno nuevo, devuelve el mismo objeto.
+ */
+export function withEvents(
+  seen: Readonly<Record<string, readonly string[]>>,
+  hops: readonly Pick<Hop, 'from' | 'to' | 'event'>[],
+): Readonly<Record<string, readonly string[]>> {
+  let next = seen;
+  for (const { from, to, event } of hops) {
+    if (!event) continue;
+    const key = edgeKey(from, to);
+    const known = next[key] ?? [];
+    if (known.includes(event)) continue;
+    next = { ...next, [key]: [...known, event] };
+  }
+  return next;
+}
+
 /** Los recursos por los que ya ha pasado la traza, contando el salto en curso. */
 export function touchedNodes(completed: readonly Hop[], inFlight: Hop | null): Set<string> {
   const ids = new Set<string>();

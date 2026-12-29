@@ -81,6 +81,9 @@ export function LiveView() {
     },
     [apply, connection, refresh],
   );
+  // Dos LocalStack pueden tener tópicos con el mismo ARN: los eventos de uno no son del otro.
+  useEffect(() => useFlowStore.getState().forgetEvents(), [key]);
+
   const graph = topology?.graph ?? EMPTY_GRAPH;
   const labelOf = (id: string) => graph.nodes.find((n) => n.id === id)?.label ?? id;
   const current = playback.executions.find((e) => e.id === playback.currentId);

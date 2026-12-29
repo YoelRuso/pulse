@@ -13,6 +13,8 @@ cambiar la API.
   van con otro color. Los tópicos se eligen desde el bus (ADR 0019).
 - En «Por eventos», el bus se despliega: una línea de color por tópico, un punto en cada conexión, y las
   colas con sus mensajes y su DLQ junto a quien las lee. Pulse recuerda cómo se dejó.
+- En «Por eventos», al elegir un recurso o pasar el ratón por encima se ilumina su camino entero: de quién le
+  llegan los eventos y a quién llegan los suyos. Cada flecha lleva el nombre de los eventos que se han visto pasar.
 - La web de Pulse, en español y en inglés: <https://yoelruso.github.io/pulse/>. Cuenta qué hace siguiendo un
   mensaje, descarga directamente el instalador de la última versión y explica los primeros pasos (ADR 0018). Puede publicarse en un dominio propio.
 

@@ -134,4 +134,21 @@ describe('servicios propios', () => {
     expect(s.stats).toEqual({});
     expect(s.statsSource).toBe('trace');
   });
+
+  it('recuerda los eventos de cada conexión en el orden en que aparecen', () => {
+    const { noteEvents, clear } = useFlowStore.getState();
+    clear();
+    noteEvents([
+      { from: 'a', to: 't', event: 'Creado' },
+      { from: 'a', to: 't' },
+      { from: 'a', to: 't', event: 'Pagado' },
+    ]);
+    const seen = useFlowStore.getState().seenEvents;
+    expect(seen).toEqual({ 'a>t': ['Creado', 'Pagado'] });
+    // Uno que ya se conocía no cambia nada: el lienzo no se vuelve a calcular.
+    noteEvents([{ from: 'a', to: 't', event: 'Pagado' }]);
+    expect(useFlowStore.getState().seenEvents).toBe(seen);
+    clear();
+    expect(useFlowStore.getState().seenEvents).toEqual({});
+  });
 });

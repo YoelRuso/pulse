@@ -626,3 +626,58 @@ test('en una arquitectura pequeña el bus se despliega: el minimapa no tapa el b
   await page.getByRole('button', { name: 'Plegar Bus de eventos' }).click();
   await expect(page.getByRole('group', { name: 'Cola SQS pedidos-cola' })).toHaveCount(0);
 });
+
+test('las flechas del bus llevan los eventos vistos, y se olvidan al mirar otro LocalStack', async ({
+  page,
+}) => {
+  let connection = DEFAULT_CONNECTION;
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await goLive(page);
+  await page.route('/api/connection', (route) => {
+    if (route.request().method() === 'PUT') {
+      connection = route.request().postDataJSON() as typeof connection;
+    }
+    return route.fulfill({ json: connection });
+  });
+  const execution = {
+    id: 'corr-1',
+    hops: [
+      {
+        from: arn('sns', 'pedidos'),
+        to: arn('sqs', 'pedidos-cola'),
+        transport: 'SNS → SQS',
+        event: 'PedidoCreado',
+        status: 'ok',
+        at: '2026-12-07T10:00:00.000Z',
+        evidence: 'observed',
+      },
+    ],
+  };
+  // Solo el primer LocalStack ha visto pasar algo.
+  await page.route('/api/events', (route) =>
+    connection.endpoint === DEFAULT_CONNECTION.endpoint
+      ? route.fulfill({
+          headers: { 'Content-Type': 'text/event-stream' },
+          body: `data: ${JSON.stringify({ type: 'trace', execution })}\n\n`,
+        })
+      : route.fulfill({ status: 204 }),
+  );
+  await page.reload();
+  await page
+    .getByRole('group', { name: 'Disposición' })
+    .getByRole('button', { name: 'Por eventos' })
+    .click();
+  // De la cola a la Lambda no se ha visto nada, pero lo que entra en la cola es para ella.
+  const label = page.locator('.edge-event-label');
+  await expect(label).toHaveText('PedidoCreado');
+
+  await page
+    .getByRole('navigation', { name: 'Herramientas' })
+    .getByRole('button', { name: 'Conexión' })
+    .click();
+  const panel = page.getByRole('region', { name: 'Conexión' });
+  await panel.getByLabel('Endpoint').fill('http://localhost:4567');
+  await panel.getByRole('button', { name: 'Conectar' }).click();
+  await expect(panel.getByRole('status')).toContainText('Conectado a http://localhost:4567');
+  await expect(label).toHaveCount(0);
+});
