@@ -133,7 +133,7 @@ describe('eventLabels', () => {
     });
   });
 
-  it('desplegado, solo en lo que se envía al bus: la cola ya dice lo demás', () => {
+  it('desplegado, también en lo que sale de una cola hacia quien la lee, y no en lo de dentro', () => {
     const edges = [
       publish('a', 't'),
       { id: 'lee', source: 'q', target: 's', keys: ['lee'] },
@@ -142,8 +142,8 @@ describe('eventLabels', () => {
     ];
     const routes = Object.fromEntries(edges.map((e, i) => [e.id, above(i * 300)]));
     const names = Object.fromEntries(edges.map((e) => [e.id, ['X']]));
-    expect(Object.keys(place(edges, routes, names, ['t', 'q']))).toEqual(['a']);
-    // Plegado, también en lo que recibe cada servicio.
+    expect(Object.keys(place(edges, routes, names, ['t', 'q'])).sort()).toEqual(['a', 'lee']);
+    // Plegado, igual.
     const listen = { id: 'lee', source: BUS_ID, target: 's', keys: ['lee'] };
     expect(Object.keys(place([listen], { lee: above(0) }, names))).toEqual(['lee']);
   });

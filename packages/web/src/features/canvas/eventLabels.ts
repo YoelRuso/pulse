@@ -112,9 +112,8 @@ export interface LabelledEdge {
 }
 
 /**
- * Las etiquetas de las flechas que van de las zonas al bus. Con el bus plegado también las de vuelta;
- * desplegado no hacen falta: ahí se ve de qué tópico viene cada evento. Las que no caben sin montarse
- * en otra no salen.
+ * Las etiquetas de las flechas entre las zonas y el bus, en los dos sentidos. Lo de dentro del bus
+ * desplegado no lleva: ahí se ve de qué tópico es. Las que no caben sin montarse en otra no salen.
  */
 export function eventLabels(
   edges: readonly LabelledEdge[],
@@ -130,7 +129,6 @@ export function eventLabels(
   const inBusView = (id: string) => id === BUS_ID || inside.has(id);
   const wanted = edges
     .filter((e) => inBusView(e.target) !== inBusView(e.source))
-    .filter((e) => e.source === BUS_ID || inBusView(e.target))
     .map((e) => ({ id: e.id, names: union(e.keys.map((k) => names.get(k))) }))
     .filter((e) => e.names.length > 0);
   const bands: Band[] = [

@@ -55,6 +55,7 @@ alrededor. Un servicio no habla con otro: publica en el bus o escucha de él.
 11. **Las flechas llevan el nombre de sus eventos** (`eventLabels.ts`, puro), sacado de los escenarios o de
     los mensajes vistos; antes de verlos no hay nombre. En vivo LocalStack no dice quién publica: lo que sale
     de un tópico se atribuye a su publicador solo si se conoce uno, y si hay varios la flecha va sin nombre.
+    Con el bus desplegado también lo lleva lo que sale de una cola hacia quien la lee; lo de dentro, no.
 
 ## Consecuencias
 

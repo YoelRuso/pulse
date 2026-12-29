@@ -30,6 +30,8 @@ cambiar la API.
 
 - En vivo, si un mismo flujo manda varios eventos distintos por la misma conexión, se ven todos. Antes solo
   salía el primero (ADR 0010).
+- En vivo, el reproductor ya no tapa recursos ni el minimapa al aparecer: el lienzo se vuelve a encuadrar, salvo
+  que lo hayas movido tú.
 
 ## [0.10.0] - 2026-12-24
 
