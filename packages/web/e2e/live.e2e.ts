@@ -611,3 +611,18 @@ test('invoca una Lambda y enseña su respuesta y su log, también cuando falla',
   await expect(status).toContainText('La función ha fallado.');
   await expect(status).toContainText('Pedido marcado para fallar');
 });
+
+test('en una arquitectura pequeña el bus se despliega: el minimapa no tapa el botón', async ({
+  page,
+}) => {
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await goLive(page);
+  await page
+    .getByRole('group', { name: 'Disposición' })
+    .getByRole('button', { name: 'Por eventos' })
+    .click();
+  await page.getByRole('button', { name: 'Desplegar Bus de eventos' }).click();
+  await expect(page.getByRole('group', { name: 'Cola SQS pedidos-cola' })).toBeVisible();
+  await page.getByRole('button', { name: 'Plegar Bus de eventos' }).click();
+  await expect(page.getByRole('group', { name: 'Cola SQS pedidos-cola' })).toHaveCount(0);
+});

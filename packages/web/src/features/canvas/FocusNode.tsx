@@ -18,8 +18,11 @@ export function FocusNode() {
     const node = getNode(focusNodeId);
     if (!node) {
       // En «Por eventos», un tópico o una cola están dentro del bus: se centra el bus.
-      const bus = getNode(BUS_ID) as BusNodeType | undefined;
-      if (!bus?.data.members.includes(focusNodeId)) return;
+      // Desplegado es otro nodo (`busframe`) y sus recursos ya están en el lienzo.
+      const found = getNode(BUS_ID);
+      if (found?.type !== 'bus') return;
+      const bus = found as BusNodeType;
+      if (!bus.data.members.includes(focusNodeId)) return;
       const { width, height } = bus.data;
       void setCenter(bus.position.x + width / 2, bus.position.y + height / 2, {
         zoom: getZoom(),
@@ -27,10 +30,14 @@ export function FocusNode() {
       });
       return;
     }
-    void setCenter(node.position.x + NODE_WIDTH / 2, node.position.y + NODE_HEIGHT / 2, {
-      zoom: Math.max(getZoom(), 1),
-      duration: reduceMotion ? 0 : 400,
-    });
+    void setCenter(
+      node.position.x + (node.width ?? NODE_WIDTH) / 2,
+      node.position.y + (node.height ?? NODE_HEIGHT) / 2,
+      {
+        zoom: Math.max(getZoom(), 1),
+        duration: reduceMotion ? 0 : 400,
+      },
+    );
     // `focusSeq` repite el centrado aunque se pida el mismo nodo dos veces.
   }, [focusNodeId, focusSeq, getNode, getZoom, setCenter]);
 

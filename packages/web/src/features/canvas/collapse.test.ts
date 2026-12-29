@@ -88,13 +88,14 @@ describe('foldGraph', () => {
 });
 
 describe('foldedBoxes', () => {
-  it('en «Por eventos» lo único plegado es el bus, se guardara lo que se guardara', () => {
+  it('en «Por eventos» lo único que se pliega es el bus, y empieza plegado', () => {
     const boxes = new Map([
       ['t', ['bus:events']],
       ['s', ['zone:Pagos']],
     ]);
     expect([...foldedBoxes(undefined, boxes, 'events')]).toEqual(['bus:events']);
-    expect([...foldedBoxes([], boxes, 'events')]).toEqual(['bus:events']);
+    expect([...foldedBoxes(['bus:events', 'zone:Pagos'], boxes, 'events')]).toEqual(['bus:events']);
+    expect([...foldedBoxes([], boxes, 'events')]).toEqual([]);
     expect([...foldedBoxes(undefined, new Map(), 'events')]).toEqual([]);
   });
 

@@ -13,6 +13,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
 } from 'react';
@@ -67,6 +68,10 @@ export type FlowEdgeType = Edge<
      * flecha. En las demás formas no se distingue.
      */
     flow?: 'event' | 'direct' | undefined;
+    /** Color en reposo, con el bus desplegado: el de su tópico o el de la cola. */
+    tint?: string | undefined;
+    /** La ruta ya está decidida: no se ajusta a los puntos de conexión (llega a una línea del bus). */
+    exact?: boolean | undefined;
   },
   'flow'
 >;
@@ -102,6 +107,7 @@ function FlowEdgeComponent({
   const focused = useEdgesFocused(keys);
   const count = data?.count ?? 1;
   const elkRoute = data?.route;
+  const exact = data?.exact === true;
   const jumps = data?.jumps;
   // Mientras se arrastra un asa, la ruta que se ve es la de la vista previa.
   const [preview, setPreview] = useState<Route | null>(null);
@@ -109,14 +115,17 @@ function FlowEdgeComponent({
   const toOffset = data?.ends?.to ?? 0;
   const snapped = useMemo(
     () =>
-      elkRoute
-        ? snapRoute(
-            elkRoute,
-            along({ x: sourceX, y: sourceY }, SIDE[sourcePosition], fromOffset),
-            along({ x: targetX, y: targetY }, SIDE[targetPosition], toOffset),
-          )
-        : null,
+      exact
+        ? (elkRoute ?? null)
+        : elkRoute
+          ? snapRoute(
+              elkRoute,
+              along({ x: sourceX, y: sourceY }, SIDE[sourcePosition], fromOffset),
+              along({ x: targetX, y: targetY }, SIDE[targetPosition], toOffset),
+            )
+          : null,
     [
+      exact,
       elkRoute,
       sourceX,
       sourceY,
@@ -163,10 +172,11 @@ function FlowEdgeComponent({
       <BaseEdge
         id={id}
         path={path}
+        {...(data?.tint ? { style: { '--edge-tint': data.tint } as CSSProperties } : {})}
         {...(data?.flow ? { markerEnd: `url(#${ARROW_ID})` } : {})}
-        className={`${STROKE[state]} ${data?.flow === 'event' ? 'edge-event' : ''} ${isDraft ? 'edge-draft' : ''} ${focused ? 'edge-focused' : ''} ${dimmed ? 'edge-dimmed' : ''} ${data?.configured ? 'edge-configured' : ''} ${editing ? 'edge-editing' : ''}`}
+        className={`${STROKE[state]} ${data?.tint ? 'edge-tinted' : data?.flow === 'event' ? 'edge-event' : ''} ${isDraft ? 'edge-draft' : ''} ${focused ? 'edge-focused' : ''} ${dimmed ? 'edge-dimmed' : ''} ${data?.configured ? 'edge-configured' : ''} ${editing ? 'edge-editing' : ''}`}
       />
-      {sideways(sourcePosition) && (
+      {sideways(sourcePosition) && !exact && (
         <circle className={portClass} cx={start.x} cy={start.y} r={PORT_RADIUS} />
       )}
       {sideways(targetPosition) && !data?.flow && (

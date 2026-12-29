@@ -253,23 +253,57 @@ function coverRect(
   }
 }
 
+/** Con más rutas ya puestas que estas, los carriles de al lado harían la rejilla enorme. */
+const MANY_DRAWN = 80;
+
+/** De quién son los carriles de una ruta que ya estaba puesta: de nadie que se vaya a trazar. */
+const DRAWN = '';
+
+/** Apunta como usados los carriles por los que pasa una ruta ya puesta. */
+function markUsed(
+  xs: readonly number[],
+  ys: readonly number[],
+  route: Route,
+  used: Map<number, Set<string>>,
+): void {
+  const W = xs.length;
+  for (let k = 1; k < route.length; k++) {
+    const a = route[k - 1]!;
+    const b = route[k]!;
+    const flat = Math.abs(a.y - b.y) < 0.5;
+    const [along, across] = flat ? [xs, ys] : [ys, xs];
+    const [from, to] = flat ? [a.x, b.x] : [a.y, b.y];
+    const lane = firstAbove(across, Math.round(flat ? a.y : a.x));
+    const end = firstAbove(along, Math.round(Math.max(from, to)));
+    for (let i = firstAbove(along, Math.round(Math.min(from, to))); i < end; i++) {
+      const key = flat ? (lane * W + i) * 2 : (i * W + lane) * 2 + 1;
+      used.set(key, (used.get(key) ?? new Set()).add(DRAWN));
+    }
+  }
+}
+
 function buildGrid(
   requests: readonly RouteRequest[],
   obstacles: readonly Obstacle[],
   nodePad: number,
   boxPad: number,
   stubLen: number,
+  drawn: readonly Route[],
 ): RoutingGrid {
   const rects: InflatedObstacle[] = obstacles.map((o) => ({
     ...o,
     box: inflate(o, o.contains ? boxPad : nodePad),
   }));
+  // Junto a cada ruta puesta, un carril libre a cada lado; con muchas ya hay de sobra entre ellas.
+  const beside = (at: number) =>
+    drawn.length > MANY_DRAWN ? [at] : [at - MIN_LANE_GAP, at, at + MIN_LANE_GAP];
   const xs = lanes([
     ...rects.flatMap((r) => [r.box.x, r.box.x + r.box.width]),
     ...requests.flatMap((r) => [
       stub(r.from, r.fromSide ?? 'right', stubLen).x,
       stub(r.to, r.toSide ?? 'left', stubLen).x,
     ]),
+    ...drawn.flatMap((route) => route.flatMap((p) => beside(p.x))),
   ]);
   const ys = lanes([
     ...rects.flatMap((r) => [r.box.y, r.box.y + r.box.height]),
@@ -277,12 +311,15 @@ function buildGrid(
       stub(r.from, r.fromSide ?? 'right', stubLen).y,
       stub(r.to, r.toSide ?? 'left', stubLen).y,
     ]),
+    ...drawn.flatMap((route) => route.flatMap((p) => beside(p.y))),
   ]);
   const W = xs.length;
   const H = ys.length;
   const baseCells = new Int16Array(W * H);
   const baseSegs = new Int16Array(W * H * 2);
   for (const r of rects) coverRect(xs, ys, W, H, r.box, 1, baseCells, baseSegs);
+  const used = new Map<number, Set<string>>();
+  for (const route of drawn) markUsed(xs, ys, route, used);
   return {
     xs,
     ys,
@@ -295,7 +332,7 @@ function buildGrid(
     rects,
     baseCells,
     baseSegs,
-    used: new Map(),
+    used,
     stubLen,
   };
 }
@@ -419,15 +456,17 @@ function solveEdge(grid: RoutingGrid, req: RouteRequest): Route | null {
  * Traza cada conexión pedida rodeando los obstáculos. Las conexiones se trazan en orden; un carril
  * que ya usa otra de distinto origen cuesta más, para que no se monten. Las que salen del mismo
  * recurso sí comparten tronco. Si el margen habitual cierra un pasillo estrecho, reintenta con un
- * margen reducido antes de recurrir a `stairs`.
+ * margen reducido antes de recurrir a `stairs`. `drawn` son rutas que ya están puestas y no se
+ * mueven: sus carriles cuentan como usados.
  */
 export function routeEdges(
   requests: readonly RouteRequest[],
   obstacles: readonly Obstacle[],
+  drawn: readonly Route[] = [],
 ): Record<string, Route> {
   const routes: Record<string, Route> = {};
   if (requests.length === 0) return routes;
-  const primary = buildGrid(requests, obstacles, NODE_PAD, BOX_PAD, STUB);
+  const primary = buildGrid(requests, obstacles, NODE_PAD, BOX_PAD, STUB, drawn);
   let tight: RoutingGrid | null = null;
 
   for (const req of requests) {
@@ -437,7 +476,7 @@ export function routeEdges(
       continue;
     }
     // Pasillo más estrecho que el margen habitual: reintentar rodeando los obstáculos de cerca.
-    tight ??= buildGrid(requests, obstacles, TIGHT_NODE_PAD, TIGHT_BOX_PAD, TIGHT_STUB);
+    tight ??= buildGrid(requests, obstacles, TIGHT_NODE_PAD, TIGHT_BOX_PAD, TIGHT_STUB, drawn);
     routes[req.id] =
       solveEdge(tight, req) ??
       stairs(req.from, req.to, req.fromSide ?? 'right', req.toSide ?? 'left');

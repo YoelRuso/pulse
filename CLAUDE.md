@@ -54,7 +54,8 @@ Monorepo con pnpm workspaces:
     `serviceGroups.ts` (puro) reparte la vista «Por servicio» en cajas y subcajas, y
     `collapse.ts` (puro) pliega cajas en tarjetas y junta sus conexiones (`FoldedNode.tsx`, ADR 0015).
     La vista «Por eventos» no usa ELK: `eventMap.ts` (puro) reparte entre el bus y las zonas,
-    `eventLayout.ts` (puro) da las posiciones y las flechas, y `BusNode.tsx` pinta el bus (ADR 0019).
+    `eventLayout.ts` (puro) da las posiciones y las flechas, y `BusNode.tsx` pinta el bus
+    (ADR 0019). Desplegado, `busLayout.ts` (puro) coloca sus líneas, colas y flechas, y `BusFrame.tsx` lo pinta.
   - `src/features/playback/`: el reproductor puro (`player.ts`) y sus tiempos (`timing.ts`), que
     comparten la simulación y el recorrido en vivo.
   - `src/features/simulation/`: fuente de datos «simulación». Contiene los escenarios

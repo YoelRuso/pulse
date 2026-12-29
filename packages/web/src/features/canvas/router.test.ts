@@ -208,4 +208,20 @@ describe('simplify', () => {
       { x: 20, y: 10 },
     ]);
   });
+
+  it('no se monta en una ruta que ya estaba puesta', () => {
+    const request = {
+      id: 'e',
+      source: 'a',
+      target: 'b',
+      from: { x: 0, y: 0 },
+      to: { x: 300, y: 200 },
+    };
+    const free = routeEdges([request], []).e!;
+    // Una ruta fija justo por donde iría.
+    const { e } = routeEdges([request], [], [free.slice(1, -1)]);
+    const vertical = (route: typeof free) =>
+      route.slice(1).find((p, i) => p.x === route[i]!.x && Math.abs(p.y - route[i]!.y) > 50)!.x;
+    expect(Math.abs(vertical(e!) - vertical(free))).toBeGreaterThanOrEqual(10);
+  });
 });

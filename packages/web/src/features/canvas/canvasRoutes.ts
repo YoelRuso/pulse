@@ -170,6 +170,12 @@ export interface CanvasRect {
   height?: number | undefined;
 }
 
+/**
+ * Lo que tiene puntos de conexión: los recursos, las cajas plegadas (`collapse.ts`), el bus plegado y
+ * lo que hay dentro del bus desplegado.
+ */
+const RESOURCE_TYPES: ReadonlySet<string> = new Set(['resource', 'folded', 'bus', 'busitem']);
+
 /** Tolerancia para dar por buena la ruta de ELK: sus puertos están justo en el borde. */
 const SAME_POINT = 1;
 
@@ -200,10 +206,9 @@ export function canvasRouting(
   manual: Readonly<Record<string, Route>> = {},
   fixed?: FixedRoutes,
 ): FixedRoutes {
-  // Los recursos, las cajas plegadas (`collapse.ts`) y el bus: todos tienen puntos de conexión.
   const resources = new Map(
     nodes
-      .filter((n) => n.type === 'resource' || n.type === 'folded' || n.type === 'bus')
+      .filter((n) => RESOURCE_TYPES.has(n.type ?? ''))
       .map((n) => [
         n.id,
         {
@@ -234,7 +239,12 @@ export function canvasRouting(
       for (const box of boxes) contents.set(box, (contents.get(box) ?? new Set()).add(resource));
     }
     for (const n of nodes) {
-      if (n.type !== 'domain' || n.width === undefined || n.height === undefined) continue;
+      if (
+        (n.type !== 'domain' && n.type !== 'busframe') ||
+        n.width === undefined ||
+        n.height === undefined
+      )
+        continue;
       obstacles.push({
         id: n.id,
         ...n.position,
@@ -346,7 +356,10 @@ export function canvasRouting(
   }
 
   return {
-    routes: { ...routes, ...routeEdges(requests, obstacles) },
+    routes: {
+      ...routes,
+      ...routeEdges(requests, obstacles, fixed ? Object.values(fixed.routes) : []),
+    },
     sides,
     ends: { ...fixedEnds, ...ends },
   };

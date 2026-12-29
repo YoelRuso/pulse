@@ -79,7 +79,9 @@ button:focus-visible {
   box-shadow: none;
 }
 
-.react-flow__node-resource:focus-visible {
+/* Con `.selectable`, para ganar a la regla de React Flow que quita el contorno. */
+.react-flow__node.react-flow__node-resource.selectable:focus-visible,
+.react-flow__node.react-flow__node-busitem.selectable:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 4px;
   border-radius: 10px;
@@ -158,6 +160,11 @@ button:focus-visible {
 
 .react-flow__edge-path.edge-idle.edge-event:not(.edge-focused) {
   stroke: var(--color-event);
+}
+
+/* Con el bus desplegado, cada conexión lleva el color de su tópico o el de las colas. */
+.react-flow__edge-path.edge-idle.edge-tinted:not(.edge-focused) {
+  stroke: var(--edge-tint);
 }
 
 .react-flow__edge-path.edge-done {

@@ -31,17 +31,29 @@ alrededor. Un servicio no habla con otro: publica en el bus o escucha de él.
    (`eventLayout.ts`, puro). Las flechas del bus van ya trazadas (`FixedRoutes`); las llamadas directas
    las traza el trazador propio, que rodea recursos, zonas y bus.
 6. **El bus es una caja plegada** (`collapse.ts`): así las conexiones de lo que tiene dentro salen y
-   entran de él, se animan con el recorrido y suman su actividad sin código nuevo.
+   entran de él, se animan con el recorrido y suman su actividad sin código nuevo. Empieza plegado y se
+   recuerda cómo se dejó en cada proyecto.
 7. **No se arrastra nada en esta vista.** Al mover un servicio su flecha dejaría de ser recta, que es lo
    que la hace legible. En las demás se sigue pudiendo.
 8. **Los eventos van en morado y discontinuos; las llamadas directas, en gris y continuas**, con punta
    de flecha y leyenda. En las otras vistas la línea discontinua es la de `pulse.config.json`; aquí esa
    diferencia no se pinta.
+9. **Desplegado, el bus es un plano de metro** (`busLayout.ts`, puro): cada tópico es una línea
+   horizontal de su color y cada conexión, un punto en ella.
+   - Las colas van en el borde del bus, en la columna de quien las lee, con su DLQ pegada. Las que no lee
+     nadie conocido van en columnas libres, con el borde discontinuo.
+   - Lo de fuera no cambia de columna al desplegarlo: solo se aparta lo de debajo. Los nombres de los
+     tópicos ocupan un hueco que el marco abre a la izquierda.
+   - Cada flecha lleva el color de su tópico; de la cola a quien la lee, ámbar; hacia una DLQ, rojo.
+   - Casi todas las rutas salen de la colocación. Las raras (una Lambda que manda sus fallos a una DLQ,
+     una segunda lectora) las hace el trazador, que cuenta esas rutas como carriles usados.
+   - Elegir un recurso del bus no lo despliega: ya se marca en la barra.
 
 ## Consecuencias
 
-- Las conexiones se leen de un vistazo, a cambio de no ver por qué tópico y qué cola pasa cada evento.
-  Los tópicos salen en la barra y se pueden elegir; desplegar el bus es el paso siguiente.
+- Plegado, las conexiones se leen de un vistazo, a cambio de no ver por qué tópico y qué cola pasa cada
+  evento. Eso se ve al desplegarlo.
+- Los colores de los tópicos son seis: con más, se repiten.
 - En vivo, LocalStack no dice quién publica en un tópico. Esas flechas salen de `pulse.config.json`: sin
   él solo se ve quién escucha.
 - Con muchos servicios el mapa se ensancha: hay una columna por cada uno que toca el bus.

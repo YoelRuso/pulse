@@ -16,8 +16,8 @@ describe('fitTopics', () => {
 
   it('un resumen largo quita sitio a los tópicos', () => {
     const long = '12 tópicos · 2 buses · 1 flujo · 20 colas · 6 DLQ';
-    expect(topicsWidth(800, 'Bus de eventos', long)).toBeLessThan(180);
-    expect(topicsWidth(800, 'Bus de eventos', '1 tópico')).toBeGreaterThan(300);
+    expect(topicsWidth(920, 'Bus de eventos', long)).toBeLessThan(180);
+    expect(topicsWidth(920, 'Bus de eventos', '1 tópico')).toBeGreaterThan(300);
   });
 
   it('sin sitio no enseña ninguno', () => {

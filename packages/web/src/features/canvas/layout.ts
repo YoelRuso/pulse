@@ -8,10 +8,11 @@
 import type { Graph, NodeKind } from '@pulse/shared';
 import ELK, { type ElkExtendedEdge, type ElkNode, type ElkPort } from 'elkjs/lib/elk-api.js';
 import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url';
+import type { OpenBus } from './busLayout.js';
 import type { FixedRoutes } from './canvasRoutes.js';
 import type { Route } from './edgePath.js';
 import { eventLayout } from './eventLayout.js';
-import { eventMembership } from './eventMap.js';
+import { BUS_ID, eventMembership } from './eventMap.js';
 import type { LayoutMode } from './layoutModes.js';
 import { FOLDED_LABEL_WIDTH, FOLDED_SIZE, NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 import { NO_DOMAIN, SECTIONS, sectionBoxId, serviceGroups, type Section } from './serviceGroups.js';
@@ -45,6 +46,8 @@ export interface Layout {
   groups: GroupBox[];
   /** Conexiones que no se pueden volver a trazar: las flechas del bus en «Por eventos». */
   fixed?: FixedRoutes | undefined;
+  /** El bus de «Por eventos» desplegado: sus líneas y lo que mide cada cosa de dentro. */
+  bus?: OpenBus | undefined;
 }
 
 let elk: InstanceType<typeof ELK> | null = null;
@@ -572,7 +575,7 @@ export async function layoutGraph(
 ): Promise<Layout | null> {
   // También cuenta como petición: descarta la de ELK que siguiera en marcha.
   const request = ++latest;
-  if (mode === 'events') return eventLayout(graph);
+  if (mode === 'events') return eventLayout(graph, folded.has(BUS_ID));
   elk ??= new ELK({ workerUrl: elkWorkerUrl });
   const dropped = graph.edges.length - knownEdges(graph).length;
   if (dropped > 0) console.warn(`${dropped} conexiones apuntan a recursos desconocidos: sin ruta`);
