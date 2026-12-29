@@ -29,6 +29,17 @@ export interface EdgeSides {
   to: Side;
 }
 
+/**
+ * Conexiones con la ruta ya decidida, que nadie puede mover: las flechas del bus en «Por eventos»
+ * (`eventLayout.ts`). Las demás se trazan teniéndolas en cuenta.
+ */
+export interface FixedRoutes {
+  routes: Record<string, Route>;
+  sides: Record<string, EdgeSides>;
+  /** Cuánto se aparta cada extremo del centro de su lado. */
+  ends: Record<string, EndOffsets>;
+}
+
 /** Lo de siempre: sale por la derecha y entra por la izquierda. */
 export const DEFAULT_SIDES: EdgeSides = { from: 'right', to: 'left' };
 
@@ -187,21 +198,18 @@ export function canvasRouting(
   elkRoutes: Readonly<Record<string, Route>>,
   memberOf: ReadonlyMap<string, readonly string[]> | null,
   manual: Readonly<Record<string, Route>> = {},
-): {
-  routes: Record<string, Route>;
-  sides: Record<string, EdgeSides>;
-  ends: Record<string, EndOffsets>;
-} {
-  // Los recursos y las cajas plegadas (`collapse.ts`): las dos cosas tienen puntos de conexión.
+  fixed?: FixedRoutes,
+): FixedRoutes {
+  // Los recursos, las cajas plegadas (`collapse.ts`) y el bus: todos tienen puntos de conexión.
   const resources = new Map(
     nodes
-      .filter((n) => n.type === 'resource' || n.type === 'folded')
+      .filter((n) => n.type === 'resource' || n.type === 'folded' || n.type === 'bus')
       .map((n) => [
         n.id,
         {
           ...n.position,
-          width: n.type === 'folded' ? (n.width ?? NODE_WIDTH) : NODE_WIDTH,
-          height: n.type === 'folded' ? (n.height ?? NODE_HEIGHT) : NODE_HEIGHT,
+          width: n.type === 'resource' ? NODE_WIDTH : (n.width ?? NODE_WIDTH),
+          height: n.type === 'resource' ? NODE_HEIGHT : (n.height ?? NODE_HEIGHT),
         },
       ]),
   );
@@ -238,6 +246,12 @@ export function canvasRouting(
   }
   const routes: Record<string, Route> = {};
   const sides: Record<string, EdgeSides> = {};
+  const fixedEnds: Record<string, EndOffsets> = {};
+  const fixedPorts = new Map<string, number[]>();
+  const takePort = (node: string, side: Side, offset: number) => {
+    const key = sideKey(node, side);
+    fixedPorts.set(key, [...(fixedPorts.get(key) ?? []), offset]);
+  };
   const requests: RouteRequest[] = [];
   // Lados cuyo centro ya tiene una conexión de ELK o ajustada a mano: el reparto no lo da.
   const centerTaken = new Set<string>();
@@ -245,6 +259,17 @@ export function canvasRouting(
     const s = resources.get(e.source);
     const t = resources.get(e.target);
     if (!s || !t) continue;
+    const given = fixed?.routes[e.id];
+    const givenSides = fixed?.sides[e.id];
+    if (given && givenSides) {
+      routes[e.id] = given;
+      sides[e.id] = givenSides;
+      const offsets = fixed.ends[e.id] ?? { from: 0, to: 0 };
+      fixedEnds[e.id] = offsets;
+      takePort(e.source, givenSides.from, offsets.from);
+      takePort(e.target, givenSides.to, offsets.to);
+      continue;
+    }
     const own = manual[e.id];
     if (own) {
       // Lo ajustado a mano sale y entra por donde se ajustó (`editRoute.ts`).
@@ -288,7 +313,7 @@ export function canvasRouting(
       toSide: picked.to,
     });
   }
-  if (requests.length === 0) return { routes, sides, ends: {} };
+  if (requests.length === 0) return { routes, sides, ends: fixedEnds };
 
   // Varias conexiones por el mismo lado: cada una con su punto, ordenadas hacia su otro extremo
   // para que no se crucen al salir (`edgePorts.ts`).
@@ -312,7 +337,7 @@ export function canvasRouting(
       toward: centre(r.source),
     },
   ]);
-  const ends = spreadPorts(uses, resources, centerTaken);
+  const ends = spreadPorts(uses, resources, centerTaken, fixedPorts);
   for (const r of requests) {
     const offsets = ends[r.id];
     if (!offsets) continue;
@@ -320,5 +345,9 @@ export function canvasRouting(
     r.to = along(r.to, r.toSide ?? 'left', offsets.to);
   }
 
-  return { routes: { ...routes, ...routeEdges(requests, obstacles) }, sides, ends };
+  return {
+    routes: { ...routes, ...routeEdges(requests, obstacles) },
+    sides,
+    ends: { ...fixedEnds, ...ends },
+  };
 }

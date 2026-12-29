@@ -4,6 +4,7 @@
 // número. Las de dentro de una caja plegada no se ven. Puro.
 import type { Graph, GraphNode, NodeKind } from '@pulse/shared';
 import { edgeKey } from '../../store/trace.js';
+import { BUS_ID } from './eventMap.js';
 import type { LayoutMode } from './layoutModes.js';
 
 /** Una conexión del lienzo: una real o varias juntas. */
@@ -46,7 +47,7 @@ function sizes(members: ReadonlyMap<string, readonly string[]>): Map<string, num
 /**
  * Las cajas plegadas. `stored` es lo que el usuario dejó plegado en esta forma; sin nada guardado,
  * «Por servicio» empieza con todo plegado: primero el mapa de servicios. Lo guardado que ya no
- * existe se ignora.
+ * existe se ignora. En «Por eventos» lo único que se pliega es el bus, y por ahora siempre lo está.
  */
 export function foldedBoxes(
   stored: readonly string[] | undefined,
@@ -54,6 +55,7 @@ export function foldedBoxes(
   mode: LayoutMode | null,
 ): Set<string> {
   const boxes = sizes(members);
+  if (mode === 'events') return new Set(boxes.has(BUS_ID) ? [BUS_ID] : []);
   if (stored === undefined) {
     if (mode !== 'service') return new Set();
     return new Set(boxes.keys());
@@ -63,7 +65,8 @@ export function foldedBoxes(
 
 /** Prefijo de las conexiones que juntan varias, o que salen o entran de una caja plegada. */
 export const FOLDED_EDGE = 'fold:';
-const foldedEdgeId = (source: string, target: string) =>
+/** Id de la conexión entre dos extremos cuando alguno es una caja plegada. */
+export const foldedEdgeId = (source: string, target: string) =>
   FOLDED_EDGE + JSON.stringify([source, target]);
 
 /** Las conexiones que se ven con estas cajas plegadas, y qué recursos quedan ocultos. */

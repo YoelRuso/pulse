@@ -17,8 +17,9 @@ const SIDES = Object.keys(POSITION) as Side[];
 /** Id del punto de conexión de un lado. */
 export const handleId = (type: 'source' | 'target', side: Side) => `${type}-${side}`;
 
-export function Ports() {
-  const draftMode = useDraftStore((s) => s.draftMode);
+/** `connectable`: si en modo borrador se le pueden dibujar conexiones. */
+export function Ports({ connectable = true }: { connectable?: boolean }) {
+  const draftMode = useDraftStore((s) => s.draftMode) && connectable;
   return (
     <>
       {SIDES.flatMap((side) =>

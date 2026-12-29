@@ -2,16 +2,19 @@
 // traza las conexiones en ángulo recto, rodeando los nodos. Corre en un Web Worker para no
 // bloquear la interfaz mientras calcula.
 //
-// Hay tres formas de repartir el grafo (`LayoutMode`, en `layoutModes.ts`). Construir el grafo
+// Hay varias formas de repartir el grafo (`LayoutMode`, en `layoutModes.ts`). Construir el grafo
 // de ELK y leer su resultado son funciones puras, para poder probarlas con el ELK de Node sin
-// worker.
+// worker. «Por eventos» no usa ELK: sus posiciones salen de `eventLayout.ts`.
 import type { Graph, NodeKind } from '@pulse/shared';
 import ELK, { type ElkExtendedEdge, type ElkNode, type ElkPort } from 'elkjs/lib/elk-api.js';
 import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url';
+import type { FixedRoutes } from './canvasRoutes.js';
 import type { Route } from './edgePath.js';
+import { eventLayout } from './eventLayout.js';
+import { eventMembership } from './eventMap.js';
 import type { LayoutMode } from './layoutModes.js';
 import { FOLDED_LABEL_WIDTH, FOLDED_SIZE, NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
-import { SECTIONS, sectionBoxId, serviceGroups, type Section } from './serviceGroups.js';
+import { NO_DOMAIN, SECTIONS, sectionBoxId, serviceGroups, type Section } from './serviceGroups.js';
 
 export type Positions = Record<string, { x: number; y: number }>;
 
@@ -27,6 +30,8 @@ export interface GroupBox {
   note?: string | undefined;
   /** Plegada: una tarjeta sin recursos dentro (`collapse.ts`). */
   folded?: boolean | undefined;
+  /** Zona de «Por eventos»: su nombre va sobre el borde y no se pliega. */
+  zone?: boolean | undefined;
   x: number;
   y: number;
   width: number;
@@ -38,6 +43,8 @@ export interface Layout {
   positions: Positions;
   routes: Record<string, Route>;
   groups: GroupBox[];
+  /** Conexiones que no se pueden volver a trazar: las flechas del bus en «Por eventos». */
+  fixed?: FixedRoutes | undefined;
 }
 
 let elk: InstanceType<typeof ELK> | null = null;
@@ -73,9 +80,6 @@ const GROUP_PREFIX = 'group:';
 
 /** Separa el id de una conexión del tramo en que se parte para cruzar cajas (ver `domainGraph`). */
 const SEGMENT = '~seg~';
-
-/** Nombre de la caja de los recursos sin `group`. */
-export const NO_DOMAIN = 'Sin dominio';
 
 /** Hueco arriba de cada caja para su nombre. */
 export const GROUP_LABEL_SPACE = 48;
@@ -407,10 +411,11 @@ function serviceGraph(graph: Graph, resource: (n: Graph['nodes'][number]) => Elk
 
 /**
  * Las cajas que contienen a cada recurso, de fuera adentro: una en «Por dominio», la de su
- * servicio y su subcaja en «Por servicio», ninguna en las demás formas.
+ * servicio y su subcaja en «Por servicio», el bus o su zona en «Por eventos», ninguna en las demás.
  */
 export function membership(graph: Graph, mode: LayoutMode | null): Map<string, string[]> {
   if (mode === 'domain') return new Map(graph.nodes.map((n) => [n.id, [boxIdOf(n)]]));
+  if (mode === 'events') return eventMembership(graph);
   if (mode !== 'service') return new Map();
   const { placement } = serviceGroups(graph);
   return new Map([...placement].map(([id, p]) => [id, [p.box, sectionBoxId(p.box, p.section)]]));
@@ -565,8 +570,10 @@ export async function layoutGraph(
   mode: LayoutMode,
   folded: ReadonlySet<string> = new Set(),
 ): Promise<Layout | null> {
-  elk ??= new ELK({ workerUrl: elkWorkerUrl });
+  // También cuenta como petición: descarta la de ELK que siguiera en marcha.
   const request = ++latest;
+  if (mode === 'events') return eventLayout(graph);
+  elk ??= new ELK({ workerUrl: elkWorkerUrl });
   const dropped = graph.edges.length - knownEdges(graph).length;
   if (dropped > 0) console.warn(`${dropped} conexiones apuntan a recursos desconocidos: sin ruta`);
   const result = await elk.layout(buildElkGraph(graph, mode, folded));

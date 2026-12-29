@@ -42,6 +42,24 @@ const runsVertically = (side: Side) => side === 'left' || side === 'right';
 // `Math.round` puede dar -0; se normaliza para que las comparaciones y los snapshots no fallen.
 const clean = (value: number) => Math.round(value) + 0;
 
+// Lo mínimo entre un punto y el de una conexión que no se puede mover.
+const MIN_APART = 10;
+
+/**
+ * Los `n` puntos más cercanos al centro que no quedan pegados a los de `taken`. Si no caben con esa
+ * separación, se reparten como si no hubiera nada: mejor algo juntos que fuera del lado.
+ */
+function offsetsAround(n: number, length: number, taken: readonly number[]): number[] {
+  const half = length / 2 - CORNER_MARGIN;
+  const slots: number[] = [];
+  for (let at = 0; at <= half && slots.length < n; at += MAX_STEP) {
+    for (const slot of at === 0 ? [0] : [at, -at]) {
+      if (slots.length < n && taken.every((t) => Math.abs(t - slot) >= MIN_APART)) slots.push(slot);
+    }
+  }
+  return slots.length === n ? slots.sort((a, b) => a - b) : offsetsFor(n, length, false);
+}
+
 /** Los desplazamientos de `n` puntos en un lado de la longitud dada. */
 function offsetsFor(n: number, length: number, centerFree: boolean): number[] {
   const half = length / 2 - CORNER_MARGIN;
@@ -68,6 +86,8 @@ export function spreadPorts(
   boxes: ReadonlyMap<string, PortBox>,
   /** Lados cuyo centro ya ocupa otra conexión (de ELK o ajustada a mano): ese punto no se da. */
   centerTaken: ReadonlySet<string> = new Set(),
+  /** Puntos de conexiones que no se mueven (las flechas del bus), por lado: se dejan libres. */
+  fixed: ReadonlyMap<string, readonly number[]> = new Map(),
 ): Record<string, EndOffsets> {
   const result: Record<string, EndOffsets> = {};
   const groups = new Map<string, PortUse[]>();
@@ -93,7 +113,10 @@ export function spreadPorts(
         (a.end < b.end ? -1 : a.end > b.end ? 1 : 0),
     );
     const length = runsVertically(first.side) ? box.height : box.width;
-    const offsets = offsetsFor(sorted.length, length, !centerTaken.has(key));
+    const taken = fixed.get(key);
+    const offsets = taken
+      ? offsetsAround(sorted.length, length, taken)
+      : offsetsFor(sorted.length, length, !centerTaken.has(key));
     sorted.forEach((use, i) => {
       const entry = result[use.edge];
       if (entry) entry[use.end] = offsets[i] ?? 0;

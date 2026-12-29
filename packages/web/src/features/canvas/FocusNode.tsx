@@ -3,6 +3,8 @@
 import { useReactFlow } from '@xyflow/react';
 import { useEffect } from 'react';
 import { useWorkbenchStore } from '../../store/workbench.js';
+import type { BusNodeType } from './BusNode.js';
+import { BUS_ID } from './eventMap.js';
 import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 
 export function FocusNode() {
@@ -12,9 +14,19 @@ export function FocusNode() {
 
   useEffect(() => {
     if (!focusNodeId) return;
-    const node = getNode(focusNodeId);
-    if (!node) return;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const node = getNode(focusNodeId);
+    if (!node) {
+      // En «Por eventos», un tópico o una cola están dentro del bus: se centra el bus.
+      const bus = getNode(BUS_ID) as BusNodeType | undefined;
+      if (!bus?.data.members.includes(focusNodeId)) return;
+      const { width, height } = bus.data;
+      void setCenter(bus.position.x + width / 2, bus.position.y + height / 2, {
+        zoom: getZoom(),
+        duration: reduceMotion ? 0 : 400,
+      });
+      return;
+    }
     void setCenter(node.position.x + NODE_WIDTH / 2, node.position.y + NODE_HEIGHT / 2, {
       zoom: Math.max(getZoom(), 1),
       duration: reduceMotion ? 0 : 400,

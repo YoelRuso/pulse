@@ -47,7 +47,8 @@ export interface ServiceLayout {
   placement: Map<string, Placement>;
 }
 
-const NO_DOMAIN = 'Sin dominio';
+/** Nombre de la caja de los recursos sin `group`. */
+export const NO_DOMAIN = 'Sin dominio';
 
 /** Palabras que no distinguen a un servicio de otro. */
 const GENERIC = new Set([
