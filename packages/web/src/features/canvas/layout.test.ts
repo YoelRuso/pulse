@@ -1,15 +1,8 @@
 import ElkBundled from 'elkjs/lib/elk.bundled.js';
 import { describe, expect, it } from 'vitest';
 import { urbanMove } from '../simulation/fixture.js';
-import {
-  NO_DOMAIN,
-  alignDlqs,
-  buildElkGraph,
-  gridLayout,
-  membership,
-  readLayout,
-  routeOf,
-} from './layout.js';
+import { alignDlqs, buildElkGraph, gridLayout, membership, readLayout, routeOf } from './layout.js';
+import { NO_DOMAIN } from './serviceGroups.js';
 import type { LayoutMode } from './layoutModes.js';
 import { FOLDED_SIZE, NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 

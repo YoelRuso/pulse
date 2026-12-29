@@ -17,6 +17,10 @@
   --color-warn: #e3b341;
   --color-run: #f0883e;
   --color-run-ink: #1a0f05;
+  /* Mensajería (SNS, EventBridge): el bus de «Por eventos» y sus flechas. */
+  --color-event: #d2a8ff;
+  --color-event-line: #7b5fa8;
+  --color-event-bg: #1b1726;
 
   --font-sans: 'Inter Variable', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
@@ -144,6 +148,16 @@ button:focus-visible {
 .react-flow__edge-path.edge-idle.edge-focused {
   stroke: var(--color-accent);
   stroke-width: 2.5;
+}
+
+/* «Por eventos»: lo que va por el bus, en su color y discontinuo. Recorrido o con el ratón encima
+   manda el estado. */
+.react-flow__edge-path.edge-event {
+  stroke-dasharray: 6 4;
+}
+
+.react-flow__edge-path.edge-idle.edge-event:not(.edge-focused) {
+  stroke: var(--color-event);
 }
 
 .react-flow__edge-path.edge-done {

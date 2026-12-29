@@ -60,3 +60,35 @@ test('«Por servicio» empieza plegado, se despliega con un clic y se vuelve a p
   await picker.getByRole('button', { name: 'Desplegar todo' }).click();
   await expect(dlq).toBeVisible();
 });
+
+test('«Por eventos» pone el bus en medio y deja elegir un tópico desde él', async ({ page }) => {
+  await page.goto('/');
+  const picker = page.getByRole('group', { name: 'Disposición' });
+  await picker.getByRole('button', { name: 'Por eventos' }).click();
+  const bus = page.getByRole('group', { name: 'Bus de eventos: 4 tópicos · 4 colas · 1 DLQ' });
+  await expect(bus).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Leyenda' })).toBeVisible();
+
+  // Las colas y los tópicos van dentro; los servicios, fuera y unidos al bus.
+  await expect(page.getByRole('group', { name: 'Cola SQS historial-dlq' })).toHaveCount(0);
+  await expect(
+    page.getByRole('group', { name: 'Servicio Historial, dominio Viajes' }),
+  ).toBeVisible();
+  // Zonas: no se pliegan.
+  await expect(picker.getByRole('button', { name: 'Plegar todo' })).toHaveCount(0);
+
+  await bus.getByRole('button', { name: 'viajes-events' }).click();
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Panel del proyecto' })
+      .getByRole('heading', { name: 'viajes-events' }),
+  ).toBeVisible();
+  // Elegir algo de dentro no lo despliega.
+  await expect(bus).toBeVisible();
+
+  await page.reload();
+  await expect(bus).toBeVisible();
+  await picker.getByRole('button', { name: 'Por tipo' }).click();
+  await expect(bus).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Leyenda' })).toHaveCount(0);
+});

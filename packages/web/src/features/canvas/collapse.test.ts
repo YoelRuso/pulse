@@ -88,6 +88,16 @@ describe('foldGraph', () => {
 });
 
 describe('foldedBoxes', () => {
+  it('en «Por eventos» lo único plegado es el bus, se guardara lo que se guardara', () => {
+    const boxes = new Map([
+      ['t', ['bus:events']],
+      ['s', ['zone:Pagos']],
+    ]);
+    expect([...foldedBoxes(undefined, boxes, 'events')]).toEqual(['bus:events']);
+    expect([...foldedBoxes([], boxes, 'events')]).toEqual(['bus:events']);
+    expect([...foldedBoxes(undefined, new Map(), 'events')]).toEqual([]);
+  });
+
   it('«Por servicio» empieza con todo plegado; «Por dominio», con nada', () => {
     const one = new Map([...members, ['suelta', ['grp:x', 'grp:x#other']]]);
     expect([...foldedBoxes(undefined, one, 'service')].sort()).toEqual([

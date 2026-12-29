@@ -7,8 +7,10 @@
  * - `domain`: como `flow`, pero dentro de una caja por dominio (el `group` de cada nodo).
  * - `service`: una caja por servicio, con subcajas para lo que publica, sus colas y sus DLQ
  *   (`serviceGroups.ts`, ADR 0015).
+ * - `events`: los tópicos y las colas en un bus en medio, y encima y debajo una zona por dominio
+ *   (`eventMap.ts`, ADR 0019).
  */
-export const LAYOUT_MODES = ['kind', 'flow', 'domain', 'service'] as const;
+export const LAYOUT_MODES = ['kind', 'flow', 'domain', 'service', 'events'] as const;
 export type LayoutMode = (typeof LAYOUT_MODES)[number];
 
 export const LAYOUT_LABELS: Record<LayoutMode, { name: string; hint: string }> = {
@@ -18,6 +20,10 @@ export const LAYOUT_LABELS: Record<LayoutMode, { name: string; hint: string }> =
   service: {
     name: 'Por servicio',
     hint: 'Cada servicio con lo que publica, las colas que lee y sus DLQ',
+  },
+  events: {
+    name: 'Por eventos',
+    hint: 'Quién publica y quién escucha, con el bus de eventos en medio',
   },
 };
 

@@ -1,0 +1,123 @@
+// El bus de «Por eventos» (ADR 0019), plegado: una barra en medio del lienzo con los tópicos que
+// tiene dentro y, sumado, lo que está pasando en ellos y en sus colas. Un tópico se elige con un clic
+// para ver su detalle, aunque no tenga nodo propio.
+import type { NodeKind } from '@pulse/shared';
+import type { Node, NodeProps } from '@xyflow/react';
+import { memo } from 'react';
+import { useFlowStore, useFoldedActivity } from '../../store/flow.js';
+import { KindIcon } from './KindIcon.js';
+import { KIND_STYLES } from './nodeKinds.js';
+import { Ports } from './Ports.js';
+
+export interface BusTopic {
+  id: string;
+  label: string;
+  kind: NodeKind;
+}
+
+export type BusNodeType = Node<
+  {
+    label: string;
+    /** «4 tópicos · 4 colas · 1 DLQ». */
+    summary: string;
+    /** Por donde pasan los eventos: tópicos, buses y flujos. */
+    topics: BusTopic[];
+    members: string[];
+    dlqs: string[];
+    width: number;
+    height: number;
+  },
+  'bus'
+>;
+
+/** Lo que ocupan el nombre del bus y sus contadores; el resto es para los tópicos. */
+const RESERVED = 460;
+/** Una etiqueta en monoespaciada de 12 px: unos 7,3 px por letra, más el relleno y el hueco. */
+const chipWidth = (label: string) => label.length * 7.3 + 30;
+const MORE_WIDTH = 48;
+
+/** Los tópicos cuyo nombre cabe entero en `width`; los demás se cuentan en un «+3». Puro. */
+export function fitTopics<T extends { label: string }>(
+  topics: readonly T[],
+  width: number,
+): { shown: T[]; rest: T[] } {
+  let used = 0;
+  let count = 0;
+  for (const t of topics) {
+    const next = used + chipWidth(t.label);
+    // Mientras quede alguno por detrás hay que guardar sitio para el «+N».
+    if (next + (count < topics.length - 1 ? MORE_WIDTH : 0) > width) break;
+    used = next;
+    count++;
+  }
+  return { shown: topics.slice(0, count), rest: topics.slice(count) };
+}
+
+function BusNodeComponent({ data }: NodeProps<BusNodeType>) {
+  const live = useFoldedActivity(data.members, data.dlqs);
+  const selectedId = useFlowStore((s) => s.selectedNodeId);
+  const selectNode = useFlowStore((s) => s.selectNode);
+  const { shown, rest } = fitTopics(data.topics, data.width - RESERVED);
+  const ring =
+    live.activity === 'error'
+      ? 'border-err ring-4 ring-err/20'
+      : live.activity === 'running'
+        ? 'border-accent ring-4 ring-accent/25'
+        : 'border-event-line';
+
+  return (
+    <div
+      className={`relative flex items-center gap-4 rounded-2xl border bg-event-bg px-5 shadow-md shadow-black/40 transition-[border-color,opacity] duration-300 ${ring} ${live.dimmed ? 'opacity-45' : ''}`}
+      style={{ width: data.width, height: data.height }}
+    >
+      <span
+        className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-event text-canvas"
+        aria-hidden="true"
+      >
+        <KindIcon kind="topic" size={24} />
+      </span>
+      <span className="shrink-0">
+        <span className="block text-[15px] font-semibold text-ink">{data.label}</span>
+        <span className="block text-xs text-muted">{data.summary}</span>
+      </span>
+      <span className="flex min-w-0 flex-1 justify-center gap-2 font-mono text-xs">
+        {shown.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            aria-pressed={selectedId === t.id}
+            title={`Ver ${KIND_STYLES[t.kind].name} ${t.label}`}
+            className={`nodrag nopan pointer-events-auto cursor-pointer rounded-full border bg-canvas/60 px-2.5 py-1 whitespace-nowrap text-event transition-colors hover:border-event focus-visible:outline-2 focus-visible:outline-accent ${selectedId === t.id ? 'border-event' : 'border-event-line/60'}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              selectNode(t.id);
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+        {rest.length > 0 && (
+          <span className="py-1 text-muted" title={rest.map((t) => t.label).join('\n')}>
+            +{rest.length}
+          </span>
+        )}
+      </span>
+      {/* Ancho fijo: al llegar mensajes, los tópicos no se mueven. */}
+      <span className="flex w-48 shrink-0 justify-end gap-1.5 font-mono text-[11px] whitespace-nowrap">
+        {live.queued > 0 && (
+          <span className="rounded-full border border-line bg-canvas px-2 py-0.5 text-muted">
+            {live.queued} en cola
+          </span>
+        )}
+        {live.inDlq > 0 && (
+          <span className="rounded-full border border-err bg-canvas px-2 py-0.5 text-err">
+            ⚠ {live.inDlq} en DLQ
+          </span>
+        )}
+      </span>
+      <Ports />
+    </div>
+  );
+}
+
+export const BusNode = memo(BusNodeComponent);

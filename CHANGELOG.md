@@ -8,6 +8,9 @@ cambiar la API.
 
 ### Añadido
 
+- Vista «Por eventos»: el bus de eventos en medio y, encima y debajo, una zona por responsabilidad. Cada
+  servicio tiene una flecha recta hacia el bus si publica y otra desde él si escucha; las llamadas directas
+  van con otro color. Los tópicos se eligen desde el bus (ADR 0019).
 - La web de Pulse, en español y en inglés: <https://yoelruso.github.io/pulse/>. Cuenta qué hace siguiendo un
   mensaje, descarga directamente el instalador de la última versión y explica los primeros pasos (ADR 0018). Puede publicarse en un dominio propio.
 

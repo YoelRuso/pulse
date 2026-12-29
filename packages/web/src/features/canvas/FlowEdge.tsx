@@ -22,6 +22,7 @@ import { edgeKey } from '../../store/trace.js';
 import { along } from './canvasRoutes.js';
 import { roundedPath, routeMidpoint, snapRoute, type Point, type Route } from './edgePath.js';
 import type { EndOffsets } from './edgePorts.js';
+import { ARROW_ID } from './EventLegend.js';
 import { editableRoute, moveSegment, segmentHandles } from './editRoute.js';
 import { simplify, type Side } from './router.js';
 
@@ -61,6 +62,11 @@ export type FlowEdgeType = Edge<
      * (`edgePorts.ts`). Sin esto, salen del centro, donde está el punto de React Flow.
      */
     ends?: EndOffsets | undefined;
+    /**
+     * En «Por eventos», si va por el bus o es una llamada directa: cambia el color y lleva punta de
+     * flecha. En las demás formas no se distingue.
+     */
+    flow?: 'event' | 'direct' | undefined;
   },
   'flow'
 >;
@@ -157,12 +163,13 @@ function FlowEdgeComponent({
       <BaseEdge
         id={id}
         path={path}
-        className={`${STROKE[state]} ${isDraft ? 'edge-draft' : ''} ${focused ? 'edge-focused' : ''} ${dimmed ? 'edge-dimmed' : ''} ${data?.configured ? 'edge-configured' : ''} ${editing ? 'edge-editing' : ''}`}
+        {...(data?.flow ? { markerEnd: `url(#${ARROW_ID})` } : {})}
+        className={`${STROKE[state]} ${data?.flow === 'event' ? 'edge-event' : ''} ${isDraft ? 'edge-draft' : ''} ${focused ? 'edge-focused' : ''} ${dimmed ? 'edge-dimmed' : ''} ${data?.configured ? 'edge-configured' : ''} ${editing ? 'edge-editing' : ''}`}
       />
       {sideways(sourcePosition) && (
         <circle className={portClass} cx={start.x} cy={start.y} r={PORT_RADIUS} />
       )}
-      {sideways(targetPosition) && (
+      {sideways(targetPosition) && !data?.flow && (
         <circle className={portClass} cx={end.x} cy={end.y} r={PORT_RADIUS} />
       )}
       {active && <MovingMessage hopKeys={keys} path={path} labelX={labelX} labelY={labelY} />}

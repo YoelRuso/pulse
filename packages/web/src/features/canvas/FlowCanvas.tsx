@@ -27,7 +27,8 @@ import { isDraftNodeId, useCanvasDraft, useDraftStore } from '../../store/draft.
 import { neighborhoodOf, useFlowStore } from '../../store/flow.js';
 import { touchedNodes } from '../../store/trace.js';
 import { useWorkbenchStore } from '../../store/workbench.js';
-import { canvasRouting, DEFAULT_SIDES } from './canvasRoutes.js';
+import { BusNode, type BusNodeType } from './BusNode.js';
+import { canvasRouting, DEFAULT_SIDES, type FixedRoutes } from './canvasRoutes.js';
 import { handleId } from './Ports.js';
 import {
   boxKinds,
@@ -40,6 +41,9 @@ import {
 import { DomainNode, type DomainNodeType } from './DomainNode.js';
 import { DraftToolbar } from './DraftToolbar.js';
 import { findJumps, type Route } from './edgePath.js';
+import { ZONE_PADDING } from './eventLayout.js';
+import { ArrowMarker, EventLegend } from './EventLegend.js';
+import { BUS_ID } from './eventMap.js';
 import { FlowEdge, type FlowEdgeType } from './FlowEdge.js';
 import { FocusNode } from './FocusNode.js';
 import { FoldedNode, type FoldedNodeType } from './FoldedNode.js';
@@ -58,7 +62,12 @@ import { FIT_MAX_ZOOM, FOLDED_OVERHANG, FOLDED_SIZE, KIND_STYLES } from './nodeK
 import { ResourceNode, type ResourceNodeType } from './ResourceNode.js';
 
 // Fuera del componente para que React Flow no los vea cambiar en cada render.
-const nodeTypes: NodeTypes = { resource: ResourceNode, domain: DomainNode, folded: FoldedNode };
+const nodeTypes: NodeTypes = {
+  resource: ResourceNode,
+  domain: DomainNode,
+  folded: FoldedNode,
+  bus: BusNode,
+};
 const edgeTypes: EdgeTypes = { flow: FlowEdge };
 
 const ARIA_LABELS: Partial<AriaLabelConfig> = {
@@ -70,7 +79,7 @@ const ARIA_LABELS: Partial<AriaLabelConfig> = {
   'minimap.ariaLabel': 'Minimapa',
 };
 
-type CanvasNode = ResourceNodeType | DomainNodeType | FoldedNodeType;
+type CanvasNode = ResourceNodeType | DomainNodeType | FoldedNodeType | BusNodeType;
 
 /** Ninguna caja plegada. */
 const NONE: ReadonlySet<string> = new Set();
@@ -95,7 +104,7 @@ function TraceMiniMap() {
   const touched = useMemo(() => touchedNodes(completed, inFlight), [completed, inFlight]);
   const nodeColor = useCallback(
     (n: CanvasNode) => {
-      if (n.type === 'folded') return '#8b95a3';
+      if (n.type === 'folded' || n.type === 'bus') return '#8b95a3';
       if (n.type !== 'resource') return 'transparent';
       return touched.size === 0 || touched.has(n.id) ? KIND_STYLES[n.data.kind].fg : MINIMAP_IDLE;
     },
@@ -152,11 +161,13 @@ function toNodes(
     graph.nodes
       .filter((n) => members.get(n.id)?.includes(box) && positions[n.id])
       .map((n) => positions[n.id]!);
+  // En «Por eventos» cada recurso está donde su flecha al bus sale recta: no se arrastra.
+  const locked = groups.some((g) => g.zone);
   const hidden = (id: string) => folded.has(members.get(id)?.[0] ?? '');
   // Las cajas plegadas son una tarjeta: se arrastran como un recurso y se despliegan con su botón o
   // doble clic (no al arrastrar ni al seleccionar).
   const cards = groups
-    .filter((g) => g.folded)
+    .filter((g) => g.folded && g.id !== BUS_ID)
     .map((g): FoldedNodeType => {
       const inside = graph.nodes.filter((n) => members.get(n.id)?.[0] === g.id);
       const kinds = boxKinds(inside);
@@ -179,6 +190,33 @@ function toNodes(
         },
       };
     });
+  const buses = groups
+    .filter((g) => g.id === BUS_ID)
+    .map((g): BusNodeType => {
+      const inside = graph.nodes.filter((n) => members.get(n.id)?.[0] === g.id);
+      const summary = boxSummary(boxKinds(inside));
+      return {
+        id: g.id,
+        type: 'bus',
+        position: { x: g.x, y: g.y },
+        width: g.width,
+        height: g.height,
+        ariaLabel: `${g.label}: ${summary}`,
+        draggable: false,
+        selectable: false,
+        data: {
+          label: g.label,
+          summary,
+          topics: inside
+            .filter((n) => n.kind !== 'queue')
+            .map((n) => ({ id: n.id, label: n.label, kind: n.kind })),
+          members: inside.map((n) => n.id),
+          dlqs: inside.filter((n) => n.dlq).map((n) => n.id),
+          width: g.width,
+          height: g.height,
+        },
+      };
+    });
   // Las cajas van primero para quedar debajo de los recursos.
   const boxes = groups
     .filter((g) => !g.folded)
@@ -193,9 +231,10 @@ function toNodes(
         count: g.count,
         note: g.note,
         section: g.parent !== null,
-        onFold: g.parent === null && onFold ? () => onFold(g.id) : undefined,
+        zone: g.zone,
+        onFold: g.parent === null && !g.zone && onFold ? () => onFold(g.id) : undefined,
         margin: (() => {
-          const min = g.parent === null ? MIN_MARGIN : MIN_SECTION_MARGIN;
+          const min = g.zone ? ZONE_PADDING : g.parent === null ? MIN_MARGIN : MIN_SECTION_MARGIN;
           const bounds = membersBounds(membersOf(g.id));
           return bounds ? marginOf(g, bounds, min) : min;
         })(),
@@ -212,6 +251,7 @@ function toNodes(
       id: n.id,
       type: 'resource',
       position: saved[n.id] ?? positions[n.id] ?? n.position ?? { x: 0, y: 0 },
+      ...(locked ? { draggable: false } : {}),
       // El dominio también se anuncia: en «Por dominio» la caja solo se ve.
       ariaLabel: `${KIND_STYLES[n.kind].name} ${n.label}${n.group ? `, dominio ${n.group}` : ''}`,
       data: {
@@ -225,7 +265,7 @@ function toNodes(
         hasHealthUrl: isExtraNodeId(n.id) && n.resource !== undefined,
       },
     }));
-  const nodes: CanvasNode[] = [...boxes, ...cards, ...resources];
+  const nodes: CanvasNode[] = [...boxes, ...buses, ...cards, ...resources];
   return groups.length > 0 ? refitBoxes(nodes, members) : nodes;
 }
 
@@ -417,6 +457,9 @@ export function FlowCanvas({
   );
   // Rutas de ELK por id de conexión. Vacío si ELK falla: entonces las traza el trazador propio.
   const [elkRoutes, setRoutes] = useState<Record<string, Route>>({});
+  // Las flechas del bus en «Por eventos», ya trazadas.
+  const [fixedRoutes, setFixedRoutes] = useState<FixedRoutes | undefined>();
+  const eventView = appliedMode === 'events';
   // Con los recursos donde están ahora: lo que se ha movido, y lo que cruza de un dominio a otro,
   // se traza rodeando recursos y cajas (`canvasRoutes.ts`).
   const view = useMemo(
@@ -445,9 +488,10 @@ export function FlowCanvas({
       elkRoutes,
       members.size > 0 ? members : null,
       manualRoutes,
+      fixedRoutes,
     );
     return { routes, sides, ends, jumps: findJumps(routes) };
-  }, [allViewEdges, allSettled, elkRoutes, members, manualRoutes]);
+  }, [allViewEdges, allSettled, elkRoutes, members, manualRoutes, fixedRoutes]);
   const edges = useMemo(
     () =>
       allViewEdges.map((e): FlowEdgeType => {
@@ -464,9 +508,17 @@ export function FlowCanvas({
           data: {
             route: moving ? undefined : routing.routes[e.id],
             jumps: moving ? [] : (routing.jumps[e.id] ?? []),
-            configured: e.configured,
+            // Ahí la línea discontinua es la de un evento.
+            configured: e.configured && !eventView,
             draft: e.draft,
-            editing: e.id === editingEdge,
+            flow:
+              !eventView || e.draft
+                ? undefined
+                : e.source === BUS_ID || e.target === BUS_ID
+                  ? 'event'
+                  : 'direct',
+            // En «Por eventos» nada se mueve a mano: tampoco los tramos.
+            editing: e.id === editingEdge && !eventView,
             slot,
             // Solo si junta varias o toca una caja plegada: si no, la conexión es la suya.
             keys: e.id.startsWith(FOLDED_EDGE) ? e.keys : undefined,
@@ -475,10 +527,12 @@ export function FlowCanvas({
           },
         };
       }),
-    [allViewEdges, routing, draggingIds, editingEdge, slot],
+    [allViewEdges, routing, draggingIds, editingEdge, slot, eventView],
   );
   const unfold = useCallback(
     (box: string) => {
+      // El bus, por ahora, no se despliega: sus recursos se eligen desde la lista o desde él.
+      if (box === BUS_ID) return;
       if (folded.has(box))
         setFolded(
           slot,
@@ -558,6 +612,7 @@ export function FlowCanvas({
         );
         setCanvasNodes({ nodes: next, settled: next });
         setRoutes(layout.routes);
+        setFixedRoutes(layout.fixed);
         setAppliedMode(layoutMode);
         setAppliedFolded(folding);
       },
@@ -568,6 +623,7 @@ export function FlowCanvas({
         const next = toNodes(graph, gridLayout(graph), [], saved);
         setCanvasNodes({ nodes: next, settled: next });
         setRoutes({});
+        setFixedRoutes(undefined);
         setAppliedMode(layoutMode);
         setAppliedFolded(NONE);
       },
@@ -576,6 +632,9 @@ export function FlowCanvas({
       cancelled = true;
     };
   }, [graph, layoutMode, layoutKey, relayout, foldedKey]);
+
+  // Las cajas de «Por eventos» son zonas: no se pliegan.
+  const foldable = members.size > 0 && !eventView;
 
   const canvas = (
     <ReactFlow<CanvasNode, FlowEdgeType>
@@ -646,8 +705,8 @@ export function FlowCanvas({
       <Controls showInteractive={false} fitViewOptions={fitViewOptions} />
       {frameWidth >= MINIMAP_MIN_WIDTH && <TraceMiniMap />}
       <LayoutPicker
-        onFoldAll={members.size > 0 ? () => setFolded(slot, outerBoxes(members)) : undefined}
-        onUnfoldAll={members.size > 0 ? () => setFolded(slot, []) : undefined}
+        onFoldAll={foldable ? () => setFolded(slot, outerBoxes(members)) : undefined}
+        onUnfoldAll={foldable ? () => setFolded(slot, []) : undefined}
         onReset={
           moved
             ? () => {
@@ -659,6 +718,8 @@ export function FlowCanvas({
       />
       <DraftToolbar layoutKey={layoutKey} frameRef={frameRef} />
       <FocusNode />
+      {eventView && <ArrowMarker />}
+      {eventView && frameWidth >= MINIMAP_MIN_WIDTH && <EventLegend />}
       <FitOnLayout mode={appliedMode} padding={fitPadding} />
     </ReactFlow>
   );
