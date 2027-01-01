@@ -6,6 +6,11 @@ cambiar la API.
 
 ## [Sin publicar]
 
+## [0.12.0] - 2027-01-01
+
+Escenarios guardados: una prueba de varios pasos, con nombre, que se lanza con un clic. Y la app de escritorio
+recuerda cómo la dejaste.
+
 ### Añadido
 
 - Escenarios guardados: una secuencia de acciones con nombre en `pulse.config.json` (`scenarios`), que se
@@ -363,6 +368,7 @@ con contadores en vivo, y acciones contra LocalStack.
 - `pnpm check` hace lo mismo que la CI: formato, lint, tipos, pruebas, build y E2E.
 - Decisiones documentadas en los ADR 0001 a 0009.
 
+[0.12.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.12.0
 [0.11.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.11.0
 [0.10.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.10.0
 [0.9.0]: https://github.com/YoelRuso/pulse/releases/tag/v0.9.0
