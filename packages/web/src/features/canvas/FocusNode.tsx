@@ -1,19 +1,23 @@
 // Centra en el lienzo el nodo que se pide desde fuera (la lista de recursos). Va dentro de
 // <ReactFlow> para poder usar su API sin un proveedor aparte.
 import { useReactFlow } from '@xyflow/react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useWorkbenchStore } from '../../store/workbench.js';
 import type { BusNodeType } from './BusNode.js';
 import { BUS_ID } from './eventMap.js';
 import { NODE_HEIGHT, NODE_WIDTH } from './nodeKinds.js';
 
-export function FocusNode() {
+/** @param hidden no se ve el lienzo: se centra al volver, porque con tamaño cero saldría `NaN`. */
+export function FocusNode({ hidden }: { hidden: boolean }) {
   const { getNode, getZoom, setCenter } = useReactFlow();
   const focusNodeId = useWorkbenchStore((s) => s.focusNodeId);
   const focusSeq = useWorkbenchStore((s) => s.focusSeq);
+  /** La última petición atendida: volver a ver el lienzo no la repite. */
+  const handled = useRef(0);
 
   useEffect(() => {
-    if (!focusNodeId) return;
+    if (!focusNodeId || hidden || handled.current === focusSeq) return;
+    handled.current = focusSeq;
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const node = getNode(focusNodeId);
     if (!node) {
@@ -39,7 +43,7 @@ export function FocusNode() {
       },
     );
     // `focusSeq` repite el centrado aunque se pida el mismo nodo dos veces.
-  }, [focusNodeId, focusSeq, getNode, getZoom, setCenter]);
+  }, [focusNodeId, focusSeq, hidden, getNode, getZoom, setCenter]);
 
   return null;
 }

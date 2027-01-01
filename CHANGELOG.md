@@ -12,6 +12,11 @@ cambiar la API.
   lanza con un clic desde «Escenarios» en vivo. Se ve cómo va cada paso y se para en el primer fallo.
   `{{runId}}`, `{{uuid}}` y `{{now}}` se rellenan en cada ejecución (ADR 0020).
 
+### Corregido
+
+- Abrir un archivo con el reproductor a la vista ya no puede dejar el lienzo en blanco con «Algo ha fallado en la
+  interfaz».
+
 ## [0.11.0] - 2026-12-29
 
 Una vista nueva, «Por eventos», para ver quién publica y quién escucha sin nudos de conexiones.

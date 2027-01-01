@@ -344,18 +344,21 @@ const sameView = (a: Viewport, b: Viewport) =>
  * cierra el bus, y también cuando el reproductor aparece, se va o cambia de alto, para que no tape
  * nada; esto último solo si el usuario no ha movido el lienzo. Si solo cambia el grafo (el modo en vivo
  * añade un recurso), conserva su zoom. Va dentro de <ReactFlow>.
+ *
+ * Con el lienzo oculto (detrás de un archivo abierto) no se encuadra: mide cero, el encuadre saldría
+ * `NaN` y React Flow ya no se recupera. Lo que cambie entretanto se atiende al volver a verlo.
  */
 function ViewControls({
   mode,
   dockHeight,
-  dragging,
+  waiting,
   options,
   fittedRef,
 }: {
   mode: string | null;
   dockHeight: number;
-  /** Se está arrastrando un recurso: el encuadre espera a que se suelte. */
-  dragging: boolean;
+  /** Se está arrastrando un recurso o no se ve el lienzo: el encuadre espera. */
+  waiting: boolean;
   options: FitViewOptions;
   fittedRef: RefObject<Fitted>;
 }) {
@@ -373,23 +376,29 @@ function ViewControls({
 
   const previous = useRef<{ mode: string | null; dockHeight: number }>({ mode: null, dockHeight });
   useEffect(() => {
-    if (mode === null || dragging) return;
+    if (mode === null || waiting) return;
     const before = previous.current;
-    previous.current = { mode, dockHeight };
     if (before.mode === mode) {
       if (before.dockHeight === dockHeight) return;
       const at = fittedRef.current;
-      if (at === null || (at !== 'moving' && !sameView(at, getViewport()))) return;
+      if (at === null || (at !== 'moving' && !sameView(at, getViewport()))) {
+        previous.current = { mode, dockHeight };
+        return;
+      }
     }
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const duration = before.mode === null || reduceMotion ? 0 : 300;
     // Hasta que se encuadre también cuenta: si el reproductor cambia entretanto, se vuelve a pedir.
     fittedRef.current = 'moving';
     // Un fotograma después, cuando React Flow ya tiene las posiciones nuevas.
-    const frame = requestAnimationFrame(() => fit(duration));
+    const frame = requestAnimationFrame(() => {
+      // Aquí y no antes: si se cancela (el lienzo se oculta), sigue pendiente.
+      previous.current = { mode, dockHeight };
+      fit(duration);
+    });
     return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambiar la disposición o el reproductor
-  }, [mode, dockHeight, dragging]);
+  }, [mode, dockHeight, waiting]);
 
   return <Controls showInteractive={false} fitViewOptions={options} onFitView={() => fit(0)} />;
 }
@@ -421,6 +430,7 @@ export function FlowCanvas({
   const dockHeight = useSize(dockRef, Boolean(dock)).height;
   const frameRef = useRef<HTMLDivElement>(null);
   const frameWidth = useSize(frameRef).width;
+  const hidden = frameWidth === 0;
   // Al encuadrar, lo que tapan la barra de disposición y el reproductor no cuenta como sitio libre.
   // Abajo, además, el nombre de una caja plegada, que sobresale de su nodo.
   const fitViewOptions = useMemo<FitViewOptions>(
@@ -860,7 +870,7 @@ export function FlowCanvas({
         }
       />
       <DraftToolbar layoutKey={layoutKey} frameRef={frameRef} />
-      <FocusNode />
+      <FocusNode hidden={hidden} />
       {eventView && <ArrowMarker />}
       {eventView && frameWidth >= MINIMAP_MIN_WIDTH && (
         <EventLegend open={openedBus !== undefined} />
@@ -868,7 +878,7 @@ export function FlowCanvas({
       <ViewControls
         mode={appliedMode && `${appliedMode}${openedBus ? '+bus' : ''}`}
         dockHeight={dockHeight}
-        dragging={draggingIds.size > 0}
+        waiting={draggingIds.size > 0 || hidden}
         options={fitViewOptions}
         fittedRef={fittedRef}
       />
