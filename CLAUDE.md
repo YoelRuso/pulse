@@ -85,7 +85,9 @@ Monorepo con pnpm workspaces:
     llegado a un tópico, bus o Lambda (`recentMessages.ts`, puro).
     `SavedScenarioList.tsx` es la vista «Escenarios» en vivo (ADR 0020): `scenarioRun.ts` (puro) lanza
     los pasos uno a uno por `/api/actions/run` y `useScenarioRun.ts` lleva la ejecución en curso. El esquema,
-    los destinos y las plantillas están en `shared` (`savedScenario.ts`).
+    los destinos y las plantillas están en `shared` (`savedScenario.ts`). Los del usuario los lee y guarda
+    `useOwnScenarios.ts` (solo escritorio) con los cambios de `ownScenarios.ts` (puro); se crean en
+    `SaveToScenario.tsx` y se editan en `ScenarioEditor.tsx`.
   - `src/features/workbench/`: mesa de trabajo. Contiene la barra de actividad, el panel
     izquierdo y el panel del proyecto (Detalle, Archivos, Logs). Los paneles se pliegan y se
     redimensionan con `react-resizable-panels` v4. Los atajos son Ctrl+B y Ctrl+Alt+B.
@@ -120,7 +122,8 @@ Monorepo con pnpm workspaces:
     carpeta con `ProjectAccess` (solo configuración y documentación, sin dependencias ni secretos),
     `detect.ts` (puro) saca servicios, puertos, salud, conexiones y endpoint, cada uno con su
     fichero y línea, y `docPorts.ts` (puro) busca en los `.md` el puerto que falte. `stored.ts` guarda en la carpeta de datos la configuración del asistente (el
-    `pulse.config.json` del proyecto siempre manda) y la exporta a la raíz (ADR 0014).
+    `pulse.config.json` del proyecto siempre manda) y la exporta a la raíz (ADR 0014). `scenarios.ts` guarda
+    los escenarios del usuario, también en la carpeta de datos (ADR 0020).
   - `src/main/ipcGuard.ts`: `guardedHandle` registra todos los canales IPC y comprueba el remitente.
   - `src/main/updates/`: actualizaciones desde las Releases de GitHub (ADR 0017). `service.ts` es
     `UpdateService`, los pasos sin Electron; `updater.ts` lo une a `electron-updater`

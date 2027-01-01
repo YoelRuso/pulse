@@ -194,6 +194,8 @@ opcionales:
   ARN del recurso, y pueden llevar `waitMs`, la espera antes del paso.
 - En los textos de un paso, `{{runId}}` es el mismo en toda la ejecución, `{{uuid}}` es nuevo cada vez y
   `{{now}}` es la hora en ISO.
+- En la app de escritorio también se guardan desde el detalle de un recurso. Esos son del usuario: viven en
+  la carpeta de datos de Pulse, no en el proyecto.
 - Hay un ejemplo en `infra/localstack/pulse.config.json`, para la arquitectura de `pnpm infra:up`.
 
 Sin el fichero, el tablero funciona igual con lo descubierto.
@@ -281,7 +283,7 @@ Estado en la versión 0.11.0 (ver [CHANGELOG.md](../CHANGELOG.md)):
    registro. Reproduce la maqueta.
 2. **Descubrimiento** (hecho): grafo automático a partir de LocalStack (tabla de la sección 3),
    contadores en vivo de las colas y, con `pulse.config.json`, servicios propios con su salud.
-3. **Acciones** (hecho, salvo guardar escenarios desde la app): publicar, enviar, invocar, poner eventos
+3. **Acciones** (hecho): publicar, enviar, invocar, poner eventos
    y subir objetos desde el detalle de cada recurso (ADR 0009), y escenarios guardados en
    `pulse.config.json` (ADR 0020).
 4. **Recorrido en vivo** (hecho, ADR 0010): mensajes leídos de las colas sin consumirlos,

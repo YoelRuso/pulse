@@ -20,6 +20,7 @@ import type { TopologyState } from './topologyState.js';
 import { useConnection } from './useConnection.js';
 import { useLiveEvents } from './useLiveEvents.js';
 import { useLivePlayback } from './useLivePlayback.js';
+import { useOwnScenarios } from './useOwnScenarios.js';
 import { useSpies } from './useSpies.js';
 import { NodeMessages } from './NodeMessages.js';
 import { ResourceActions } from './ResourceActions.js';
@@ -50,6 +51,7 @@ export function LiveView() {
   const receiveExecution = playback.receive;
   const scenarios = useScenarioRun(connection, project);
   const stopScenario = scenarios.stop;
+  const own = useOwnScenarios();
 
   // Lo que cambia mientras se mira (ADR 0008): contadores de las colas, recursos nuevos o
   // borrados, y si LocalStack deja de responder o vuelve.
@@ -120,16 +122,17 @@ export function LiveView() {
         nodeActions={(node) => (
           <>
             <NodeMessages node={node} executions={playback.executions} labelOf={labelOf} />
-            <ResourceActions node={node} />
+            <ResourceActions node={node} nodes={graph.nodes} own={own} locked={scenarios.busy} />
           </>
         )}
         sourceViews={{
           // Sin escenarios no hay vista: el panel enseña los recursos.
-          ...(project?.scenarios?.length
+          ...(project?.scenarios?.length || own?.list.length || own?.error
             ? {
                 scenarios: (
                   <SavedScenarioList
-                    scenarios={project.scenarios}
+                    scenarios={project?.scenarios ?? []}
+                    own={own}
                     nodes={graph.nodes}
                     run={scenarios.run}
                     busy={scenarios.busy}

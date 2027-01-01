@@ -4,6 +4,7 @@ import {
   DirListing,
   ExportResult,
   FileContent,
+  OwnScenarios,
   ProjectAnalysis,
   ProjectConfigStatus,
   ProjectInfo,
@@ -25,6 +26,8 @@ interface ProjectBridge {
   config: () => Promise<unknown>;
   saveConfig: (config: unknown) => Promise<unknown>;
   exportConfig: (overwrite: boolean) => Promise<unknown>;
+  scenarios: () => Promise<unknown>;
+  saveScenarios: (own: unknown) => Promise<unknown>;
 }
 
 interface UpdatesBridge {
@@ -92,6 +95,10 @@ export function projectApi() {
     /** Escribe `pulse.config.json` en el proyecto; con `false` no pisa uno que ya exista. */
     exportConfig: async (overwrite: boolean) =>
       ExportResult.parse(await bridge.exportConfig(overwrite)),
+    /** Los escenarios que el usuario ha guardado en Pulse para este proyecto (ADR 0020). */
+    scenarios: async () => OwnScenarios.parse(await bridge.scenarios()),
+    /** Los sustituye todos. Falla si el proyecto abierto ya es otro. */
+    saveScenarios: async (own: OwnScenarios) => OwnScenarios.parse(await bridge.saveScenarios(own)),
   };
 }
 

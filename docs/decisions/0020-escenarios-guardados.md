@@ -32,7 +32,23 @@ les reservó el campo `scenarios`.
    detiene. Como el front puede enterarse tarde de un cambio (Recargar, otro proyecto), cada paso lleva la
    conexión con la que se lanzó y el backend responde 409 si ya mira otra: un paso no acaba en otro LocalStack.
 
+9. **El usuario también guarda los suyos desde la app**, con «Guardar en un escenario…» debajo del formulario
+   de cada acción.
+   - Viven en `userData/project-scenarios/<id>.json`, aparte de la configuración, y se listan en «Tuyos». Así se
+     pueden guardar aunque el proyecto tenga su propio fichero, que no se toca (regla 4). No hay dos verdades,
+     como evita el ADR 0014: son listas que se suman, no valores que compiten.
+   - Dos canales IPC, `project:scenarios` y `project:save-scenarios`. El segundo recibe la lista entera, validada
+     con Zod, y el id opaco del proyecto: si ya se ha abierto otro, no guarda nada.
+   - Un fichero guardado que no se entiende no se sustituye: se avisa y no se guarda encima.
+   - «Copiar JSON» los lleva a `pulse.config.json`. En el navegador (`pnpm dev`), que no tiene carpeta de datos,
+     el formulario ofrece copiar el paso.
+
 ## Alternativas descartadas
+
+- **Guardarlos en `localStorage`:** la app instalada sirve la ventana desde un puerto distinto en cada arranque,
+  y con otro origen no los encontraría.
+- **Añadirlos a `pulse.config.json` desde la app:** sería una segunda escritura en el proyecto observado, y
+  reescribir un fichero hecho a mano cambia su formato.
 
 - **Ejecutarlos en el backend:** sobreviviría a cerrar la ventana, pero Pulse seguiría mandando mensajes sin
   nadie mirando, y habría que guardar y contar su estado.
@@ -45,5 +61,7 @@ les reservó el campo `scenarios`.
 - «Lanzado» no es «procesado»: un paso está hecho cuando LocalStack acepta el mensaje. Lo que pasa después se ve
   en el lienzo. Para dejar tiempo entre pasos está `waitMs`.
 - Cerrar la ventana a mitad deja el escenario a medias.
-- La vista «Escenarios» solo sale en vivo si el proyecto tiene alguno.
-- Guardarlos desde la app, sin escribir el fichero a mano, llega en otro PR.
+- La vista «Escenarios» solo sale en vivo si hay alguno, del proyecto o del usuario.
+- Los del usuario no se comparten solos: para versionarlos hay que llevarlos a `pulse.config.json`.
+- Un escenario se guarda con las esperas que tenga, pero `waitMs` y los mensajes solo se cambian en el
+  fichero o volviendo a guardar el paso.

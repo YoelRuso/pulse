@@ -11,6 +11,8 @@ cambiar la API.
 - Escenarios guardados: una secuencia de acciones con nombre en `pulse.config.json` (`scenarios`), que se
   lanza con un clic desde «Escenarios» en vivo. Se ve cómo va cada paso y se para en el primer fallo.
   `{{runId}}`, `{{uuid}}` y `{{now}}` se rellenan en cada ejecución (ADR 0020).
+- En la app de escritorio, «Guardar en un escenario…» guarda la acción que acabas de escribir en un escenario
+  tuyo, sin tocar el proyecto. Se pueden renombrar, reordenar, borrar y copiar como JSON.
 
 ### Corregido
 

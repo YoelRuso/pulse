@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { ActionRequest, type ActionKind } from './actions.js';
 import type { GraphNode } from './model.js';
+import { RecentProjectId } from './project.js';
 
 /** Más espera que esto no es un escenario: es una programación. */
 export const MAX_STEP_WAIT_MS = 60_000;
@@ -151,12 +152,17 @@ export const ScenarioAction = StepShape.superRefine((step, ctx) => {
 export type ScenarioAction = z.infer<typeof ScenarioAction>;
 
 export const SavedScenario = z.strictObject({
-  name: z.string().trim().min(1).max(80).describe('Nombre en la lista de escenarios.'),
+  name: z
+    .string()
+    .trim()
+    .min(1, { message: 'Falta el nombre del escenario' })
+    .max(80, { message: 'El nombre pasa de 80 caracteres' })
+    .describe('Nombre en la lista de escenarios.'),
   description: z.string().trim().min(1).max(300).optional().describe('Qué prueba, en una frase.'),
   steps: z
     .array(ScenarioAction)
-    .min(1)
-    .max(20)
+    .min(1, { message: 'Un escenario necesita al menos un paso' })
+    .max(20, { message: 'Un escenario tiene 20 pasos como mucho' })
     .describe('Las acciones, en orden. Si una falla, las siguientes no se lanzan.'),
 });
 export type SavedScenario = z.infer<typeof SavedScenario>;
@@ -164,10 +170,17 @@ export type SavedScenario = z.infer<typeof SavedScenario>;
 /** Los escenarios de un proyecto. El nombre los distingue, así que no se repite. */
 export const SavedScenarios = z
   .array(SavedScenario)
-  .max(50)
+  .max(50, { message: 'Como mucho 50 escenarios' })
   .refine((list) => new Set(list.map((s) => s.name)).size === list.length, {
     message: 'Hay dos escenarios con el mismo nombre',
   });
+
+/**
+ * Los escenarios que el usuario guarda en Pulse, fuera de la carpeta del proyecto. El id es el del
+ * proyecto al que pertenecen: al guardar se comprueba, para no dejarlos en otro que se haya abierto.
+ */
+export const OwnScenarios = z.object({ project: RecentProjectId, scenarios: SavedScenarios });
+export type OwnScenarios = z.infer<typeof OwnScenarios>;
 
 const TARGET_KIND: Record<ActionKind, GraphNode['kind']> = {
   'sns-publish': 'topic',

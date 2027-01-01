@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
 
-export function CopyButton({ text, className }: { text: string; className?: string }) {
+export function CopyButton({
+  text,
+  className,
+  label = 'Copiar',
+}: {
+  text: string;
+  className?: string;
+  label?: string;
+}) {
   const [copied, setCopied] = useState(false);
   // La API del portapapeles solo existe en contextos seguros (https, localhost, Electron).
   const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
@@ -27,7 +35,7 @@ export function CopyButton({ text, className }: { text: string; className?: stri
         'absolute top-2 right-2 rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-semibold text-soft hover:text-ink'
       }
     >
-      <span aria-live="polite">{copied ? 'Copiado' : 'Copiar'}</span>
+      <span aria-live="polite">{copied ? 'Copiado' : label}</span>
     </button>
   );
 }

@@ -4,6 +4,7 @@
 // pantalla de inicio le llegan con un id opaco (`recent.ts`).
 import type { ProjectLoad } from '@pulse/server';
 import {
+  OwnScenarios,
   ProjectAnalysis,
   ProjectConfig,
   RecentProjectId,
@@ -22,10 +23,12 @@ import {
   describeRecent,
   loadRecent,
   migrateRemembered,
+  recentId,
   recentReducers,
   saveRecent,
   type RecentEntry,
 } from './recent.js';
+import { StoredScenarios } from './scenarios.js';
 import { exportConfig, StoredConfigs } from './stored.js';
 
 export const PROJECT_CHANNELS = {
@@ -41,6 +44,8 @@ export const PROJECT_CHANNELS = {
   config: 'project:config',
   saveConfig: 'project:save-config',
   exportConfig: 'project:export-config',
+  scenarios: 'project:scenarios',
+  saveScenarios: 'project:save-scenarios',
 } as const;
 
 export interface ProjectIpcOptions {
@@ -50,6 +55,8 @@ export interface ProjectIpcOptions {
   recentFile: string;
   /** Carpeta de las configuraciones que guarda el asistente, una por proyecto (ADR 0014). */
   configsDir: string;
+  /** Carpeta de los escenarios que guarda el usuario, un fichero por proyecto (ADR 0020). */
+  scenariosDir: string;
   /** El archivo de versiones anteriores, con solo el último proyecto: se migra a la lista. */
   legacyRememberFile?: string | undefined;
   /** Proyecto fijo para las pruebas E2E (solo sin empaquetar), sin pasar por el diálogo. */
@@ -62,6 +69,7 @@ export function registerProjectIpc({
   appOrigin,
   recentFile,
   configsDir,
+  scenariosDir,
   legacyRememberFile,
   initialProject,
   onConfig,
@@ -69,6 +77,7 @@ export function registerProjectIpc({
   let project: ProjectAccess | null = null;
   let recent: RecentEntry[] = [];
   const stored = new StoredConfigs(configsDir);
+  const ownScenarios = new StoredScenarios(scenariosDir);
   /** Lo último leído: el asistente lo consulta sin volver al disco. */
   let loaded: SourcedLoad | null = null;
 
@@ -191,6 +200,21 @@ export function registerProjectIpc({
     const result = await exportConfig(open, config, z.boolean().parse(overwrite));
     if (result === 'written') await applyConfig();
     return result;
+  });
+
+  // Los escenarios del usuario para este proyecto (ADR 0020). Viven en Pulse, nunca en la carpeta.
+  const ownOf = async (root: string): Promise<OwnScenarios> => ({
+    project: recentId(root),
+    scenarios: await ownScenarios.read(root),
+  });
+  handle(PROJECT_CHANNELS.scenarios, async () => ownOf((await current()).root));
+
+  handle(PROJECT_CHANNELS.saveScenarios, async (_event, own: unknown) => {
+    const { root } = await current();
+    const valid = OwnScenarios.parse(own);
+    if (valid.project !== recentId(root)) throw new Error('Son de otro proyecto');
+    await ownScenarios.write(root, valid.scenarios);
+    return ownOf(root);
   });
 
   handle(PROJECT_CHANNELS.list, async (_event, dir: unknown) => {

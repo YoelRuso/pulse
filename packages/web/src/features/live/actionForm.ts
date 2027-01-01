@@ -122,37 +122,36 @@ export type Built = { ok: true; request: ActionRequest } | { ok: false; message:
 
 const v = (values: Values, name: string) => values[name] ?? '';
 
-/** La petición del formulario, validada con el mismo esquema que usa el backend. */
-export function buildAction(spec: FormSpec, target: string, values: Values): Built {
-  let candidate: Record<string, unknown>;
+/** Los datos de la acción tal como están en el formulario, sin validar. */
+export function formFields(spec: FormSpec, values: Values): Record<string, unknown> {
   switch (spec.action) {
     case 'sns-publish':
     case 'sqs-send': {
       const groupId = v(values, 'groupId').trim();
-      candidate = { body: v(values, 'body'), ...(groupId === '' ? {} : { groupId }) };
-      break;
+      return { body: v(values, 'body'), ...(groupId === '' ? {} : { groupId }) };
     }
     case 'lambda-invoke':
-      candidate = { payload: v(values, 'payload') };
-      break;
+      return { payload: v(values, 'payload') };
     case 'events-put':
-      candidate = {
+      return {
         source: v(values, 'source').trim(),
         detailType: v(values, 'detailType'),
         detail: v(values, 'detail'),
       };
-      break;
-    case 's3-put': {
-      const body = v(values, 'body');
-      candidate = {
-        key: v(values, 'key'),
-        body,
-        contentType: bodyKind(body) === 'json' ? 'application/json' : 'text/plain',
-      };
-      break;
-    }
+    case 's3-put':
+      return { key: v(values, 'key'), body: v(values, 'body') };
   }
-  const parsed = ActionRequest.safeParse({ action: spec.action, target, ...candidate });
+}
+
+/** La petición del formulario, validada con el mismo esquema que usa el backend. */
+export function buildAction(spec: FormSpec, target: string, values: Values): Built {
+  const contentType = bodyKind(v(values, 'body')) === 'json' ? 'application/json' : 'text/plain';
+  const parsed = ActionRequest.safeParse({
+    action: spec.action,
+    target,
+    ...formFields(spec, values),
+    ...(spec.action === 's3-put' ? { contentType } : {}),
+  });
   return parsed.success
     ? { ok: true, request: parsed.data }
     : { ok: false, message: parsed.error.issues[0]?.message ?? 'Acción no válida' };

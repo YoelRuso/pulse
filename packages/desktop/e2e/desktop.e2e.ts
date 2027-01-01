@@ -179,6 +179,78 @@ test('abrir y cerrar archivos con una ejecución a la vista no rompe el lienzo',
   }
 });
 
+test('guarda una acción en un escenario, lo cambia, lo lanza y lo borra', async () => {
+  const page = await app.firstWindow();
+  const queue = 'arn:aws:sqs:us-east-1:000000000000:envios-q';
+  const sent: { target: string; body: string }[] = [];
+  // Sin LocalStack, como en la CI: el backend se simula y lo que se prueba es el guardado.
+  const routes: Record<string, unknown> = {
+    '**/api/topology': {
+      graph: { nodes: [{ id: queue, kind: 'queue', label: 'envios-q' }], edges: [] },
+      issues: [],
+      discoveredAt: '2027-01-01T10:00:00.000Z',
+    },
+    '**/api/spies': { enabled: false, spied: 0 },
+    '**/api/queues/messages?**': { queue, total: 0, messages: [] },
+  };
+  for (const [url, json] of Object.entries(routes))
+    await page.route(url, (route) => route.fulfill({ json }));
+  await page.route('**/api/events', (route) => route.fulfill({ status: 204 }));
+  await page.route('**/api/actions/run', (route) => {
+    sent.push(route.request().postDataJSON() as (typeof sent)[number]);
+    return route.fulfill({ json: { id: 'm-1' } });
+  });
+  const sources = page.getByRole('group', { name: 'Origen de los datos' });
+  await sources.getByRole('button', { name: 'En vivo' }).click();
+  await page.getByRole('group', { name: 'Cola SQS envios-q' }).click();
+
+  // Sin escenarios no hay vista; aparece al guardar el primero.
+  const view = page
+    .getByRole('navigation', { name: 'Herramientas' })
+    .getByRole('button', { name: 'Escenarios' });
+  await expect(view).toHaveCount(0);
+  const project = page.getByRole('complementary', { name: 'Panel del proyecto' });
+  const save = project.getByRole('form', { name: 'Guardar en un escenario' });
+  await project.getByRole('textbox', { name: 'Mensaje' }).fill('{"id": "{{runId}}"}');
+  await project.getByRole('button', { name: 'Guardar en un escenario…' }).click();
+  await save.getByLabel('Nombre').fill('Envío');
+  await save.getByRole('button', { name: 'Crear escenario' }).click();
+  await expect(project.getByText('Guardado en «Envío».')).toBeVisible();
+
+  await project.getByRole('textbox', { name: 'Mensaje' }).fill('segundo');
+  await project.getByRole('button', { name: 'Guardar en un escenario…' }).click();
+  await expect(save.getByLabel('Escenario')).toHaveValue('Envío');
+  await save.getByRole('button', { name: 'Añadir paso' }).click();
+
+  const panel = page.getByRole('region', { name: 'Escenarios' });
+  if (!(await panel.isVisible())) await view.click();
+  await panel.getByRole('button', { name: 'Editar Envío' }).click();
+  await panel.getByLabel('Nombre').fill('Envío doble');
+  await panel.getByRole('button', { name: 'Renombrar' }).click();
+  await panel.getByRole('button', { name: 'Bajar el paso 1' }).click();
+  await expect(panel.getByRole('button', { name: 'Subir el paso 2' })).toBeEnabled();
+  await panel.getByRole('button', { name: 'Listo' }).click();
+
+  // Está guardado de verdad: al recargar la ventana sigue ahí, y no en la carpeta del proyecto.
+  await page.reload();
+  const card = panel.getByRole('listitem', { name: 'Envío doble' });
+  await card.getByRole('button', { name: 'Lanzar Envío doble' }).click();
+  await expect(card.getByRole('status')).toHaveText('Lanzado entero.');
+  expect(sent.map((s) => s.target)).toEqual([queue, queue]);
+  expect(sent[0]!.body).toBe('segundo');
+  expect(sent[1]!.body).toMatch(/^\{"id":"[0-9a-f-]{36}"\}$/);
+  await expect(access(path.join(base, 'urbanmove-demo', 'pulse.config.json'))).rejects.toThrow();
+
+  await panel.getByRole('button', { name: 'Editar Envío doble' }).click();
+  // Un doble clic solo pregunta: no borra.
+  await panel.getByRole('button', { name: 'Borrar' }).dblclick();
+  await panel.getByRole('button', { name: '¿Borrar del todo?' }).click();
+  await expect(view).toHaveCount(0);
+
+  await page.unrouteAll();
+  await sources.getByRole('button', { name: 'Simulación' }).click();
+});
+
 test('en Windows la cabecera hace de barra de título, sin la franja del sistema', async () => {
   test.skip(process.platform !== 'win32', 'La barra de título propia solo existe en Windows');
   const page = await app.firstWindow();
