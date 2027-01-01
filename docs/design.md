@@ -277,7 +277,7 @@ navegador (React + React Flow)  ⇄       SSE       ⇄  backend  ⇄  LocalStac
 
 ## 8. Plan por niveles
 
-Estado en la versión 0.11.0 (ver [CHANGELOG.md](../CHANGELOG.md)):
+Estado en la versión 0.12.0 (ver [CHANGELOG.md](../CHANGELOG.md)):
 
 1. **Simulación** (hecho): lienzo, escenarios desde ficheros, animación, panel de detalle y
    registro. Reproduce la maqueta.
