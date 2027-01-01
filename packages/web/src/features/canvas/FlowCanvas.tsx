@@ -296,6 +296,7 @@ function toNodes(
         note: g.note,
         section: g.parent !== null,
         zone: g.zone,
+        labelLeft: g.labelLeft,
         onFold: g.parent === null && !g.zone && onFold ? () => onFold(g.id) : undefined,
         margin: (() => {
           const min = g.zone ? ZONE_PADDING : g.parent === null ? MIN_MARGIN : MIN_SECTION_MARGIN;

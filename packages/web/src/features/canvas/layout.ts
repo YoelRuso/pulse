@@ -33,6 +33,8 @@ export interface GroupBox {
   folded?: boolean | undefined;
   /** Zona de «Por eventos»: su nombre va sobre el borde y no se pliega. */
   zone?: boolean | undefined;
+  /** Dónde empieza el nombre de una zona, para que no lo tache la flecha de su primera columna. */
+  labelLeft?: number | undefined;
   x: number;
   y: number;
   width: number;

@@ -44,6 +44,9 @@ alrededor. Un servicio no habla con otro: publica en el bus o escucha de él.
      nadie conocido van en columnas libres, con el borde discontinuo.
    - Lo de fuera no cambia de columna al desplegarlo: solo se aparta lo de debajo. Los nombres de los
      tópicos ocupan un hueco que el marco abre a la izquierda.
+   - Quien lee muchas colas tiene una columna más ancha, también con el bus plegado, para que sus líneas
+     bajen separadas. La de la cola más lejana va por fuera: así ninguna corta a las demás. Si además publica,
+     su flecha las rodea por fuera.
    - Cada flecha lleva el color de su tópico; de la cola a quien la lee, ámbar; hacia una DLQ, rojo.
    - Casi todas las rutas salen de la colocación. Las raras (una Lambda que manda sus fallos a una DLQ,
      una segunda lectora) las hace el trazador, que cuenta esas rutas como carriles usados.
@@ -61,7 +64,7 @@ alrededor. Un servicio no habla con otro: publica en el bus o escucha de él.
 
 - Plegado, las conexiones se leen de un vistazo, a cambio de no ver por qué tópico y qué cola pasa cada
   evento. Eso se ve al desplegarlo.
-- Los colores de los tópicos son seis: con más, se repiten.
+- Los colores de los tópicos son once: con más, se repiten.
 - En vivo, LocalStack no dice quién publica en un tópico. Esas flechas salen de `pulse.config.json`: sin
   él solo se ve quién escucha.
 - Con muchos servicios el mapa se ensancha: hay una columna por cada uno que toca el bus.

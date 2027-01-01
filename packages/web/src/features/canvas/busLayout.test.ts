@@ -1,7 +1,7 @@
 import type { Graph, GraphNode } from '@pulse/shared';
 import { describe, expect, it } from 'vitest';
 import urbanmove from '../simulation/fixtures/urbanmove.json' with { type: 'json' };
-import { litReach, TOPIC_COLORS } from './busLayout.js';
+import { columnRooms, DLQ_COLOR, litReach, QUEUE_COLOR, TOPIC_COLORS } from './busLayout.js';
 import { canvasRouting, type CanvasRect } from './canvasRoutes.js';
 import type { Route } from './edgePath.js';
 import { eventLayout } from './eventLayout.js';
@@ -80,6 +80,36 @@ const ORPHANS = graphOf(
   [['s', 't'], ...Array.from({ length: 14 }, (_, i): [string, string] => ['t', `q${i}`])],
 );
 
+/** Como la ingesta de UrbanMove: una función que lee una cola de cada tópico. */
+const INGEST = (() => {
+  const ids = Array.from({ length: 9 }, (_, i) => i);
+  return graphOf(
+    [
+      node('ingesta', 'lambda', 'Datos'),
+      node('vecino', 'container', 'Datos'),
+      ...ids.flatMap((i) => [
+        node(`t${i}`, 'topic'),
+        node(`q${i}`, 'queue'),
+        node(`q${i}-dlq`, 'queue'),
+      ]),
+      node('v1', 'queue'),
+      node('v2', 'queue'),
+    ],
+    [
+      ...ids.flatMap((i): [string, string][] => [
+        [`t${i}`, `q${i}`],
+        [`q${i}`, 'ingesta'],
+        [`q${i}`, `q${i}-dlq`],
+      ]),
+      ['vecino', 't0'],
+      ['t1', 'v1'],
+      ['t2', 'v2'],
+      ['v1', 'vecino'],
+      ['v2', 'vecino'],
+    ],
+  );
+})();
+
 interface Rect {
   x: number;
   y: number;
@@ -124,6 +154,7 @@ describe.each([
   ['UrbanMove', urbanmove.graph as Graph],
   ['varias colas por servicio', DENSE],
   ['colas sin lector', ORPHANS],
+  ['una cola de cada tópico para la misma función', INGEST],
 ])('bus desplegado con %s', (_name, graph) => {
   const layout = eventLayout(graph, false);
   const bus = layout.bus!;
@@ -185,6 +216,150 @@ describe.each([
       expect(routes[e.id], e.id).toBeDefined();
       const touches = bus.items[e.source] ?? bus.items[e.target];
       expect(bus.tints[e.id] !== undefined, e.id).toBe(touches !== undefined);
+    }
+  });
+});
+
+describe('quien lee una cola de cada tópico', () => {
+  const layout = eventLayout(INGEST, false);
+  const bus = layout.bus!;
+  const into = Object.entries(bus.fixed.routes).filter(([id]) => /^t\d>q\d$/.test(id));
+
+  it('sus líneas bajan separadas y ninguna corta a otra al entrar en su cola', () => {
+    const xs = into.map(([, route]) => route[1]!.x).sort((a, b) => a - b);
+    expect(xs).toHaveLength(9);
+    xs.slice(1).forEach((x, i) => expect(x - xs[i]!).toBeGreaterThanOrEqual(12));
+    for (const [id, route] of into) {
+      const [, , turn, end] = route;
+      if (!end) continue;
+      for (const [other, down] of into) {
+        if (other === id) continue;
+        const [from, to] = [down[1]!, down[2]!];
+        const crosses =
+          from.x > turn!.x &&
+          from.x < end.x &&
+          turn!.y > Math.min(from.y, to.y) &&
+          turn!.y < Math.max(from.y, to.y);
+        expect(crosses, `${id} corta ${other}`).toBe(false);
+      }
+    }
+  });
+
+  it('las que van de las colas a la función tampoco se juntan', () => {
+    const reads = Object.entries(bus.fixed.routes).filter(([id]) => /^q\d>ingesta$/.test(id));
+    const gaps = (xs: number[]) =>
+      xs.sort((a, b) => a - b).flatMap((x, i, all) => (i === 0 ? [] : [x - all[i - 1]!]));
+    expect(Math.min(...gaps(reads.map(([, r]) => r.at(-1)!.x)))).toBeGreaterThanOrEqual(12);
+    const aisles = reads.filter(([, r]) => r.length > 2).map(([, r]) => r[1]!.x);
+    expect(aisles).toHaveLength(8);
+    expect(Math.min(...gaps(aisles))).toBeGreaterThanOrEqual(9);
+  });
+
+  it('cada tópico tiene su color, y ninguno es el de otra cosa', () => {
+    expect(new Set(bus.lanes.map((l) => l.color)).size).toBe(9);
+    expect(new Set([...TOPIC_COLORS, QUEUE_COLOR, DLQ_COLOR, '#8b95a3']).size).toBe(
+      TOPIC_COLORS.length + 3,
+    );
+  });
+
+  it('la flecha del bus plegado no tacha el nombre de su zona', () => {
+    const { groups, positions } = eventLayout(INGEST, true);
+    const zone = groups.find((g) => g.label === 'Datos')!;
+    const first = Math.min(positions['ingesta']!.x, positions['vecino']!.x);
+    expect(zone.x + zone.labelLeft!).toBeGreaterThan(first + NODE_WIDTH / 2 + 22);
+  });
+
+  it('solo se ensancha la columna que lo necesita', () => {
+    const rooms = columnRooms(INGEST, new Set(['ingesta', 'vecino']), 258);
+    expect(rooms.get('ingesta')!.left).toBeGreaterThan(80);
+    expect(rooms.has('vecino')).toBe(false);
+  });
+});
+
+/** Lectores de nueve colas, juntos en una zona, que también publican, escuchan o comparten cola. */
+const readers = (count: number, extra: [string, string][] = []) => {
+  const nine = Array.from({ length: 9 }, (_, i) => i);
+  const names = ['a', 'b', 'c'].slice(0, count);
+  return graphOf(
+    [
+      node('otro', 'container', 'Otra'),
+      ...names.map((id) => node(id, 'lambda', 'Datos')),
+      ...nine.map((i) => node(`t${i}`, 'topic')),
+      ...names.flatMap((id) => nine.map((i) => node(`${id}q${i}`, 'queue'))),
+    ],
+    [
+      ['otro', 't0'],
+      ...names.flatMap((id) =>
+        nine.flatMap((i): [string, string][] => [
+          [`t${i}`, `${id}q${i}`],
+          [`${id}q${i}`, id],
+        ]),
+      ),
+      ...extra,
+    ],
+  );
+};
+
+describe.each([
+  [
+    'uno que además publica',
+    readers(1, [
+      ['a', 't0'],
+      ['a', 't4'],
+    ]),
+  ],
+  ['uno que además escucha sin cola', readers(1, [['t3', 'a']])],
+  [
+    'uno con dos tópicos en la misma cola',
+    readers(1, [
+      ['t5', 'aq0'],
+      ['t7', 'aq4'],
+    ]),
+  ],
+  ['dos juntos', readers(2)],
+  [
+    'tres juntos que publican y escuchan',
+    readers(3, [
+      ['a', 't1'],
+      ['b', 't2'],
+      ['t6', 'b'],
+      ['c', 't8'],
+    ]),
+  ],
+])('lectores de muchas colas: %s', (_name, graph) => {
+  // Con la zona a cada lado del bus.
+  const flipped: Graph = { ...graph, nodes: [...graph.nodes].reverse() };
+  it.each([graph, flipped])('nada se junta, se corta ni se sale del marco', (g) => {
+    const bus = eventLayout(g, false).bus!;
+    const topics = new Set(bus.lanes.map((l) => l.id));
+    const all = Object.entries(bus.fixed.routes).map(([id, route]) => ({
+      id,
+      // El tramo por la línea de su tópico no cuenta: cruzarlo es lo normal en el plano.
+      parts: segments(topics.has(id.split('>')[0]!) ? route.slice(1) : route),
+    }));
+    for (const [i, a] of all.entries()) {
+      for (const s of a.parts) {
+        expect(s.x, a.id).toBeGreaterThan(bus.x);
+        expect(s.x + s.width, a.id).toBeLessThan(bus.x + bus.width);
+      }
+      for (const b of all.slice(i + 1)) {
+        for (const s of a.parts) {
+          for (const t of b.parts) {
+            const name = `${a.id} y ${b.id}`;
+            if (s.height > 0 && t.height > 0) {
+              if (s.y + s.height <= t.y || t.y + t.height <= s.y) continue;
+              expect(Math.abs(s.x - t.x), name).toBeGreaterThanOrEqual(6);
+            } else {
+              const crossed =
+                s.x < t.x + t.width &&
+                t.x < s.x + s.width &&
+                s.y < t.y + t.height &&
+                t.y < s.y + s.height;
+              expect(crossed, name).toBe(false);
+            }
+          }
+        }
+      }
     }
   });
 });
