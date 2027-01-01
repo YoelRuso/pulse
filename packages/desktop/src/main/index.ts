@@ -4,6 +4,7 @@ import { buildApp, loadConfig, ProjectState } from '@pulse/server';
 import { app, BrowserWindow, dialog, session, shell } from 'electron';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { listenOnRememberedPort } from './port.js';
 import { registerProjectIpc } from './project/ipc.js';
 import { closeWithin, QUIT_TIMEOUT_MS } from './quit.js';
 import { ALLOWED_PERMISSIONS, isAllowedNavigation, isExternalLink } from './security.js';
@@ -51,10 +52,13 @@ async function startBackend(): Promise<string> {
     return DEV_URL;
   }
 
-  // Puerto libre aleatorio: no choca con `pnpm dev` ni con otra copia de Pulse.
-  server = buildApp(config, { staticDir: staticDir(), logLevel: 'warn', project });
-  await server.listen({ port: 0, host: '127.0.0.1' });
-  const address = server.server.address();
+  // El mismo puerto en cada arranque, para que la ventana conserve sus preferencias (ADR 0021).
+  const backend = buildApp(config, { staticDir: staticDir(), logLevel: 'warn', project });
+  server = backend;
+  await listenOnRememberedPort(path.join(app.getPath('userData'), 'port.json'), (port) =>
+    backend.listen({ port, host: '127.0.0.1' }),
+  );
+  const address = backend.server.address();
   if (!address || typeof address === 'string') throw new Error('El backend no tiene puerto');
   return `http://127.0.0.1:${address.port}`;
 }
@@ -148,7 +152,10 @@ async function loadWithRetry(win: BrowserWindow, url: string) {
 // La versión sin empaquetar (desarrollo y E2E) usa su propia carpeta de datos: si no, el bloqueo
 // de instancia única la cerraría al arrancar con la Pulse instalada abierta, y las dos
 // compartirían preferencias y proyecto recordado.
-if (!app.isPackaged) app.setPath('userData', `${app.getPath('userData')}-desarrollo`);
+// Las E2E traen la suya, para empezar siempre igual.
+if (!app.isPackaged) {
+  app.setPath('userData', process.env.PULSE_E2E_DATA || `${app.getPath('userData')}-desarrollo`);
+}
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();

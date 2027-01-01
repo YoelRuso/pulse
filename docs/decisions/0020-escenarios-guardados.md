@@ -45,8 +45,8 @@ les reservó el campo `scenarios`.
 
 ## Alternativas descartadas
 
-- **Guardarlos en `localStorage`:** la app instalada sirve la ventana desde un puerto distinto en cada arranque,
-  y con otro origen no los encontraría.
+- **Guardarlos en `localStorage`:** va por origen, y si el puerto de la app está ocupado la ventana sale de otro
+  (ADR 0021): ese día no los encontraría.
 - **Añadirlos a `pulse.config.json` desde la app:** sería una segunda escritura en el proyecto observado, y
   reescribir un fichero hecho a mano cambia su formato.
 
