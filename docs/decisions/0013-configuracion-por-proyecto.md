@@ -84,5 +84,4 @@ servir para que Pulse mire AWS real, ni para que la ventana llegue al disco por 
 - Un fichero puede hacer que el backend pida URLs de este equipo cada 5 s. Es lo que se le pide,
   pero conviene saberlo: un GET a un servicio local mal hecho podría cambiar algo en él.
 - Sin LocalStack no hay descubrimiento, y con él tampoco se ven los nodos propios.
-- `scenarios` (acciones guardadas) llegará en otro PR. Hasta entonces, un fichero que lo lleve se
-  rechaza con un aviso claro.
+- `scenarios` (acciones guardadas) llegó después, con el ADR 0020.

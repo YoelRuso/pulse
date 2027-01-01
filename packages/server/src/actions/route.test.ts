@@ -66,6 +66,25 @@ describe('POST /api/actions/run', () => {
     expect(sent).toEqual([]);
   });
 
+  it('con la conexión esperada solo actúa si es la de ahora', async () => {
+    const { sent } = start(async () => ({ id: 'm-1' }));
+    const action = { action: 'sqs-send', target: QUEUE, body: 'x' };
+    const current = { endpoint: config.endpoint, region: config.region };
+    expect((await post({ ...action, connection: current })).statusCode).toBe(200);
+    // La conexión es para comprobar: no llega a la acción.
+    expect(sent).toEqual([action]);
+    for (const connection of [
+      { ...current, endpoint: 'http://localhost:4567' },
+      { ...current, region: 'sa-east-1' },
+    ]) {
+      const res = await post({ ...action, connection });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error).toContain('ha cambiado de LocalStack');
+    }
+    expect((await post({ ...action, connection: 'otra' })).statusCode).toBe(400);
+    expect(sent).toHaveLength(1);
+  });
+
   it('no acepta un formulario: solo JSON', async () => {
     start(async () => ({ id: 'm-1' }));
     const res = await app!.inject({

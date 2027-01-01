@@ -83,6 +83,9 @@ Monorepo con pnpm workspaces:
     `actionForm.ts`), que `LiveView` pone al pie del detalle con `nodeActions`, junto a
     `NodeMessages.tsx`: los mensajes de una cola (`useQueueMessages.ts`) o los últimos que han
     llegado a un tópico, bus o Lambda (`recentMessages.ts`, puro).
+    `SavedScenarioList.tsx` es la vista «Escenarios» en vivo (ADR 0020): `scenarioRun.ts` (puro) lanza
+    los pasos uno a uno por `/api/actions/run` y `useScenarioRun.ts` lleva la ejecución en curso. El esquema,
+    los destinos y las plantillas están en `shared` (`savedScenario.ts`).
   - `src/features/workbench/`: mesa de trabajo. Contiene la barra de actividad, el panel
     izquierdo y el panel del proyecto (Detalle, Archivos, Logs). Los paneles se pliegan y se
     redimensionan con `react-resizable-panels` v4. Los atajos son Ctrl+B y Ctrl+Alt+B.

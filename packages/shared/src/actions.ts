@@ -1,6 +1,7 @@
 // Acciones que Pulse lanza contra LocalStack a petición del usuario (ADR 0009). Solo se lanzan
 // cuando alguien pulsa el botón, y solo sobre recursos que el backend encuentra en LocalStack.
 import { z } from 'zod';
+import { Connection } from './connection.js';
 
 /** Lo máximo que aceptan SNS y SQS en un mensaje: 256 KiB. */
 export const MAX_MESSAGE_BYTES = 256 * 1024;
@@ -129,6 +130,13 @@ export const ActionRequest = z.discriminatedUnion('action', [
 ]);
 export type ActionRequest = z.infer<typeof ActionRequest>;
 export type ActionKind = ActionRequest['action'];
+
+/**
+ * Va junto a la acción, en el mismo cuerpo, cuando quien la lanza lo decidió un rato antes (los pasos
+ * de un escenario, ADR 0020): si el backend ya mira otro LocalStack, no la ejecuta.
+ */
+export const ActionGuard = z.object({ connection: Connection.optional() });
+export type ActionGuard = z.infer<typeof ActionGuard>;
 
 export const ActionResult = z.object({
   /** `MessageId`, id del evento, id de la invocación o `ETag` del objeto. */

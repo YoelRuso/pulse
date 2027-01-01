@@ -1,6 +1,7 @@
 // Fuente de datos «en vivo»: la arquitectura que el backend descubre en LocalStack (ADR 0006). La
-// mesa de trabajo y el lienzo son los mismos que en la simulación. En vez de escenarios, las
-// ejecuciones que se observan en LocalStack (ADR 0010), que se animan al llegar.
+// mesa de trabajo y el lienzo son los mismos que en la simulación. En vez de recorridos de ejemplo, las
+// ejecuciones que se observan en LocalStack (ADR 0010), que se animan al llegar, y los escenarios
+// guardados del proyecto, que lanzan acciones de verdad (ADR 0020).
 import type { Connection, DiscoveryIssue, Graph, LiveEvent } from '@pulse/shared';
 import { useCallback, useEffect } from 'react';
 import { AppHeader } from '../../app/AppHeader.js';
@@ -22,6 +23,8 @@ import { useLivePlayback } from './useLivePlayback.js';
 import { useSpies } from './useSpies.js';
 import { NodeMessages } from './NodeMessages.js';
 import { ResourceActions } from './ResourceActions.js';
+import { SavedScenarioList } from './SavedScenarioList.js';
+import { useScenarioRun } from './useScenarioRun.js';
 import { useTopology } from './useTopology.js';
 
 const EMPTY_GRAPH: Graph = { nodes: [], edges: [] };
@@ -45,6 +48,8 @@ export function LiveView() {
   const spies = useSpies(key === 'sin-backend' ? null : key);
   const playback = useLivePlayback();
   const receiveExecution = playback.receive;
+  const scenarios = useScenarioRun(connection, project);
+  const stopScenario = scenarios.stop;
 
   // Lo que cambia mientras se mira (ADR 0008): contadores de las colas, recursos nuevos o
   // borrados, y si LocalStack deja de responder o vuelve.
@@ -75,11 +80,13 @@ export function LiveView() {
   // también: quien pulsa «Conectar» espera ver el estado de ahora.
   const onApply = useCallback(
     async (next: Connection) => {
+      // Antes de cambiar: el paso siguiente iría al LocalStack nuevo.
+      stopScenario();
       const result = await apply(next);
       if (result.ok && connection && sameConnection(connection, result.value)) refresh();
       return result;
     },
-    [apply, connection, refresh],
+    [apply, connection, refresh, stopScenario],
   );
   // Dos LocalStack pueden tener tópicos con el mismo ARN: los eventos de uno no son del otro.
   useEffect(() => useFlowStore.getState().forgetEvents(), [key]);
@@ -117,6 +124,21 @@ export function LiveView() {
           </>
         )}
         sourceViews={{
+          // Sin escenarios no hay vista: el panel enseña los recursos.
+          ...(project?.scenarios?.length
+            ? {
+                scenarios: (
+                  <SavedScenarioList
+                    scenarios={project.scenarios}
+                    nodes={graph.nodes}
+                    run={scenarios.run}
+                    busy={scenarios.busy}
+                    onLaunch={scenarios.launch}
+                    onStop={scenarios.stop}
+                  />
+                ),
+              }
+            : {}),
           executions: (
             <ExecutionList
               executions={playback.executions}

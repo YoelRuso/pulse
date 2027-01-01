@@ -121,6 +121,265 @@
         "required": ["source", "target"],
         "additionalProperties": false
       }
+    },
+    "scenarios": {
+      "description": "Secuencias de acciones con nombre, para lanzarlas desde Pulse (ADR 0020).",
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "description": "Nombre en la lista de escenarios."
+          },
+          "description": {
+            "description": "Qué prueba, en una frase.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "steps": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "const": "sns-publish"
+                    },
+                    "target": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024,
+                      "description": "Nombre del recurso en el lienzo, o su ARN."
+                    },
+                    "body": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "array",
+                          "items": {}
+                        }
+                      ],
+                      "description": "Texto o JSON. Admite {{runId}}, {{uuid}} y {{now}}."
+                    },
+                    "groupId": {
+                      "type": "string"
+                    },
+                    "waitMs": {
+                      "description": "Milisegundos de espera antes de este paso (60000 como mucho).",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 60000
+                    }
+                  },
+                  "required": ["action", "target", "body"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "const": "sqs-send"
+                    },
+                    "target": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024,
+                      "description": "Nombre del recurso en el lienzo, o su ARN."
+                    },
+                    "body": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "array",
+                          "items": {}
+                        }
+                      ],
+                      "description": "Texto o JSON. Admite {{runId}}, {{uuid}} y {{now}}."
+                    },
+                    "groupId": {
+                      "type": "string"
+                    },
+                    "waitMs": {
+                      "description": "Milisegundos de espera antes de este paso (60000 como mucho).",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 60000
+                    }
+                  },
+                  "required": ["action", "target", "body"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "const": "lambda-invoke"
+                    },
+                    "target": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024,
+                      "description": "Nombre del recurso en el lienzo, o su ARN."
+                    },
+                    "payload": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "array",
+                          "items": {}
+                        }
+                      ],
+                      "description": "Texto o JSON. Admite {{runId}}, {{uuid}} y {{now}}."
+                    },
+                    "waitMs": {
+                      "description": "Milisegundos de espera antes de este paso (60000 como mucho).",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 60000
+                    }
+                  },
+                  "required": ["action", "target", "payload"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "const": "events-put"
+                    },
+                    "target": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024,
+                      "description": "Nombre del recurso en el lienzo, o su ARN."
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "detailType": {
+                      "type": "string"
+                    },
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "array",
+                          "items": {}
+                        }
+                      ],
+                      "description": "Texto o JSON. Admite {{runId}}, {{uuid}} y {{now}}."
+                    },
+                    "waitMs": {
+                      "description": "Milisegundos de espera antes de este paso (60000 como mucho).",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 60000
+                    }
+                  },
+                  "required": ["action", "target", "source", "detailType", "detail"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "const": "s3-put"
+                    },
+                    "target": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1024,
+                      "description": "Nombre del recurso en el lienzo, o su ARN."
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "array",
+                          "items": {}
+                        }
+                      ],
+                      "description": "Texto o JSON. Admite {{runId}}, {{uuid}} y {{now}}."
+                    },
+                    "waitMs": {
+                      "description": "Milisegundos de espera antes de este paso (60000 como mucho).",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 60000
+                    }
+                  },
+                  "required": ["action", "target", "key", "body"],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "description": "Las acciones, en orden. Si una falla, las siguientes no se lanzan."
+          }
+        },
+        "required": ["name", "steps"],
+        "additionalProperties": false
+      }
     }
   },
   "additionalProperties": false,
