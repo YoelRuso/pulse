@@ -160,6 +160,25 @@ test('cerrar las pestañas de archivo vuelve al lienzo', async () => {
   await expect(tabs).toBeHidden();
   await expect(page.getByRole('group', { name: 'Cola SQS historial-dlq' })).toBeVisible();
 });
+
+test('abrir y cerrar archivos con una ejecución a la vista no rompe el lienzo', async () => {
+  const page = await app.firstWindow();
+  const tree = page.getByRole('tree', { name: 'Archivos de urbanmove-demo' });
+  const tabs = page.getByRole('tablist', { name: 'Lienzo y archivos abiertos' });
+  const viewport = page.locator('.react-flow__viewport');
+  // Con el lienzo oculto, el reproductor mide cero: antes se encuadraba así y todo quedaba en NaN.
+  for (let round = 0; round < 4; round++) {
+    await tree.getByRole('treeitem', { name: '.env' }).click();
+    await expect(viewport).toBeHidden();
+    // Lo que tarda el encuadre animado que ya no debe ocurrir.
+    await page.waitForTimeout(400);
+    await tabs.getByRole('tab', { name: '.env' }).focus();
+    await page.keyboard.press('Delete');
+    await expect(page.getByRole('group', { name: 'Cola SQS historial-dlq' })).toBeVisible();
+    expect(await viewport.getAttribute('style')).not.toContain('NaN');
+  }
+});
+
 test('en Windows la cabecera hace de barra de título, sin la franja del sistema', async () => {
   test.skip(process.platform !== 'win32', 'La barra de título propia solo existe en Windows');
   const page = await app.firstWindow();
