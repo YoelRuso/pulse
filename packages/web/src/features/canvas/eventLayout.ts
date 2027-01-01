@@ -3,7 +3,7 @@
 // (`eventMap.ts`) y no de las capas del grafo. Las llamadas directas las traza `canvasRoutes.ts`,
 // que rodea recursos, zonas y bus. Puro.
 import type { Graph } from '@pulse/shared';
-import { openBus, type BusNeighbour } from './busLayout.js';
+import { columnRooms, openBus, type BusNeighbour, type ColumnRoom } from './busLayout.js';
 import type { FixedRoutes } from './canvasRoutes.js';
 import { foldedEdgeId } from './collapse.js';
 import { BUS_ID, eventMap, splitSides, zoneGrid, type Link, type ZoneGrid } from './eventMap.js';
@@ -35,14 +35,14 @@ const BOTH_WAYS = 22;
  * Dónde empieza el nombre de una zona: pasada la primera columna, para que no lo tache la flecha
  * que sale de su centro.
  */
-export const ZONE_LABEL_LEFT = ZONE_PADDING.left + NODE_WIDTH / 2 + BOTH_WAYS + 8;
+const ZONE_LABEL_LEFT = ZONE_PADDING.left + NODE_WIDTH / 2 + BOTH_WAYS + 8;
 /** Lo que mide el nombre, a ojo: en 13 px, unos 8 px por letra, y la cuenta de recursos. */
 const labelWidth = (label: string) => label.length * 8 + 56;
 
-const zoneWidth = (label: string, columns: number) =>
+const zoneWidth = (label: string, columns: number, extra: number, labelLeft: number) =>
   Math.max(
-    ZONE_PADDING.left + columns * COLUMN - COLUMN_GAP + ZONE_PADDING.right,
-    ZONE_LABEL_LEFT + labelWidth(label) + ZONE_PADDING.right,
+    ZONE_PADDING.left + columns * COLUMN - COLUMN_GAP + extra + ZONE_PADDING.right,
+    labelLeft + labelWidth(label) + ZONE_PADDING.right,
   );
 
 /**
@@ -59,6 +59,23 @@ export function eventLayout(graph: Graph, folded = true): Layout {
   const grids = new Map<string, ZoneGrid>(
     map.zones.map((z) => [z.id, zoneGrid(z.members, map.touches, map.direct, calledFromOutside)]),
   );
+
+  // Quien lee muchas colas necesita una columna más ancha para sus líneas.
+  const rooms = columnRooms(graph, map.touches, COLUMN);
+  const roomsOf = new Map<string, Map<number, ColumnRoom>>(
+    [...grids].map(([zone, { cells }]) => [
+      zone,
+      new Map(
+        [...cells].flatMap(([id, { column }]) => {
+          const room = rooms.get(id);
+          return room ? [[column, room] as const] : [];
+        }),
+      ),
+    ]),
+  );
+  /** Lo que se ensanchan las columnas de una zona hasta `column`, sin contarla. */
+  const extraBefore = (zone: string, column: number) =>
+    [...roomsOf.get(zone)!].reduce((sum, [c, r]) => sum + (c < column ? r.left + r.right : 0), 0);
 
   // Las zonas a las que llama una misma aplicación suelta cuentan como unidas, y el doble: es la
   // entrada al sistema, y su llamada no debería rodear el bus.
@@ -92,7 +109,14 @@ export function eventLayout(graph: Graph, folded = true): Layout {
   const sides =
     entries(split.bottom) > entries(split.top) ? { top: split.bottom, bottom: split.top } : split;
 
-  const widthOf = (id: string) => zoneWidth(zoneById.get(id)!.label, grids.get(id)!.columns);
+  const labelLeftOf = (id: string) => ZONE_LABEL_LEFT + (roomsOf.get(id)!.get(0)?.left ?? 0);
+  const widthOf = (id: string) =>
+    zoneWidth(
+      zoneById.get(id)!.label,
+      grids.get(id)!.columns,
+      extraBefore(id, Infinity),
+      labelLeftOf(id),
+    );
   const sideWidth = (ids: readonly string[]) =>
     ids.reduce((sum, id) => sum + widthOf(id), 0) + Math.max(0, ids.length - 1) * ZONE_GAP;
   const width = Math.max(BUS_MIN_WIDTH, sideWidth(sides.top), sideWidth(sides.bottom));
@@ -109,7 +133,11 @@ export function eventLayout(graph: Graph, folded = true): Layout {
     }
   }
   const columnX = (zone: string, column: number) =>
-    zoneX.get(zone)! + ZONE_PADDING.left + column * COLUMN;
+    zoneX.get(zone)! +
+    ZONE_PADDING.left +
+    column * COLUMN +
+    extraBefore(zone, column) +
+    (roomsOf.get(zone)!.get(column)?.left ?? 0);
 
   const hasBus = map.bus.length > 0;
   const open =
@@ -123,7 +151,12 @@ export function eventLayout(graph: Graph, folded = true): Layout {
       const used = new Set<number>();
       for (const [member, { column }] of grid.cells) {
         if (!map.touches.has(member)) continue;
-        neighbours.set(member, { x: columnX(id, column), above: above.has(id) });
+        const room = rooms.get(member);
+        neighbours.set(member, {
+          x: columnX(id, column),
+          above: above.has(id),
+          ...(room ? { room } : {}),
+        });
         used.add(column);
       }
       for (let column = 0; column < grid.columns; column++) {
@@ -170,6 +203,7 @@ export function eventLayout(graph: Graph, folded = true): Layout {
         count: zone.members.length,
         parent: null,
         zone: true,
+        labelLeft: labelLeftOf(id),
         ...box,
       });
       highest = Math.min(highest, top);

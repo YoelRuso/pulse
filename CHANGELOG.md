@@ -6,6 +6,11 @@ cambiar la API.
 
 ## [Sin publicar]
 
+### Cambiado
+
+- En «Por eventos», con el bus desplegado, las líneas que van a las colas de un mismo lector ya no se juntan: bajan
+  separadas, sin cortarse, y hasta once tópicos tienen cada uno su color.
+
 ## [0.12.0] - 2027-01-01
 
 Escenarios guardados: una prueba de varios pasos, con nombre, que se lanza con un clic. Y la app de escritorio

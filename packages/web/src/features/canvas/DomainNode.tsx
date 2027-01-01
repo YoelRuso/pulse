@@ -3,7 +3,6 @@
 // cabecera dice el dominio y cuántos recursos tiene, para leer la arquitectura de un vistazo.
 import type { Node, NodeProps } from '@xyflow/react';
 import { memo } from 'react';
-import { ZONE_LABEL_LEFT } from './eventLayout.js';
 import type { Margin } from './groupBoxes.js';
 import { GROUP_LABEL_SPACE, SECTION_LABEL_SPACE } from './layout.js';
 
@@ -17,6 +16,8 @@ export type DomainNodeType = Node<
     section: boolean;
     /** Zona de «Por eventos»: el nombre va sobre el borde, para no quitar sitio a las flechas. */
     zone?: boolean | undefined;
+    /** Dónde empieza ese nombre. */
+    labelLeft?: number | undefined;
     /** Pliega la caja en una tarjeta (`collapse.ts`); solo en las cajas de primer nivel. */
     onFold?: (() => void) | undefined;
     /** Hueco entre los recursos y el borde: con él se reajusta al moverlos (`groupBoxes.ts`). */
@@ -31,7 +32,7 @@ function DomainNodeComponent({ data }: NodeProps<DomainNodeType>) {
       <div className="relative h-full w-full rounded-2xl border border-[#525c69] bg-soft/[0.035]">
         <p
           className="absolute -top-[11px] flex items-center gap-2 rounded-md bg-canvas px-2 text-[13px] leading-[22px] font-semibold whitespace-nowrap text-ink"
-          style={{ left: ZONE_LABEL_LEFT }}
+          style={{ left: data.labelLeft }}
         >
           {data.label}
           <span className="font-mono text-[10px] font-normal text-muted">{data.count}</span>

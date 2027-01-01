@@ -36,12 +36,38 @@ const TAP_GAP = 7;
 /** Entre dos tramos verticales que coinciden en altura. Si no caben, se van juntando. */
 const APART = 9;
 const TIGHTER = [APART, 6, 4, 3, 2, 1];
+/** Entre las líneas que bajan juntas a varias colas apiladas: han de distinguirse y poder seguirse. */
+const FEED_PITCH = 14;
+/** Entre las que salen de esas colas hacia quien las lee. */
+const READ_PITCH = 10;
+/** Del costado de una cola a la línea más cercana, a la izquierda y a la derecha. */
+const FEED_GAP = 10;
+const READ_GAP = 8;
+/** Entre la última línea de una columna y la primera de la siguiente. */
+const COLUMN_MARGIN = 14;
+/**
+ * Con más líneas que estas hacia las colas de detrás, las flechas del dueño no caben entre ellas y su
+ * recurso: las rodean por fuera, para no cortarlas.
+ */
+const MAX_BESIDE = 2;
 
 /**
  * Colores de los tópicos. Lejos de los que ya significan algo en el lienzo: azul en marcha, verde
- * hecho, rojo fallo, ámbar cola. Si hay más tópicos se repiten: la línea sigue llevando a su nombre.
+ * hecho, rojo fallo, ámbar cola, gris llamada directa. Si hay más tópicos se repiten: la línea sigue llevando a su nombre.
  */
-export const TOPIC_COLORS = ['#c9a2ff', '#6fd0e6', '#f59ac4', '#b9d36c', '#d9c7a3', '#8f9bff'];
+export const TOPIC_COLORS = [
+  '#c9a2ff',
+  '#6fd0e6',
+  '#f59ac4',
+  '#b9d36c',
+  '#d9c7a3',
+  '#8f9bff',
+  '#eef07a',
+  '#e05fe0',
+  '#2fb3a8',
+  '#b98560',
+  '#9a5cff',
+];
 export const QUEUE_COLOR = '#e3b341';
 export const DLQ_COLOR = '#f47067';
 
@@ -91,6 +117,14 @@ export function litReach(state: Parameters<typeof edgeDimmed>[0], lane: BusLane)
 export interface BusNeighbour {
   x: number;
   above: boolean;
+  /** Lo que su columna se ensancha a cada lado. */
+  room?: ColumnRoom;
+}
+
+/** Sitio de más, a cada lado de un recurso, para las líneas de las colas que lee. */
+export interface ColumnRoom {
+  left: number;
+  right: number;
 }
 
 /** De arriba abajo, las líneas: primero las que usan sobre todo los de arriba. Menos cruces. */
@@ -153,6 +187,70 @@ interface Stack {
   queues: string[];
 }
 
+/** Cada DLQ, con la primera cola de la que sale que no tenga ya otra: cola → DLQ. */
+function attachedDlqs(graph: Graph): Map<string, string> {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const dlqOf = new Map<string, string>();
+  const attached = new Set<string>();
+  for (const e of graph.edges) {
+    const source = byId.get(e.source);
+    const target = byId.get(e.target);
+    if (e.source === e.target || source?.kind !== 'queue' || source.dlq || !target?.dlq) continue;
+    if (dlqOf.has(e.source) || attached.has(e.target)) continue;
+    dlqOf.set(e.source, e.target);
+    attached.add(e.target);
+  }
+  return dlqOf;
+}
+
+/** Cuánto se apartan las colas del principio de la columna de quien las lee. */
+const stackInset = (onLanes: boolean, queues: number) =>
+  // Si además publica, o escucha sin cola, esa flecha pasa por la izquierda de sus colas.
+  onLanes ? (queues > 1 ? 52 : 34) : (NODE_WIDTH - QUEUE_WIDTH) / 2;
+
+/**
+ * Lo que hay que ensanchar la columna de quien lee varias colas para que sus líneas no se junten. No
+ * depende de si el bus está desplegado: así al desplegarlo nada cambia de columna.
+ */
+export function columnRooms(
+  graph: Graph,
+  touches: { has(id: string): boolean },
+  columnPitch: number,
+): Map<string, ColumnRoom> {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const isLane = (id: string) => {
+    const n = byId.get(id);
+    return n !== undefined && inBus(n) && n.kind !== 'queue';
+  };
+  const edges = graph.edges.filter((e) => e.source !== e.target);
+  const attached = new Set(attachedDlqs(graph).values());
+  const queuesOf = new Map<string, string[]>();
+  for (const n of graph.nodes) {
+    if (n.kind !== 'queue' || attached.has(n.id)) continue;
+    const owner = edges.find((e) => e.source === n.id && touches.has(e.target))?.target;
+    if (owner !== undefined) queuesOf.set(owner, [...(queuesOf.get(owner) ?? []), n.id]);
+  }
+  const rooms = new Map<string, ColumnRoom>();
+  for (const [owner, queues] of queuesOf) {
+    if (queues.length < 2) continue;
+    // La última recibe de frente; las demás, por el pasillo, donde también van las flechas del dueño.
+    const behind = new Set(queues.slice(0, -1));
+    const feeds = edges.filter((e) => isLane(e.source) && behind.has(e.target)).length;
+    const own = edges.filter(
+      (e) => (e.source === owner && isLane(e.target)) || (e.target === owner && isLane(e.source)),
+    ).length;
+    const inset = stackInset(own > 0, queues.length);
+    const beside = own > 0 && feeds <= MAX_BESIDE;
+    const left = beside ? 0 : FEED_GAP + (feeds + own - 1) * FEED_PITCH - inset;
+    const aisle = inset + QUEUE_WIDTH + READ_GAP + (behind.size - 1) * READ_PITCH;
+    const right = aisle + COLUMN_MARGIN - columnPitch;
+    if (left > 0 || right > 0) {
+      rooms.set(owner, { left: Math.max(0, left), right: Math.max(0, right) });
+    }
+  }
+  return rooms;
+}
+
 export function openBus(
   graph: Graph,
   neighbours: ReadonlyMap<string, BusNeighbour>,
@@ -175,15 +273,8 @@ export function openBus(
   );
   const isQueue = (id: string) => inside.get(id)?.kind === 'queue';
 
-  // Cada DLQ, con la primera cola de la que sale que no tenga ya otra.
-  const dlqOf = new Map<string, string>();
-  const attached = new Set<string>();
-  for (const e of edges) {
-    if (!isQueue(e.source) || byId.get(e.source)!.dlq || !byId.get(e.target)!.dlq) continue;
-    if (dlqOf.has(e.source) || attached.has(e.target)) continue;
-    dlqOf.set(e.source, e.target);
-    attached.add(e.target);
-  }
+  const dlqOf = attachedDlqs(graph);
+  const attached = new Set(dlqOf.values());
 
   // Las colas, en la columna de quien las lee.
   // Quien tiene flechas con las líneas: necesita sitio junto a sus colas para que pasen.
@@ -222,9 +313,7 @@ export function openBus(
     stacks.set(owner, stack);
   }
   for (const s of [...stacks.values(), ...senders.values()]) {
-    // Si además publica, o escucha sin cola, sus colas se apartan: esa flecha pasa por la izquierda.
-    const room = (NODE_WIDTH - QUEUE_WIDTH) / 2;
-    s.x = s.columnX + (onLanes.has(s.owner ?? '') ? (s.queues.length > 1 ? 52 : 34) : room);
+    s.x = s.columnX + stackInset(onLanes.has(s.owner ?? ''), s.queues.length);
   }
   const orphanStacks = placeOrphans(orphans, freeColumns, contentWidth, columnPitch, (queue) =>
     edges
@@ -365,28 +454,75 @@ export function openBus(
     return { range, centre: stack.queues.length > 1 ? n.x + 12 : n.x + 17, step: APART };
   };
 
+  /** Las líneas que van a las colas de detrás de una columna. */
+  const feedsOf = (s: Stack) => {
+    const behind = new Set(s.queues.slice(0, -1));
+    return edges.filter((e) => behind.has(e.target) && lanes.has(e.source)).length;
+  };
+  /**
+   * La flecha de un recurso con una línea, del recurso a ella. Recta; pero si entre medias bajan muchas
+   * líneas a sus colas, sale del recurso, las rodea por fuera del bus y entra por la izquierda de todas.
+   */
+  const around = new Map<string, number>();
+  const ownRoute = (id: string, n: BusNeighbour, wanted: number, laneY: number): Point[] => {
+    const { range } = passage(id, n);
+    const y = edgeOf(n);
+    const stack = stacks.get(id);
+    const feeds = stack ? feedsOf(stack) : 0;
+    if (!stack || feeds <= MAX_BESIDE) {
+      const x = verticals.take(wanted, range, y, laneY);
+      return [
+        { x, y },
+        { x, y: laneY },
+      ];
+    }
+    const own = edges.filter(
+      (e) => (e.source === id && lanes.has(e.target)) || (e.target === id && lanes.has(e.source)),
+    ).length;
+    const i = around.get(id) ?? 0;
+    around.set(id, i + 1);
+    // La que sale más a la derecha gira más cerca del bus: así tampoco se cortan entre ellas.
+    const step = Math.min(READ_PITCH, (reach[n.above ? 'above' : 'below'] - 32) / own);
+    const away = 16 + step * (own - 1 - i);
+    const turn = n.above ? -away : height + away;
+    const exit = verticals.take(n.x + 12 + i * APART, range, y, turn);
+    const outermost = stack.x - FEED_GAP - (feeds - 1) * FEED_PITCH;
+    const last = outermost - own * FEED_PITCH;
+    const x = verticals.take(
+      outermost - (own - i) * FEED_PITCH,
+      [last, outermost - FEED_PITCH],
+      turn,
+      laneY,
+    );
+    return [
+      { x: exit, y },
+      { x: exit, y: turn },
+      { x, y: turn },
+      { x, y: laneY },
+    ];
+  };
+
   // Publicar: del recurso a la línea.
   for (const [id, n] of neighbours) {
     const own = edges
       .filter((e) => e.source === id && lanes.has(e.target))
       .sort((a, b) => lanes.get(a.target)!.y - lanes.get(b.target)!.y);
-    const { range, centre, step } = passage(id, n);
+    const { centre, step } = passage(id, n);
     own.forEach((e, i) => {
       const lane = lanes.get(e.target)!;
-      const y = edgeOf(n);
-      const x = verticals.take(centre + spread(i, own.length, step), range, y, lane.y);
       const side: Side = n.above ? 'bottom' : 'top';
-      const route = [
-        { x, y },
-        { x, y: lane.y + (n.above ? -TAP_GAP : TAP_GAP) },
-      ];
-      put(e.id, route, side, 'right', { from: x - n.x - NODE_WIDTH / 2 });
-      tap(lane, x, e);
+      const end = lane.y + (n.above ? -TAP_GAP : TAP_GAP);
+      const route = ownRoute(id, n, centre + spread(i, own.length, step), end);
+      put(e.id, route, side, 'right', { from: route[0]!.x - n.x - NODE_WIDTH / 2 });
+      tap(lane, route.at(-1)!.x, e);
     });
   }
 
   // De la línea a la cola.
   for (const s of allStacks) {
+    const feeds = feedsOf(s);
+    // La cola más lejana de las líneas, por fuera: así ninguna corta a las demás al girar hacia su cola.
+    let outer = feeds;
     s.queues.forEach((queue, i) => {
       const item = items[queue]!;
       const feeding = edges
@@ -411,8 +547,13 @@ export function openBus(
           return;
         }
         // Las de detrás: por el pasillo de la izquierda, y entra de lado.
-        const y = item.y + ITEM_HEIGHT / 2 + spread(k, feeding.length, 8);
-        const x = verticals.take(s.x - 10, [s.x - 28, s.x - 10], y, lane.y);
+        // La de fuera entra por el lado más lejano de las líneas.
+        const entry = s.above ? k : feeding.length - 1 - k;
+        const y = item.y + ITEM_HEIGHT / 2 + spread(entry, feeding.length, 8);
+        const nearest = s.x - FEED_GAP;
+        const furthest = nearest - Math.max(18, (feeds - 1) * FEED_PITCH);
+        outer -= 1;
+        const x = verticals.take(nearest - outer * FEED_PITCH, [furthest, nearest], y, lane.y);
         put(e.id, [start, { x, y: lane.y }, { x, y }, { x: s.x, y }], 'right', 'left', {
           to: y - item.y - ITEM_HEIGHT / 2,
         });
@@ -442,25 +583,29 @@ export function openBus(
       if (read) {
         const y = edgeOf(n);
         const near: Side = s.above ? 'bottom' : 'top';
-        const middle = s.x + QUEUE_WIDTH / 2;
         const max = n.x + NODE_WIDTH - 8;
         // Las llegadas y los giros se reparten lo que hay: con muchas colas, más juntos.
         const others = Math.max(1, s.queues.length - 1);
-        const x = middle + Math.min(18, (max - middle) / others) * i;
-        const turnStep = Math.min(8, (reach[s.above ? 'above' : 'below'] - 32) / others);
+        const first = Math.max(s.x + 10, Math.min(s.x + QUEUE_WIDTH / 2, max - 16 * others));
+        const x = first + Math.min(18, (max - first) / others) * i;
+        const turnStep = Math.min(READ_PITCH, (reach[s.above ? 'above' : 'below'] - 32) / others);
         const ends = { to: x - n.x - NODE_WIDTH / 2 };
         if (i === 0) {
           const from = { x, y: s.above ? item.y : item.y + ITEM_HEIGHT };
-          put(read.id, [from, { x, y }], s.above ? 'top' : 'bottom', near, ends);
+          put(read.id, [from, { x, y }], s.above ? 'top' : 'bottom', near, {
+            ...ends,
+            from: x - s.x - QUEUE_WIDTH / 2,
+          });
         } else {
           // Por el pasillo de la derecha hasta salir del bus, y de ahí a quien la lee.
           const turn = s.above ? -16 - turnStep * (i - 1) : height + 16 + turnStep * (i - 1);
           const from = { x: s.x + QUEUE_WIDTH, y: item.y + ITEM_HEIGHT / 2 };
           // Sin llegar a las colas de la columna de al lado.
-          const side = s.x + QUEUE_WIDTH + 8;
+          const side = s.x + QUEUE_WIDTH + READ_GAP;
+          const end = s.columnX + columnPitch + (n.room?.right ?? 0) - COLUMN_MARGIN / 2;
           const aisle = verticals.take(
-            side + 7 * (i - 1),
-            [side, Math.max(side, s.columnX + columnPitch + 8)],
+            side + READ_PITCH * (i - 1),
+            [side, Math.max(side, end)],
             from.y,
             turn,
           );
@@ -512,16 +657,19 @@ export function openBus(
     // Un recurso suscrito sin cola.
     const n = neighbours.get(e.target);
     if (!n) continue;
-    const y = edgeOf(n);
-    const { range, centre } = passage(e.target, n);
-    const x = verticals.take(centre, range, y, from.y);
-    put(e.id, [start, { x, y: from.y }, { x, y }], 'right', n.above ? 'bottom' : 'top', {
-      to: x - n.x - NODE_WIDTH / 2,
+    const path = ownRoute(e.target, n, passage(e.target, n).centre, from.y).reverse();
+    put(e.id, [start, ...path], 'right', n.above ? 'bottom' : 'top', {
+      to: path.at(-1)!.x - n.x - NODE_WIDTH / 2,
     });
-    tap(from, x, e);
+    tap(from, path[0]!.x, e);
   }
 
-  const right = Math.max(contentWidth, ...Object.values(items).map((i) => i.x + i.width + PADDING));
+  // También cuentan las líneas: las de la última columna pueden pasar del borde de su zona.
+  const right = Math.max(
+    contentWidth,
+    ...Object.values(items).map((i) => i.x + i.width + PADDING),
+    ...Object.values(fixed.routes).flatMap((route) => route.map((p) => p.x + PADDING)),
+  );
   return {
     x: -gutter,
     width: right + gutter,
