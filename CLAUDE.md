@@ -110,8 +110,8 @@ Monorepo con pnpm workspaces:
   - `src/app/`: piezas de la página (cabecera).
   - `e2e/`: pruebas de extremo a extremo con Playwright (`*.e2e.ts`).
 - `packages/desktop`: app de escritorio con Electron (ADR 0004). El proceso principal
-  (`src/main/`) arranca el backend dentro, en `127.0.0.1` y con puerto aleatorio, y abre la
-  ventana. El preload (`src/preload/`) solo expone `window.pulse`. La política de navegación está
+  (`src/main/`) arranca el backend dentro, en `127.0.0.1` y en un puerto que se recuerda entre arranques
+  (`port.ts`, ADR 0021: las preferencias de la ventana van por origen), y abre la ventana. El preload (`src/preload/`) solo expone `window.pulse`. La política de navegación está
   en `security.ts`. Los E2E (`e2e/`) lanzan la app compilada.
   - `src/main/project/`: lectura del proyecto observado por IPC (ADR 0005). Contiene `access.ts`
     (todo queda dentro de la carpeta elegida), `secrets.ts` (oculta los valores de `.env`),

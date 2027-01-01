@@ -1,9 +1,9 @@
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { expect, test, type ElectronApplication } from '@playwright/test';
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { desktopDir, launchApp } from './launch.js';
 
-const desktopDir = path.resolve(import.meta.dirname, '..');
 let app: ElectronApplication;
 let base: string;
 
@@ -23,14 +23,8 @@ async function makeProject(): Promise<string> {
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
-  // En Linux de CI no hay sandbox de usuario para Chromium.
-  const args = process.env.CI && process.platform === 'linux' ? ['--no-sandbox', '.'] : ['.'];
   const project = await makeProject();
-  app = await electron.launch({
-    args,
-    cwd: desktopDir,
-    env: { ...process.env, PULSE_E2E_PROJECT: project },
-  });
+  app = await launchApp({ project, data: path.join(base, 'datos') });
 });
 
 test.afterAll(async () => {
@@ -42,7 +36,7 @@ test('la app de escritorio arranca y ejecuta el fallo controlado', async () => {
   const page = await app.firstWindow();
   await page.waitForLoadState('domcontentloaded');
 
-  // El backend embebido sirve el front desde 127.0.0.1 en un puerto aleatorio.
+  // El backend embebido sirve el front desde 127.0.0.1, en su propio puerto.
   expect(page.url()).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
   expect(await page.evaluate(() => (window as { pulse?: { isDesktop: boolean } }).pulse)).toEqual(
     expect.objectContaining({ isDesktop: true }),

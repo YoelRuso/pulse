@@ -16,6 +16,8 @@ cambiar la API.
 
 ### Corregido
 
+- La app de escritorio recuerda las preferencias al cerrarla: el modo, la conexión, los paneles, la disposición del
+  lienzo, los borradores y lo escrito en cada acción. Al actualizar se empieza de cero una última vez (ADR 0021).
 - Abrir un archivo con el reproductor a la vista ya no puede dejar el lienzo en blanco con «Algo ha fallado en la
   interfaz».
 

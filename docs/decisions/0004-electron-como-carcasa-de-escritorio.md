@@ -15,8 +15,8 @@ navegador no lo da. La versión web, solo con la simulación, se mantiene como d
 - **Electron** (`packages/desktop`). Es la opción madura para reutilizar tal cual el front de React
   y el backend de Node.
 - **El backend corre dentro del proceso principal.** Se importa `buildApp` de `@pulse/server` y
-  escucha en `127.0.0.1` con un **puerto aleatorio** (puerto 0), así no choca con un `pnpm dev`
-  abierto. Empaquetada, Fastify sirve también el front compilado y la ventana carga
+  escucha en `127.0.0.1` con un **puerto aleatorio**, así no choca con un `pnpm dev`
+  abierto (desde el ADR 0021 se recuerda entre arranques). Empaquetada, Fastify sirve también el front compilado y la ventana carga
   `http://127.0.0.1:<puerto>/`: `/api` es del mismo origen y no hacen falta CORS ni `file://`.
   En desarrollo, el backend escucha en el 4700 y la ventana carga el Vite del front
   (`pnpm dev:desktop`), con recarga en caliente.
