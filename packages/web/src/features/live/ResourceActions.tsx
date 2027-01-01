@@ -14,6 +14,9 @@ import {
   type FormSpec,
   type Values,
 } from './actionForm.js';
+import { buildStep } from './ownScenarios.js';
+import { SaveToScenario } from './SaveToScenario.js';
+import type { OwnScenariosState } from './useOwnScenarios.js';
 
 const input =
   'w-full min-w-0 rounded-md border border-line bg-canvas px-2.5 py-1.5 font-mono text-[12px] text-ink placeholder:text-muted focus-visible:border-accent';
@@ -24,13 +27,23 @@ const output =
 
 type Feedback = { tone: 'ok' | 'err'; text: string; result?: ActionResult } | null;
 
-export function ResourceActions({ node }: { node: GraphNode }) {
-  const spec = formFor(node);
-  // Cada recurso tiene su formulario: al cambiar de recurso se rehace con lo último escrito.
-  return spec ? <ActionForm key={node.id} node={node} spec={spec} /> : null;
+export interface ResourceActionsProps {
+  node: GraphNode;
+  /** La arquitectura que se ve: dice si el nombre del recurso basta para reconocerlo. */
+  nodes: readonly GraphNode[];
+  /** Los escenarios del usuario; `null` si no hay dónde guardarlos (en el navegador). */
+  own: OwnScenariosState | null;
+  /** Hay un escenario lanzándose: cambiarlo a mitad lo confundiría. */
+  locked: boolean;
 }
 
-function ActionForm({ node, spec }: { node: GraphNode; spec: FormSpec }) {
+export function ResourceActions({ node, ...rest }: ResourceActionsProps) {
+  const spec = formFor(node);
+  // Cada recurso tiene su formulario: al cambiar de recurso se rehace con lo último escrito.
+  return spec ? <ActionForm key={node.id} node={node} spec={spec} {...rest} /> : null;
+}
+
+function ActionForm({ node, spec, nodes, own, locked }: ResourceActionsProps & { spec: FormSpec }) {
   const id = useId();
   const [values, setValues] = useState<Values>(() => loadDraft(node.id, spec));
   const [busy, setBusy] = useState(false);
@@ -96,6 +109,7 @@ function ActionForm({ node, spec }: { node: GraphNode; spec: FormSpec }) {
           </>
         )}
       </div>
+      <SaveToScenario step={buildStep(spec, node, values, nodes)} own={own} locked={locked} />
       <p className="text-[11px] text-muted">
         Llega a LocalStack de verdad: lo procesará quien esté suscrito o escuchando.
       </p>

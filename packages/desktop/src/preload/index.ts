@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('pulse', {
     config: () => ipcRenderer.invoke('project:config'),
     saveConfig: (config: unknown) => ipcRenderer.invoke('project:save-config', config),
     exportConfig: (overwrite: boolean) => ipcRenderer.invoke('project:export-config', overwrite),
+    scenarios: () => ipcRenderer.invoke('project:scenarios'),
+    saveScenarios: (own: unknown) => ipcRenderer.invoke('project:save-scenarios', own),
   },
   updates: {
     status: () => ipcRenderer.invoke('updates:status'),
