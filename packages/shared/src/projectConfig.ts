@@ -4,6 +4,7 @@
 // sus propias reglas, como la de que el endpoint sea local.
 import { z } from 'zod';
 import { Connection } from './connection.js';
+import { SavedScenarios } from './savedScenario.js';
 
 export const PROJECT_CONFIG_FILE = 'pulse.config.json';
 
@@ -119,6 +120,9 @@ export const ProjectConfig = z.strictObject({
     .max(200)
     .optional()
     .describe('Conexiones que no se descubren. Cada extremo es un id de extraNodes o un recurso.'),
+  scenarios: SavedScenarios.optional().describe(
+    'Secuencias de acciones con nombre, para lanzarlas desde Pulse (ADR 0020).',
+  ),
 });
 export type ProjectConfig = z.infer<typeof ProjectConfig>;
 
@@ -152,6 +156,8 @@ export const ProjectSummary = z.object({
   configured: z.boolean(),
   /** La conexión que pide el fichero, si pide una. */
   connection: Connection.optional(),
+  /** Los escenarios guardados del fichero, si tiene alguno (ADR 0020). */
+  scenarios: SavedScenarios.optional(),
   /** Por qué no se ha podido usar el fichero. */
   issue: z.string().optional(),
 });

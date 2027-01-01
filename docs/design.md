@@ -157,7 +157,19 @@ opcionales:
       "group": "Reservas"
     }
   ],
-  "extraEdges": [{ "source": "svc-reservas", "target": "reservas-events" }]
+  "extraEdges": [{ "source": "svc-reservas", "target": "reservas-events" }],
+  "scenarios": [
+    {
+      "name": "Reservar un vehículo",
+      "steps": [
+        {
+          "action": "sns-publish",
+          "target": "reservas-events",
+          "body": { "metadata": { "traceId": "{{runId}}" }, "vehicleId": "v-1" }
+        }
+      ]
+    }
+  ]
 }
 ```
 
@@ -170,12 +182,19 @@ opcionales:
 | `correlationIdPath` | Dónde está el identificador de correlación en el mensaje, antes que `correlationId`.                                                |
 | `extraNodes`        | Servicios propios (`container` o `app`). Con `health`, Pulse pregunta a esa URL local cada 5 s y dice en el lienzo lo que contesta. |
 | `extraEdges`        | Conexiones que no se descubren. Cada extremo es un id de `extraNodes` o el nombre o ARN de un recurso. Se pintan discontinuas.      |
+| `scenarios`         | Secuencias de acciones con nombre, para lanzarlas con un clic en vivo.                                                              |
 
 - En la app de escritorio se lee al abrir el proyecto y con el botón Recargar de Archivos.
 - Con `pnpm dev`, se pone la carpeta del proyecto en `PULSE_PROJECT` (`.env`) y se reinicia.
 - Un campo desconocido o mal escrito invalida el fichero entero: Pulse sigue como sin él y lo
   explica en los avisos del descubrimiento.
-- Llegarán las acciones guardadas (`scenarios`).
+- Cada paso de `scenarios` es una acción de las del detalle de un recurso (ADR 0009 y 0020):
+  `sns-publish` y `sqs-send` (`body`, y `groupId` en FIFO), `lambda-invoke` (`payload`), `events-put`
+  (`source`, `detailType`, `detail`) y `s3-put` (`key`, `body`). Todos llevan `target`, el nombre o el
+  ARN del recurso, y pueden llevar `waitMs`, la espera antes del paso.
+- En los textos de un paso, `{{runId}}` es el mismo en toda la ejecución, `{{uuid}}` es nuevo cada vez y
+  `{{now}}` es la hora en ISO.
+- Hay un ejemplo en `infra/localstack/pulse.config.json`, para la arquitectura de `pnpm infra:up`.
 
 Sin el fichero, el tablero funciona igual con lo descubierto.
 
@@ -262,8 +281,9 @@ Estado en la versión 0.11.0 (ver [CHANGELOG.md](../CHANGELOG.md)):
    registro. Reproduce la maqueta.
 2. **Descubrimiento** (hecho): grafo automático a partir de LocalStack (tabla de la sección 3),
    contadores en vivo de las colas y, con `pulse.config.json`, servicios propios con su salud.
-3. **Acciones** (hecho, salvo los escenarios guardados): publicar, enviar, invocar, poner eventos
-   y subir objetos desde el detalle de cada recurso (ADR 0009).
+3. **Acciones** (hecho, salvo guardar escenarios desde la app): publicar, enviar, invocar, poner eventos
+   y subir objetos desde el detalle de cada recurso (ADR 0009), y escenarios guardados en
+   `pulse.config.json` (ADR 0020).
 4. **Recorrido en vivo** (hecho, ADR 0010): mensajes leídos de las colas sin consumirlos,
    logs de las Lambdas y colas espía opcionales; animación de cada mensaje real agrupado por
    identificador de correlación.

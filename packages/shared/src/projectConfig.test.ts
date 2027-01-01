@@ -28,9 +28,9 @@ describe('parseProjectConfig', () => {
   });
 
   it('dice qué campo desconoce en vez de ignorarlo', () => {
-    expect(parse({ name: 'x', scenarios: './pulse' })).toEqual({
+    expect(parse({ name: 'x', escenas: './pulse' })).toEqual({
       ok: false,
-      error: 'pulse.config.json (raíz): campo desconocido «scenarios»',
+      error: 'pulse.config.json (raíz): campo desconocido «escenas»',
     });
   });
 

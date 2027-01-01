@@ -6,6 +6,7 @@ import {
   type LiveEvent,
   type LocalStackHealth,
   type QueueStats,
+  ActionGuard,
   ActionRequest,
   SpyRequest,
   type QueueMessages,
@@ -400,6 +401,7 @@ export function buildApp(config: Config, options: AppOptions = {}) {
       name: load?.name ?? null,
       configured: Boolean(load?.config),
       ...(wanted ? { connection: wanted } : {}),
+      ...(load?.config?.scenarios?.length ? { scenarios: load.config.scenarios } : {}),
       ...(load?.issue !== undefined ? { issue: load.issue } : {}),
     };
   });
@@ -523,6 +525,21 @@ export function buildApp(config: Config, options: AppOptions = {}) {
       const parsed = ActionRequest.safeParse(request.body);
       if (!parsed.success) {
         await reply.code(400).send({ error: parsed.error.issues[0]?.message ?? 'Envío no válido' });
+        return undefined;
+      }
+      const guard = ActionGuard.safeParse(request.body);
+      if (!guard.success) {
+        await reply.code(400).send({ error: 'La conexión de la acción no es válida' });
+        return undefined;
+      }
+      const wanted = guard.data.connection;
+      if (
+        wanted &&
+        (wanted.endpoint !== connection.endpoint || wanted.region !== connection.region)
+      ) {
+        await reply
+          .code(409)
+          .send({ error: 'Pulse ha cambiado de LocalStack: la acción no se ha lanzado' });
         return undefined;
       }
       // Una acción cada vez: un doble clic no manda dos mensajes ni invoca dos veces.

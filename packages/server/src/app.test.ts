@@ -554,6 +554,21 @@ describe('proyecto', () => {
     });
   });
 
+  it('el resumen incluye los escenarios guardados, y nada si la lista está vacía', async () => {
+    const scenarios = [
+      { name: 'Envío', steps: [{ action: 'sqs-send', target: 'envios-q', body: { id: 1 } }] },
+    ];
+    const project = new ProjectState(load('carpeta', { scenarios }));
+    const app = buildApp(config, { logLevel: 'silent', project });
+    expect(await getJson(app, '/api/project')).toEqual({
+      name: 'carpeta',
+      configured: true,
+      scenarios,
+    });
+    project.set(load('carpeta', { scenarios: [] }));
+    expect(await getJson(app, '/api/project')).toEqual({ name: 'carpeta', configured: true });
+  });
+
   it('la topología pasa por el filtro y los dominios del proyecto', async () => {
     const project = new ProjectState(
       load('c', { include: ['envios-*'], groups: { Envíos: ['envios-*'] } }),

@@ -780,3 +780,79 @@ test('si llega una ejecución al arrastrar un recurso, el lienzo no se mueve has
   await page.mouse.up();
   await expect(viewport).not.toHaveAttribute('style', before);
 });
+
+test('lanza un escenario guardado paso a paso y se para en el primer fallo', async ({ page }) => {
+  const sent: { action: string; target: string; body: string; connection: unknown }[] = [];
+  let failing = false;
+  await page.route('/api/topology', (route) => route.fulfill({ json: TOPOLOGY }));
+  await page.route('/api/actions/run', (route) => {
+    sent.push(route.request().postDataJSON() as (typeof sent)[number]);
+    return failing
+      ? route.fulfill({ status: 503, json: { error: 'LocalStack no responde' } })
+      : route.fulfill({ json: { id: 'm-1' } });
+  });
+  await goLive(page);
+  await page.route('/api/project', (route) =>
+    route.fulfill({
+      json: {
+        name: 'Tienda',
+        configured: true,
+        scenarios: [
+          {
+            name: 'Pedido doble',
+            description: 'Por el tópico y directo a la cola.',
+            steps: [
+              { action: 'sns-publish', target: 'pedidos', body: { correlationId: '{{runId}}' } },
+              { action: 'sqs-send', target: 'pedidos-cola', body: '{{runId}}', waitMs: 100 },
+            ],
+          },
+          {
+            name: 'Pedido lento',
+            steps: [
+              { action: 'sqs-send', target: 'pedidos-cola', body: 'uno' },
+              { action: 'sqs-send', target: 'pedidos-cola', body: 'dos', waitMs: 60_000 },
+            ],
+          },
+          {
+            name: 'Pedido perdido',
+            steps: [{ action: 'sqs-send', target: 'no-existe', body: 'x' }],
+          },
+        ],
+      },
+    }),
+  );
+  await page.reload();
+
+  const panel = page.getByRole('region', { name: 'Escenarios' });
+  const card = panel.getByRole('listitem', { name: 'Pedido doble' });
+  const launch = card.getByRole('button', { name: 'Lanzar Pedido doble' });
+  // Un doble clic lo lanza una vez, y no lo detiene.
+  await launch.dblclick();
+  await expect(card.getByRole('status')).toHaveText('Lanzado entero.');
+  expect(sent.map((s) => s.target)).toEqual([arn('sns', 'pedidos'), arn('sqs', 'pedidos-cola')]);
+  // Los dos pasos comparten el identificador de la ejecución.
+  const first = JSON.parse(sent[0]!.body) as { correlationId: string };
+  expect(first.correlationId).toMatch(/^[0-9a-f-]{36}$/);
+  expect(sent[1]!.body).toBe(first.correlationId);
+  // Cada paso dice a qué LocalStack va.
+  expect(sent[1]!.connection).toEqual(DEFAULT_CONNECTION);
+
+  // Un destino que no existe se dice antes de lanzar nada.
+  const lost = panel.getByRole('listitem', { name: 'Pedido perdido' });
+  await expect(lost).toContainText('No hay ninguna cola «no-existe»');
+  await expect(lost.getByRole('button', { name: 'Lanzar Pedido perdido' })).toBeDisabled();
+
+  failing = true;
+  await launch.click();
+  await expect(card.getByRole('status')).toHaveText('Ha fallado el paso 1 de 2.');
+  await expect(card).toContainText('LocalStack no responde');
+  await expect(card).toContainText('Sin lanzar');
+  expect(sent).toHaveLength(3);
+
+  failing = false;
+  const long = panel.getByRole('listitem', { name: 'Pedido lento' });
+  await long.getByRole('button', { name: 'Lanzar Pedido lento' }).click();
+  await long.getByRole('button', { name: 'Detener Pedido lento' }).click();
+  await expect(long.getByRole('status')).toHaveText('Detenido: 1 de 2 pasos lanzados.');
+  expect(sent).toHaveLength(4);
+});

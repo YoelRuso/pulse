@@ -69,7 +69,7 @@ export const INITIAL_WORKBENCH: WorkbenchState = {
   aboutOpen: false,
 };
 
-/** Vistas que solo existen con una fuente de datos: escenarios en simulación, conexión en vivo. */
+/** Vistas que pone cada fuente de datos: en vivo, los escenarios solo están si el proyecto los tiene. */
 export type SourceView = Exclude<SideView, 'resources'>;
 
 /**

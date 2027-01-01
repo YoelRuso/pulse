@@ -1,0 +1,39 @@
+{
+  "$schema": "../../docs/pulse.config.schema.json",
+  "name": "Pedidos de ejemplo",
+  "scenarios": [
+    {
+      "name": "Pedido correcto",
+      "description": "Se procesa y, dos segundos después, sube su recibo al bucket.",
+      "steps": [
+        {
+          "action": "sns-publish",
+          "target": "demo-orders",
+          "body": { "orderId": "ord-{{runId}}", "correlationId": "{{runId}}", "fail": false }
+        },
+        {
+          "action": "s3-put",
+          "target": "demo-receipts",
+          "key": "recibos/{{runId}}.json",
+          "body": {
+            "orderId": "ord-{{runId}}",
+            "correlationId": "{{runId}}",
+            "createdAt": "{{now}}"
+          },
+          "waitMs": 2000
+        }
+      ]
+    },
+    {
+      "name": "Pedido que falla",
+      "description": "La Lambda lo rechaza tres veces y acaba en la DLQ.",
+      "steps": [
+        {
+          "action": "sns-publish",
+          "target": "demo-orders",
+          "body": { "orderId": "ord-{{runId}}", "correlationId": "{{runId}}", "fail": true }
+        }
+      ]
+    }
+  ]
+}
